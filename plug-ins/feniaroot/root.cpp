@@ -6,6 +6,10 @@
 #include <math.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <stdio.h>
+#include <time.h>
+#include <fstream>
+#include <set>
 
 #include "logstream.h"
 #include "iconvmap.h"
@@ -1705,6 +1709,116 @@ NMI_INVOKE( Root, setSupporterPaid, "(id): отметить, что аккаун
 NMI_INVOKE( Root, accountId, "(name): id аккаунта персонажа name, пустая строка если не привязан")
 {
     return Register(AccountManager::accountOf(args2string(args)));
+}
+
+// The char id the command log keys on: the live one, else <ID> in the pfile.
+static long long pfile_char_id(const DLString &name)
+{
+    PCharacter *pch = PCharacterManager::findPlayer(name);
+    if (pch)
+        return pch->getID( );
+
+    DLFile xml(DLFile(dreamland->getDbDir( ), "player"), name.toLower( ), ".xml");
+    std::ifstream in(xml.getAbsolutePath( ).c_str( ));
+    std::string line;
+    while (std::getline(in, line)) {
+        std::string::size_type p = line.find("<ID>");
+        if (p != std::string::npos)
+            return strtoll(line.c_str( ) + p + 4, 0, 10);
+    }
+    return 0;
+}
+
+NMI_INVOKE( Root, cmdOverlap, "(name1, name2): command-log overlap of two chars over the last 30 days: Map a, b (commands each), both (minutes where both typed), fast (char switches within 2 s), first, last (unix); null if a char or the log is missing")
+{
+    DLString n1 = argnum2string(args, 1);
+    DLString n2 = argnum2string(args, 2);
+    long long id1 = pfile_char_id(n1);
+    long long id2 = pfile_char_id(n2);
+    if (id1 == 0 || id2 == 0 || id1 == id2)
+        return Register();
+
+    DLFile logFile(dreamland->getBasePath( ), dreamland->getImmLogFile( ));
+    FILE *fp = fopen(logFile.getAbsolutePath( ).c_str( ), "r");
+    if (!fp)
+        return Register();
+
+    // About 15 MB a day: 1 GB covers the 30-day window with room to spare.
+    static const long MAX_SCAN = 1024L * 1024L * 1024L;
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    if (size > MAX_SCAN) {
+        fseek(fp, size - MAX_SCAN, SEEK_SET);
+        int c;
+        while ((c = fgetc(fp)) != EOF && c != '\n')
+            ;
+    } else
+        fseek(fp, 0, SEEK_SET);
+
+    char needle1[64], needle2[64];
+    snprintf(needle1, sizeof(needle1), "\"id\":%lld,", id1);
+    snprintf(needle2, sizeof(needle2), "\"id\":%lld,", id2);
+
+    time_t since = dreamland->getCurrentTime( ) - 30 * 86400;
+    std::set<long> mins1, mins2;
+    int count1 = 0, count2 = 0, fast = 0, lastWho = 0;
+    time_t lastAt = 0, first = 0, last = 0;
+    char *buf = 0;
+    size_t cap = 0;
+
+    while (getline(&buf, &cap, fp) != -1) {
+        int who;
+        if (strstr(buf, needle1))
+            who = 1;
+        else if (strstr(buf, needle2))
+            who = 2;
+        else
+            continue;
+
+        const char *t = strstr(buf, "\"time\":\"");
+        if (!t)
+            continue;
+        struct tm tm;
+        memset(&tm, 0, sizeof(tm));
+        if (!strptime(t + 8, "%a %b %d %H:%M:%S %Y", &tm))
+            continue;
+        tm.tm_isdst = -1;
+        time_t at = mktime(&tm);
+        if (at < since)
+            continue;
+
+        if (who == 1) {
+            count1++;
+            mins1.insert(at / 60);
+        } else {
+            count2++;
+            mins2.insert(at / 60);
+        }
+        if (lastWho != 0 && lastWho != who && at - lastAt <= 2)
+            fast++;
+        lastWho = who;
+        lastAt = at;
+        if (first == 0)
+            first = at;
+        last = at;
+    }
+    free(buf);
+    fclose(fp);
+
+    int both = 0;
+    for (long m: mins1)
+        if (mins2.count(m))
+            both++;
+
+    Register mapReg = Register::handler<IdContainer>();
+    IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+    map->setField(IdRef("a"), count1);
+    map->setField(IdRef("b"), count2);
+    map->setField(IdRef("both"), both);
+    map->setField(IdRef("fast"), fast);
+    map->setField(IdRef("first"), (int)first);
+    map->setField(IdRef("last"), (int)last);
+    return mapReg;
 }
 
 // Discord snowflakes carry their creation time: milliseconds since the Discord
