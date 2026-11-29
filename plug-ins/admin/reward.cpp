@@ -53,12 +53,6 @@ void XMLAttributeGodReward::reward( PCharacter *ch )
     
     for (r = rewards.begin( ); r!= rewards.end( ); r++) {
         ch->addQuestPoints(r->qp);
-
-        // A 0 qp reward with a reason is a working-as-intended answer to a report.
-        DLString reason = r->reason.getValue();
-        reason.stripWhiteSpace();
-        if (r->qp.getValue() == 0 && !reason.empty())
-            bug_wai_record(ch);
     }
 
     rewards.clear();
@@ -103,7 +97,7 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         buf << "Usage: reward <player> <qp> <reason>" << endl;
         buf << "Usage: reward <player> show" << endl;
         buf << "Usage: reward <player> del" << endl;
-        buf << "Usage: reward <player> waistamp <unixtime>" << endl;
+        buf << "Usage: reward <player> waistamp [<unixtime>]" << endl;
         return;
     }
 
@@ -119,23 +113,31 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         return;
     }
 
-    // Backfill of a WAI answer (0 qp with a reason) given before the counter existed.
-    // Idempotent: a stamp already there, in the future or out of the window is skipped.
+    // WAI stamp, the only writer of the counter. The Trello tooling sends a bare
+    // 'waistamp' after a 0 qp close on the Bugs or Typos card, so only those count
+    // (not idea replies, info requests or any other 0 qp reward). With a unix time
+    // it is the one-off backfill: idempotent, a stamp already there, in the future
+    // or outside the window is skipped.
     if (qpStr == "waistamp") {
         DLString whenStr = arguments.getOneArgument();
-        long when;
-        try {
-            when = whenStr.toLong();
-        } catch (const ExceptionBadType& e) {
-            buf << "Usage: reward <player> waistamp <unixtime>" << endl;
-            return;
-        }
 
-        if (!bug_wai_backfill(pci, when)) {
-            buf << "WAI stamp " << whenStr << " skipped for " << pci->getName()
-                << " (present, future or outside the window), "
-                << bug_wai_count(pci) << " in window." << endl;
-            return;
+        if (whenStr.empty()) {
+            bug_wai_record(pci);
+        } else {
+            long when;
+            try {
+                when = whenStr.toLong();
+            } catch (const ExceptionBadType& e) {
+                buf << "Usage: reward <player> waistamp [<unixtime>]" << endl;
+                return;
+            }
+
+            if (!bug_wai_backfill(pci, when)) {
+                buf << "WAI stamp " << whenStr << " skipped for " << pci->getName()
+                    << " (present, future or outside the window), "
+                    << bug_wai_count(pci) << " in window." << endl;
+                return;
+            }
         }
 
         if (pci->isOnline())
@@ -143,7 +145,7 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         else
             PCharacterManager::saveMemory(pci);
 
-        buf << "WAI stamp " << whenStr << " added for " << pci->getName() << ", "
+        buf << "WAI stamp added for " << pci->getName() << ", "
             << bug_wai_count(pci) << " in window." << endl;
         return;
     }
