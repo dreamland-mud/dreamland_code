@@ -5,7 +5,6 @@
 #include "affect.h"
 #include "affecthandler.h"
 #include "pcharactermanager.h"
-#include "pcharactermemory.h"
 #include "npcharactermanager.h"
 #include "skillreference.h"
 #include "spelltarget.h"
@@ -13,6 +12,7 @@
 #include "descriptor.h"
 #include "follow_utils.h"
 #include "fight_extract.h"
+#include "sandbox_index.h"
 #include "../loadsave/behavior_utils.h"
 #include "damagelog.h"
 #include "fight_position.h"
@@ -54,9 +54,10 @@ void nuke_pets( PCharacter *ch, int flags )
     if (!pet)
         return;
 
-    // A pooled body (pIndexData reset on extract): the pet left the world
-    // without the owner's pointer being cleared. Extracting it would crash.
-    if (!pet->pIndexData) {
+    // A real pet always follows its owner: follower_clear drops the pointer
+    // the moment it stops. Anything else is stale -- a pooled body (crashes
+    // on extract) or, once the pool hands it out again, someone else's mob.
+    if (!pet->pIndexData || pet->master != ch) {
         LogStream::sendError() << "nuke_pets: stale pet pointer on " << ch->getNameC() << endl;
         ch->pet = NULL;
         return;
@@ -139,24 +140,6 @@ void notify_referers( Character *ch, int flags )
 }
 
 /*
- * The sandbox actor (comm/sandboxservlet.cpp) sits in the player index for its
- * session, so admin commands find it by name. It leaves the index with its body:
- * the pooled object must not stay reachable by name, and there is no pfile to
- * fall back to. A real profile of the same name is never touched.
- */
-static void sandbox_unindex( PCharacter *pc )
-{
-    if (PCharacterManager::find( pc->getName( ) ) != pc)
-        return;
-
-    PCharacterManager::quit( pc );   // the entry becomes a memory copy
-    PCharacterMemory *copy = dynamic_cast<PCharacterMemory *>( PCharacterManager::find( pc->getName( ) ) );
-    PCharacterManager::remove( pc->getName( ) );
-    if (copy)
-        ddeallocate( copy );
-}
-
-/*
  * Extract a char from the world.
  */
 void extract_char( Character *ch, bool count )
@@ -164,6 +147,13 @@ void extract_char( Character *ch, bool count )
     Object *obj;
     Object *obj_next;
     int flags;
+
+    // A pointer or wrapper into the mob pool: that body already left the
+    // world, and char_is_nodrop below would dereference its null prototype.
+    if (ch->is_npc( ) && !ch->getNPC( )->pIndexData) {
+        LogStream::sendError( ) << "Warning! Extraction of a pooled mob, ignored" << endl;
+        return;
+    }
 
     if (ch->extracted)  {
         LogStream::sendError( ) << "Warning! Extraction of " << ch->getNameC() << endl;
@@ -191,6 +181,15 @@ void extract_char( Character *ch, bool count )
 
     if (!npc)
         nuke_pets( pc, flags );
+
+    // The rider goes home before the follower cleanup: a Return handler may
+    // bind this mob to them again (druid spirits: spiritReturn -> add_pet),
+    // and only a bond made before follower_die is undone by it.
+    if (npc && npc->switchedFrom) {
+        interpret_raw( ch, "return" );
+        if (npc->switchedFrom)
+            char_unswitch( npc->switchedFrom );
+    }
         
     follower_die(ch);
 
@@ -214,9 +213,6 @@ void extract_char( Character *ch, bool count )
     ch->dismount( );
     
     notify_referers( ch, flags );
-
-    if (npc && npc->switchedFrom)
-        interpret_raw( ch, "return" );
 
     char_from_room( ch );
 
