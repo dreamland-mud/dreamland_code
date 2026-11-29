@@ -1415,10 +1415,9 @@ bool ItemAffixRoller::applyShared(const Candidate &c, int count)
         if (c.value == "skillgroup") {
             int gn = -1;
             // A refit keeps the group it rolled, while the wearer still qualifies.
-            DLString target = forcedTarget(c);
-            if (!target.empty() && skillGroupManager->hasElement(target)
-                && playerGroups.count(skillGroupManager->lookup(target)))
-                gn = skillGroupManager->lookup(target);
+            SkillGroup *kept = skillGroupManager->findExisting(forcedTarget(c));
+            if (kept && playerGroups.count(kept->getIndex()))
+                gn = kept->getIndex();
             // Same 2+ skills rule as the named groups, weighted by how many the killer has.
             if (gn < 0) {
                 int weights = 0;
