@@ -181,8 +181,12 @@ bool ArmorGenerator::run()
             continue;
         auto p = parts.begin();
         DLString sec = *p++;
-        DLString value = *p;
-        forcedKeys.insert(sec + ":" + value.replaces("~", " "));
+        DLString value = *p++;
+        DLString key = sec + ":" + value.replaces("~", " ");
+        forcedKeys.insert(key);
+        // section:value:stacks:target -- the skill or group a refit replays.
+        if (p != parts.end() && ++p != parts.end() && !p->empty())
+            forcedTargets[key] = DLString(*p).replaces("~", " ");
     }
     collectCandidates();
     std::map<int, int> forced = resolveForced(forcedSpec);
@@ -776,7 +780,7 @@ bool ItemAffixRoller::chargedPick(const Json::Value &section, const Json::Value 
     return false;
 }
 
-int ItemAffixRoller::pickTongue(const Json::Value &affix) const
+int ItemAffixRoller::pickTongue(const Json::Value &affix, const DLString &keep) const
 {
     if (!pch)
         return -1;
@@ -787,8 +791,11 @@ int ItemAffixRoller::pickTongue(const Json::Value &affix) const
         if (!skill || !skill->usable(pch, false))
             continue;
         int learned = pch->getSkillData(skill->getIndex()).learned;
-        if (learned >= 1 && learned < 100)
+        if (learned >= 1 && learned < 100) {
+            if (!keep.empty() && skill->getName() == keep)
+                return skill->getIndex();
             tongues.push_back(skill->getIndex());
+        }
     }
 
     if (tongues.empty())
@@ -807,9 +814,7 @@ double ItemAffixRoller::learnedValueMult() const
     double sum = 0;
     int cnt = 0;
     for (int sn = 0; sn < skillManager->size(); sn++) {
-        PCSkillData &data = pch->getSkillData(sn);
-        Skill *skill = skillManager->find(sn);
-        if (data.learned > 1 && !data.isTemporary() && skill && skill->available(pch)) {
+        if (learnedTargetOk(sn)) {
             sum += item_learn_skill_mult(sn);
             cnt++;
         }
@@ -997,8 +1002,27 @@ DLString ItemAffixRoller::picksSpec() const
         if (!spec.empty())
             spec += " ";
         spec += pool[p.first].section + ":" + value + ":" + DLString(p.second);
+        auto t = pickTargets.find(pool[p.first].section + ":" + pool[p.first].value);
+        if (t != pickTargets.end()) {
+            DLString target = t->second;
+            spec += ":" + target.replaces(" ", "~");
+        }
     }
     return spec;
+}
+
+DLString ItemAffixRoller::forcedTarget(const Candidate &c) const
+{
+    auto t = forcedTargets.find(c.section + ":" + c.value);
+    return t != forcedTargets.end() ? t->second : DLString::emptyString;
+}
+
+/** The learned skills a "learned" affix may land on: the same rule as its price. */
+bool ItemAffixRoller::learnedTargetOk(int sn) const
+{
+    PCSkillData &data = pch->getSkillData(sn);
+    Skill *skill = skillManager->find(sn);
+    return data.learned > 1 && !data.isTemporary() && skill && skill->available(pch);
 }
 
 /** Weighted random fill of the tier's M window. Negatives are ordinary picks:
@@ -1390,20 +1414,28 @@ bool ItemAffixRoller::applyShared(const Candidate &c, int count)
 
         if (c.value == "skillgroup") {
             int gn = -1;
+            // A refit keeps the group it rolled, while the wearer still qualifies.
+            DLString target = forcedTarget(c);
+            if (!target.empty() && skillGroupManager->hasElement(target)
+                && playerGroups.count(skillGroupManager->lookup(target)))
+                gn = skillGroupManager->lookup(target);
             // Same 2+ skills rule as the named groups, weighted by how many the killer has.
-            int weights = 0;
-            for (int g: playerGroups)
-                weights += groupCounts[g];
-            int dice = weights > 0 ? number_range(1, weights) : 0;
-            for (int g: playerGroups) {
-                dice -= groupCounts[g];
-                if (dice <= 0) {
-                    gn = g;
-                    break;
+            if (gn < 0) {
+                int weights = 0;
+                for (int g: playerGroups)
+                    weights += groupCounts[g];
+                int dice = weights > 0 ? number_range(1, weights) : 0;
+                for (int g: playerGroups) {
+                    dice -= groupCounts[g];
+                    if (dice <= 0) {
+                        gn = g;
+                        break;
+                    }
                 }
             }
             if (gn < 0)
                 return true;
+            pickTargets[c.section + ":" + c.value] = skillGroupManager->find(gn)->getName();
             Affect af;
             af.global.setRegistry(skillGroupManager);
             af.global.set(gn);
@@ -1413,9 +1445,10 @@ bool ItemAffixRoller::applyShared(const Candidate &c, int count)
 
         } else if (affix.isMember("skills")) {
             // An ancient language the wearer knows but not natively.
-            int sn = pickTongue(affix);
+            int sn = pickTongue(affix, forcedTarget(c));
             if (sn < 0)
                 return true;
+            pickTargets[c.section + ":" + c.value] = skillManager->find(sn)->getName();
             Affect af;
             af.global.setRegistry(skillManager);
             af.global.set(sn);
@@ -1436,26 +1469,33 @@ bool ItemAffixRoller::applyShared(const Candidate &c, int count)
                         return 5;
                 return 4;
             };
-            vector<int> mine;
-            int weights = 0;
-            for (int sn = 0; sn < skillManager->size(); sn++) {
-                PCSkillData &data = pch->getSkillData(sn);
-                Skill *skill = skillManager->find(sn);
-                if (data.learned > 1 && !data.isTemporary() && skill && skill->available(pch)) {
-                    mine.push_back(sn);
-                    weights += skillWeight(skill);
+            int sn = -1;
+            // A refit keeps the skill it rolled, while the wearer still knows it.
+            Skill *kept = skillManager->findExisting(forcedTarget(c));
+            if (kept && learnedTargetOk(kept->getIndex()))
+                sn = kept->getIndex();
+            if (sn < 0) {
+                vector<int> mine;
+                int weights = 0;
+                for (int s = 0; s < skillManager->size(); s++) {
+                    if (learnedTargetOk(s)) {
+                        mine.push_back(s);
+                        weights += skillWeight(skillManager->find(s));
+                    }
+                }
+                if (mine.empty())
+                    return true;
+                int dice = number_range(1, weights);
+                sn = mine.back();
+                for (int m: mine) {
+                    dice -= skillWeight(skillManager->find(m));
+                    if (dice <= 0) {
+                        sn = m;
+                        break;
+                    }
                 }
             }
-            if (mine.empty())
-                return true;
-            int dice = number_range(1, weights), sn = mine.back();
-            for (int m: mine) {
-                dice -= skillWeight(skillManager->find(m));
-                if (dice <= 0) {
-                    sn = m;
-                    break;
-                }
-            }
+            pickTargets[c.section + ":" + c.value] = skillManager->find(sn)->getName();
             Affect af;
             af.global.setRegistry(skillManager);
             af.global.set(sn);
