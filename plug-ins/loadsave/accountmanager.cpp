@@ -30,6 +30,7 @@
 #include "accountaudit.h"
 #include "kofiledger.h"
 #include "save_bank.h"
+#include "fenia_utils.h"
 
 using namespace std;
 
@@ -1067,6 +1068,10 @@ DLString AccountManager::merge(const DLString &from, const DLString &into, const
 
     // attachChar sets the link only: the new members need the account's messengers.
     mirrorMessengersToAccountChars(into);
+
+    // The chars are on into now, whether from is erased below or kept:
+    // Fenia moves what it keys by account (the case file under whois).
+    gprog("onAccountMerge", "ss", from.c_str(), into.c_str());
 
     Json::Value f;
     f["actor"] = actor.c_str();
