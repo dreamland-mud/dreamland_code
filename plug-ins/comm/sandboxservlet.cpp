@@ -14,6 +14,9 @@
  * The actor carries 'nosave' (PCharacter::save skips it) and 'sandbox' (raw_kill
  * parks it in LIMBO instead of a real death and marks 'sandbox_died'; the next
  * call reports it and ends the session). Idle 10 minutes = stopped by the reaper.
+ * For the session the actor is in the player index (PCharacterManager::find), so
+ * admin commands such as 'reward TestBot' reach it; extract_char takes it out of
+ * the index again (fight_core sandbox_unindex). 'nosave' keeps any pfile away.
  *
  * Lifecycle and the main-loop safety argument are the same as execservlet.cpp.
  * Auth: ops token.
@@ -42,6 +45,7 @@
 #include "fight_extract.h"
 #include "loadsave.h"
 #include "player_exp.h"
+#include "math_utils.h"
 #include "exception.h"
 #include "logstream.h"
 #include "merc.h"
@@ -103,8 +107,13 @@ static DLString sandbox_stop()
 
     DLString out = s->capture->take();
 
-    if (sandbox_actor_alive(s))
+    if (sandbox_actor_alive(s)) {
+        // Back in its own body first: a mob left holding the session's
+        // descriptor, or a switchedFrom pointing at the pooled actor, outlives
+        // the delete below.
+        char_unswitch(s->ch);
         extract_char(s->ch, true);
+    }
 
     s->d->character = 0;
     delete s->d;                 // owns the capture buffer
@@ -157,6 +166,15 @@ static DLString sandbox_start(Room *room, int level, const DLString &race,
     ch->getAttributes().getAttr<XMLEmptyAttribute>("sandbox");
     // No exp: a level-up would announce TestBot on infonet, Discord and Telegram.
     ch->getAttributes().getAttr<XMLEmptyAttribute>("noexp");
+    // Findable by name for the session, so a login can reach it too: an empty
+    // password matches an empty input (password_check's plain-text fallback).
+    ch->setPassword(create_nonce(32));
+    // A real profile called TestBot keeps its index entry: update() would load
+    // that memory into the actor.
+    if (PCharacterManager::find(ch->getName()))
+        LogStream::sendWarning() << "api/sandbox: TestBot is already in the player index, not registering" << endl;
+    else
+        PCharacterManager::update(ch);
     ch->lines = 0;
     // One past the isNewbie limit of 50 wins. Gone with the actor: it is never saved.
     if (!newbie)

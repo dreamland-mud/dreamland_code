@@ -5,6 +5,7 @@
 #include "affect.h"
 #include "affecthandler.h"
 #include "pcharactermanager.h"
+#include "pcharactermemory.h"
 #include "npcharactermanager.h"
 #include "skillreference.h"
 #include "spelltarget.h"
@@ -52,6 +53,14 @@ void nuke_pets( PCharacter *ch, int flags )
     
     if (!pet)
         return;
+
+    // A pooled body (pIndexData reset on extract): the pet left the world
+    // without the owner's pointer being cleared. Extracting it would crash.
+    if (!pet->pIndexData) {
+        LogStream::sendError() << "nuke_pets: stale pet pointer on " << ch->getNameC() << endl;
+        ch->pet = NULL;
+        return;
+    }
 
     // A Stopfol handler may have extracted the pet already: never twice.
     ExtractWatch watch( pet );
@@ -112,6 +121,12 @@ void notify_referers( Character *ch, int flags )
         
         if (IS_SET(flags, FEXTRACT_TOTAL|FEXTRACT_LASTFOUGHT) && wch->last_fought == ch)
             wch->last_fought = 0;
+
+        // follower_clear drops the owner's pet pointer only while the pet still
+        // follows them: a pet that leaves the world any other way must not stay
+        // behind as a pointer into the mob pool.
+        if (!wch->is_npc( ) && wch->getPC( )->pet == ch)
+            wch->getPC( )->pet = 0;
     }
     
     // All room affects that ch created are no longer associated with this char,
@@ -121,6 +136,24 @@ void notify_referers( Character *ch, int flags )
             paf->sources.remove(chSource);
 
     guarding_clear( ch );
+}
+
+/*
+ * The sandbox actor (comm/sandboxservlet.cpp) sits in the player index for its
+ * session, so admin commands find it by name. It leaves the index with its body:
+ * the pooled object must not stay reachable by name, and there is no pfile to
+ * fall back to. A real profile of the same name is never touched.
+ */
+static void sandbox_unindex( PCharacter *pc )
+{
+    if (PCharacterManager::find( pc->getName( ) ) != pc)
+        return;
+
+    PCharacterManager::quit( pc );   // the entry becomes a memory copy
+    PCharacterMemory *copy = dynamic_cast<PCharacterMemory *>( PCharacterManager::find( pc->getName( ) ) );
+    PCharacterManager::remove( pc->getName( ) );
+    if (copy)
+        ddeallocate( copy );
 }
 
 /*
@@ -212,8 +245,11 @@ void extract_char( Character *ch, bool count )
         
     mprog_extract( ch, count );
     
-    if (!npc)
+    if (!npc) {
+        if (sandbox_actor( pc ))
+            sandbox_unindex( pc );
         PCharacterManager::extract( pc );
+    }
     else
         NPCharacterManager::extract( npc );
 }
