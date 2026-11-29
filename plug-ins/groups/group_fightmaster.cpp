@@ -99,8 +99,6 @@ SKILL_APPLY(areaattack)
     if (number_percent() >= gsn_area_attack->getEffective(ch))
         return false;
 
-    gsn_area_attack->improve(ch, true, victim);
-
     int slevel = skill_level(*gsn_area_attack, ch);
 
     if (slevel < 70)
@@ -115,14 +113,19 @@ SKILL_APPLY(areaattack)
     for (vch = ch->in_room->people; vch != 0; vch = vch_next) {
         vch_next = vch->next_in_room;
         if (vch != victim && vch->fighting == ch) {
-            one_hit_nocatch(ch, vch);
+            // Improve only when there is a second enemy to sweep. Done before
+            // the hit: a kill throws VictimDeathException out of this loop.
+            if (count == 0)
+                gsn_area_attack->improve(ch, true, victim);
+
             count++;
+            one_hit_nocatch(ch, vch);
         }
         if (count == max_count)
             break;
     }
 
-    return true;
+    return count > 0;
 }
 
 
