@@ -103,6 +103,7 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         buf << "Usage: reward <player> <qp> <reason>" << endl;
         buf << "Usage: reward <player> show" << endl;
         buf << "Usage: reward <player> del" << endl;
+        buf << "Usage: reward <player> waistamp <unixtime>" << endl;
         return;
     }
 
@@ -115,6 +116,35 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         pci->getAttributes().eraseAttribute(ATTRNAME);
         PCharacterManager::saveMemory(pci);
         buf << "All pending rewards for " << pci->getName() << " removed." << endl;
+        return;
+    }
+
+    // Backfill of a WAI answer (0 qp with a reason) given before the counter existed.
+    // Idempotent: a stamp already there, in the future or out of the window is skipped.
+    if (qpStr == "waistamp") {
+        DLString whenStr = arguments.getOneArgument();
+        long when;
+        try {
+            when = whenStr.toLong();
+        } catch (const ExceptionBadType& e) {
+            buf << "Usage: reward <player> waistamp <unixtime>" << endl;
+            return;
+        }
+
+        if (!bug_wai_backfill(pci, when)) {
+            buf << "WAI stamp " << whenStr << " skipped for " << pci->getName()
+                << " (present, future or outside the window), "
+                << bug_wai_count(pci) << " in window." << endl;
+            return;
+        }
+
+        if (pci->isOnline())
+            pci->getPlayer()->save();
+        else
+            PCharacterManager::saveMemory(pci);
+
+        buf << "WAI stamp " << whenStr << " added for " << pci->getName() << ", "
+            << bug_wai_count(pci) << " in window." << endl;
         return;
     }
 

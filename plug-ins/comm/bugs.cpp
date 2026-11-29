@@ -39,8 +39,8 @@ CMDRUNP( bug )
         return;
     }
 
-    // Several reports in a row came back "working as intended": point at the
-    // docs first, then file it anyway.
+    // BUG_WAI_NUDGE_THRESHOLD (3) or more "working as intended" answers within
+    // BUG_WAI_WINDOW_DAYS (30): point at the docs first, then file it anyway.
     if (bug_wai_count(ch->getPC()) >= BUG_WAI_NUDGE_THRESHOLD) {
         DLString helpCmd = fmt(ch, _("помощь"));
         DLString changeCmd = fmt(ch, _("изменение список -1"));
