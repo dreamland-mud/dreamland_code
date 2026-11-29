@@ -95,7 +95,7 @@ protected:
                      const std::map<int, int> &forced, int attempts = 3);
     /** Tries a craft roll gets to land inside its window: measure.craft_roll_attempts. */
     static int craftAttempts();
-    /** "section:value[:stacks]" words, space separated, to pool indexes. Words
+    /** "section:value[:stacks[:target]]" words, space separated, to pool indexes. Words
      *  that are not in this item's pool are dropped: the fill rolls in their place. */
     std::map<int, int> resolveForced(const DLString &spec) const;
     /** The picks as resolveForced reads them back. */
@@ -147,8 +147,13 @@ protected:
      *  item kind and its charges, priced charge x charges (centi-M) inside the
      *  section's share of the tier window. False when nothing fits. */
     bool chargedPick(const Json::Value &section, const Json::Value &affix, Candidate &c) const;
-    /** A learned ancient language (affix "skills") short of native, or -1. */
-    int pickTongue(const Json::Value &affix) const;
+    /** A learned ancient language (affix "skills") short of native, or -1.
+     *  'keep' (an English skill name) wins when it still qualifies. */
+    int pickTongue(const Json::Value &affix, const DLString &keep = DLString::emptyString) const;
+    /** The skill or group a replayed pick names (4th spec token), or empty. */
+    DLString forcedTarget(const Candidate &c) const;
+    /** A skill the wearer has learned for real: what a "learned" affix lands on. */
+    bool learnedTargetOk(int sn) const;
     double learnedValueMult() const;
 
     /** A crafted piece (craft/armor rollCraft): no core picks and no stat floor,
@@ -156,6 +161,10 @@ protected:
     bool crafted;
     /** "section:value" of the crafted forced picks. */
     std::set<DLString> forcedKeys;
+    /** "section:value" -> the skill or group a replayed pick landed on before. */
+    std::map<DLString, DLString> forcedTargets;
+    /** "section:value" -> the skill or group this roll landed on (picksSpec writes it). */
+    std::map<DLString, DLString> pickTargets;
     /** Measure rolls the caller counted (a jeweler's steeper factor), 0 = item_rolls. */
     int rollsOverride;
     /** A battlerager's craft: sections and affixes marked "magic" (what the

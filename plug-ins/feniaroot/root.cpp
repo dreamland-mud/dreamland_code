@@ -2158,7 +2158,7 @@ NMI_INVOKE(Root, randomizeNamedArmor, "(obj, ch, tier, slot[, profile]): ста�
     return Register(ok);
 }
 
-NMI_INVOKE(Root, craftRollArmor, "(obj, ch, tier, slot, minCm, maxCm[, force, profile, rolls, noMagic]): случайные аффиксы на скрафченную броню в окне minCm..maxCm (centi-M, без кривой уровня); имена, AC и цвет остаются свои; force -- 'секция:значение[:стаки]' через пробел (пробел в значении -- '~'), берутся первыми и проходят мимо всех фильтров кроме тира; rolls -- свое число measure rolls (0 = по уровню и слоту); noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости), force их сохраняет; выбор пишется в property craft_picks; возвращает centi-M выпавшего или -1")
+NMI_INVOKE(Root, craftRollArmor, "(obj, ch, tier, slot, minCm, maxCm[, force, profile, rolls, noMagic]): случайные аффиксы на скрафченную броню в окне minCm..maxCm (centi-M, без кривой уровня); имена, AC и цвет остаются свои; force -- 'секция:значение[:стаки[:цель]]' через пробел (пробел в значении и цели -- '~'; цель -- умение или группа, на которую аффикс лег раньше, остается, пока владелец ей владеет), берутся первыми и проходят мимо всех фильтров кроме тира; rolls -- свое число measure rolls (0 = по уровню и слоту); noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости), force их сохраняет; выбор пишется в property craft_picks; возвращает centi-M выпавшего или -1")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
