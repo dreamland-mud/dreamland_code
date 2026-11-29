@@ -129,6 +129,11 @@ NMI_GET(AffectWrapper, source, "вернуть наиболее актуальн
         return ::wrap(ch);
 }
 
+NMI_INVOKE(AffectWrapper, fromObj, "(vnum): true, если среди источников аффекта есть предмет с этим vnum прототипа")
+{
+    return Register(target.sources.hasObject(argnum2number(args, 1)));
+}
+
 NMI_INVOKE(AffectWrapper, damage, "(vict,dam,skillName,damtype,damflags[,show]): нанести vict повреждения в размере dam умением skillName и типом damtype (таблица .tables.damage_table)" )
 {
     Character *victim = argnum2character(args, 1);
