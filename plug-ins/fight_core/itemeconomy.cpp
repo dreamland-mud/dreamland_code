@@ -537,8 +537,24 @@ static DLString econ_measure_slot( obj_index_data *pObj )
     return DLString::emptyString;
 }
 
-/** The measure, and whether the scorer saw anything at all: a piece whose
- *  penalties outweigh its stats measures 0 too, but it is not statless. */
+/** Stats the scorer prices: affects, an armor's AC, a wieldable weapon's dice.
+ *  Material and extra flags score too, but they are not stats. */
+static bool econ_has_stats( obj_index_data *pObj )
+{
+    const int *v = pObj->value;
+
+    if (!pObj->affected.empty( ))
+        return true;
+    if (pObj->item_type == ITEM_ARMOR && (v[0] || v[1] || v[2] || v[3]))
+        return true;
+    if (pObj->item_type == ITEM_WEAPON && IS_SET( pObj->wear_flags, ITEM_WIELD )
+        && v[1] > 0 && v[2] > 0)
+        return true;
+    return false;
+}
+
+/** The measure, and whether the scorer priced stats: a piece whose penalties
+ *  outweigh its stats measures 0 too, but it is not statless. */
 static int econ_measure( obj_index_data *pObj, bool &scored )
 {
     scored = false;
@@ -552,6 +568,7 @@ static int econ_measure( obj_index_data *pObj, bool &scored )
         return 0;
 
     DLString slot = econ_measure_slot( pObj );
+    bool stats = econ_has_stats( pObj );
     double best = 0;
 
     for (int c = 0; c < 2; c++) {
@@ -560,7 +577,7 @@ static int econ_measure( obj_index_data *pObj, bool &scored )
         if (om <= 0)
             continue;
         double points = protoPointsFn( pObj, caster );
-        if (fabs( points ) > 1e-9)
+        if (stats && fabs( points ) > 1e-9)
             scored = true;
         best = max( best, points / om );
     }
@@ -642,10 +659,11 @@ int item_proto_cost( obj_index_data *pObj )
         // The model can not see what a script or a behavior does (a surprise egg
         // is a container with no capacity): a scripted item it finds no stats in
         // keeps the builder's price. Scored to nothing is not statless: scripted
-        // gear whose penalties outweigh its stats is priced by the model. A recipe
-        // is priced by its complexity, whatever its blueprint behavior does.
+        // gear whose penalties outweigh its stats is priced by the model, while a
+        // material or a flag alone (a wooden arrow) does not count. A recipe is
+        // priced by its complexity, whatever its blueprint behavior does.
         if (pObj->item_type != ITEM_MONEY && pObj->item_type != ITEM_RECIPE
-            && pObj->xml_cost > 0 && !scored && item_scripted( pObj ))
+            && pObj->xml_cost > 0 && measure == 0 && !scored && item_scripted( pObj ))
             return min( pObj->xml_cost, cap );
 
         // The area value is the most a prototype may cost: 0 stays 0 (D12 clamp).
