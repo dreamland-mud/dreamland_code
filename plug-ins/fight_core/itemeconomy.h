@@ -56,7 +56,9 @@ int item_auto_cost( obj_index_data *pObj );
 bool item_scripted( obj_index_data *pObj );
 
 /** What a prototype costs: min(auto, area-file cost), 0 without one; a scripted
- *  prototype with no stats (M 0) keeps its area-file cost. Always within the cap. */
+ *  prototype with M 0 keeps its area-file cost unless it is a recipe or its
+ *  stats (affects, AC, dice) scored at all: gear whose penalties outweigh its
+ *  stats goes to the model. Always within the cap. */
 int item_proto_cost( obj_index_data *pObj );
 
 /** Recompute pObj->weight and pObj->cost from the area-file values and the models. */
