@@ -667,7 +667,9 @@ public:
             DLString itemtype = item_table.name( pObj->item_type );
             int spellLevel = 0;
             int charges = 0;
-            StringSet spells, ruspells;
+            // One spell column per site language. getNameFor(LANG_UA) falls back
+            // to RU, then EN, for a spell with no Ukrainian name yet.
+            StringSet spells, ruspells, spellsUa;
             Skill *skill;
 
             // Only dump magic items; collect properties.
@@ -683,6 +685,7 @@ public:
                         if (skill->getIndex( ) != gsn_none) {
                             spells.insert(skill->getName());
                             ruspells.insert(skill->getRussianName());
+                            spellsUa.insert(skill->getNameFor(LANG_UA));
                         }
                 
                 break;
@@ -696,6 +699,7 @@ public:
                     if (skill->getIndex( ) != gsn_none) {
                         spells.insert(skill->getName());
                         ruspells.insert(skill->getRussianName());
+                        spellsUa.insert(skill->getNameFor(LANG_UA));
                     }
 
                 break;
@@ -740,9 +744,10 @@ public:
                 wand["charges"] = charges;
                 wand["spells"] = spells.toString();
                 wand["ruspells"] = ruspells.toString();
+                wand["spellsUa"] = spellsUa.toString();
             } else {
                 wand["spellLevel"] = wand["charges"] = "-";
-                wand["spells"] = wand["ruspells"] = "-";
+                wand["spells"] = wand["ruspells"] = wand["spellsUa"] = "-";
             }
 
             json_lang_area(wand, "area", pArea);
