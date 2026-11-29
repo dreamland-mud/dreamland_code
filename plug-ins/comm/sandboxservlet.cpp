@@ -14,6 +14,9 @@
  * The actor carries 'nosave' (PCharacter::save skips it) and 'sandbox' (raw_kill
  * parks it in LIMBO instead of a real death and marks 'sandbox_died'; the next
  * call reports it and ends the session). Idle 10 minutes = stopped by the reaper.
+ * For the session the actor is in the player index (PCharacterManager::find), so
+ * admin commands such as 'reward TestBot' reach it; sandbox_stop and extract_char
+ * take it out again (fight_core/sandbox_index.h). 'nosave' keeps any pfile away.
  *
  * Lifecycle and the main-loop safety argument are the same as execservlet.cpp.
  * Auth: ops token.
@@ -38,10 +41,14 @@
 #include "profession.h"
 #include "descriptor.h"
 #include "interp.h"
+#include "commandinterpreter.h"
+#include "commandbase.h"
 #include "room.h"
 #include "fight_extract.h"
+#include "sandbox_index.h"
 #include "loadsave.h"
 #include "player_exp.h"
+#include "math_utils.h"
 #include "exception.h"
 #include "logstream.h"
 #include "merc.h"
@@ -67,12 +74,48 @@ struct SandboxSession {
 
 static SandboxSession *session = 0;
 
-static bool sandbox_command_denied(const DLString &cmd)
+enum { SANDBOX_CMD_UNKNOWN, SANDBOX_CMD_RAN, SANDBOX_CMD_REFUSED };
+
+// By the command's own (English) name: every alias, language and prefix of
+// these resolves to it. quit and account switch hand the session's descriptor
+// to the nanny and swap the actor's index entry.
+static const char *sandbox_denied[] = {
+    "quit", "save", "switch", "delete", "remort", "password", "account", 0
+};
+
+/* interpret(), with the resolved command checked between lookup and run, so
+ * the lookup and its side effects (hints, onUnknownCommand) happen once. */
+static int sandbox_interpret(Character *ch, const DLString &cmd)
 {
-    DLString rest = cmd;
-    DLString first = rest.getOneArgument().toLower();
-    return first == "quit" || first == "save" || first == "switch"
-        || first == "delete" || first == "remort" || first == "password";
+    InterpretArguments iargs;
+    static int phases [] = {
+        CMDP_LOG_INPUT,
+        CMDP_GRAB_WORD,
+        CMDP_FIND,
+        CMDP_LOG_CMD,
+        0
+    };
+
+    iargs.d = ch->desc;
+    iargs.ch = ch;
+    iargs.line = cmd;
+    iargs.phases = phases;
+
+    CommandInterpreter::getThis( )->run( iargs );
+
+    if (!iargs.pCommand)
+        return SANDBOX_CMD_UNKNOWN;
+
+    for (int i = 0; sandbox_denied[i]; i++)
+        if (iargs.pCommand->getName( ) == sandbox_denied[i])
+            return SANDBOX_CMD_REFUSED;
+
+    if (iargs.pCommand->dispatch( iargs ) == RC_DISPATCH_OK) {
+        InterpretActorGuard guard( ch );
+        iargs.pCommand->entryPoint( ch, iargs.cmdArgs );
+    }
+
+    return SANDBOX_CMD_RAN;
 }
 
 static bool sandbox_actor_alive(SandboxSession *s)
@@ -103,8 +146,16 @@ static DLString sandbox_stop()
 
     DLString out = s->capture->take();
 
-    if (sandbox_actor_alive(s))
+    if (sandbox_actor_alive(s)) {
+        // Back in its own body first: a mob left holding the session's
+        // descriptor, or a switchedFrom pointing at the pooled actor, outlives
+        // the delete below.
+        char_unswitch(s->ch);
+        // extract_char drops the index entry too; doing it here as well keeps
+        // comm clean even next to an older fight_core.
+        sandbox_unindex(s->ch);
         extract_char(s->ch, true);
+    }
 
     s->d->character = 0;
     delete s->d;                 // owns the capture buffer
@@ -157,6 +208,10 @@ static DLString sandbox_start(Room *room, int level, const DLString &race,
     ch->getAttributes().getAttr<XMLEmptyAttribute>("sandbox");
     // No exp: a level-up would announce TestBot on infonet, Discord and Telegram.
     ch->getAttributes().getAttr<XMLEmptyAttribute>("noexp");
+    // Findable by name for the session (registered below), so a login can
+    // reach it too: an empty password matches an empty input (password_check's
+    // plain-text fallback). sandbox_unindex also keys on this password.
+    ch->setPassword(create_secure_nonce(32));
     ch->lines = 0;
     // One past the isNewbie limit of 50 wins. Gone with the actor: it is never saved.
     if (!newbie)
@@ -200,6 +255,15 @@ static DLString sandbox_start(Room *room, int level, const DLString &race,
 
     char_to_room(ch, room);
     char_to_list(ch, &char_list);
+
+    // Only a finished actor in char_list goes into the index: sandbox_stop
+    // extracts (and unindexes) only what sandbox_actor_alive finds there.
+    // A real profile called TestBot keeps its entry: update() would load that
+    // memory into the actor.
+    if (PCharacterManager::find(ch->getName()))
+        LogStream::sendWarning() << "api/sandbox: TestBot is already in the player index, not registering" << endl;
+    else
+        PCharacterManager::update(ch);
 
     return session->capture->take();
 }
@@ -309,11 +373,10 @@ SERVLET_HANDLE(api_sandbox, "/sandbox")
                 out += "> " + cmd + "\n";
                 if (sandbox_ended())
                     break;
-                if (sandbox_command_denied(cmd)) {
+                int rc = sandbox_interpret(session->ch, cmd);
+                if (rc == SANDBOX_CMD_REFUSED)
                     out += "[sandbox: refused]\n";
-                    continue;
-                }
-                if (!interpret(session->ch, cmd.c_str()))
+                else if (rc == SANDBOX_CMD_UNKNOWN)
                     out += "[sandbox: command not recognized]\n";
                 out += session->capture->take();
                 if (sandbox_ended())
