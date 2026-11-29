@@ -412,7 +412,8 @@ protected:
     bool penaltyCharisma( )
     {
         if (pch->getProfession( ) == prof_samurai) {
-            if ((pch->death % 3) == 2) {
+            // death was already incremented: this fires on every third death.
+            if ((pch->death % 3) == 0) {
                 pch->perm_stat[STAT_CHA]--;
                 pch->pecho(_("Ты чувствуешь, как твое обаяние уменьшается после этой смерти."));
             }
@@ -426,7 +427,7 @@ protected:
         if (pch->getProfession( ) != prof_samurai)
             return false;
             
-        if (pch->death <= 10)
+        if (pch->death < 10)
             return false;
             
         pch->death = 0;
