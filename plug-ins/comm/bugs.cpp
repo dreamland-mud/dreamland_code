@@ -9,6 +9,7 @@
 #include "messengers.h"
 #include "act.h"
 #include "l10n.h"
+#include "websocketrpc.h"
 
 CMDRUNP( nohelp )
 {
@@ -36,6 +37,17 @@ CMDRUNP( bug )
     if (txt.empty( )) {
         ch->pecho(_("О какой именно ошибке ты хочешь сообщить?"));
         return;
+    }
+
+    // Several reports in a row came back "working as intended": point at the
+    // docs first, then file it anyway.
+    if (bug_wai_count(ch->getPC()) >= BUG_WAI_NUDGE_THRESHOLD) {
+        DLString helpCmd = fmt(ch, _("помощь"));
+        DLString changeCmd = fmt(ch, _("изменение список -1"));
+        ch->pecho(_("Несколько твоих недавних сообщений об ошибках оказались задумкой, а не ошибкой. "
+                    "Прежде чем писать следующее, загляни в справку ({y%1$s{x и название навыка или команды) "
+                    "и в последнее изменение ({y%2$s{x) -- ответ часто уже там."),
+                  web_cmd(ch, helpCmd, helpCmd).c_str(), web_cmd(ch, changeCmd, changeCmd).c_str());
     }
 
     bugTracker->reportMessage(getName(), ch->getPC(), txt);

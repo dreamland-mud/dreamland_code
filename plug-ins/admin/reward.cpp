@@ -11,6 +11,7 @@
 #include "arg_utils.h"
 #include "replay.h"
 #include "l10n.h"
+#include "bugtracker.h"
 
 static const DLString ATTRNAME = "godreward";
 
@@ -52,6 +53,12 @@ void XMLAttributeGodReward::reward( PCharacter *ch )
     
     for (r = rewards.begin( ); r!= rewards.end( ); r++) {
         ch->addQuestPoints(r->qp);
+
+        // A 0 qp reward with a reason is a working-as-intended answer to a report.
+        DLString reason = r->reason.getValue();
+        reason.stripWhiteSpace();
+        if (r->qp.getValue() == 0 && !reason.empty())
+            bug_wai_record(ch);
     }
 
     rewards.clear();

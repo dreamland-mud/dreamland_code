@@ -13,6 +13,7 @@
 #include <map>
 
 class PCharacter;
+class PCMemoryInterface;
 
 class BugTracker : public OneAllocate, 
                    public XMLConfigurablePlugin, 
@@ -33,6 +34,7 @@ public:
     void reportMessage(const DLString &msgType, const DLString &authorName, const DLString &message, const DLString &location = DLString::emptyString) const;
 
 protected:
+    DLString trelloPrefix(const DLString &msgType, const DLString &authorName) const;
     const DLString &getDirName(const DLString &msgType) const;
     const DLString &getFileName(const DLString &msgType) const;
     bool nohelpWorthTrello(PCharacter *ch, const DLString &txt) const;
@@ -52,5 +54,19 @@ protected:
 };
 
 extern BugTracker *bugTracker;
+
+/**
+ * Working-as-intended answers: a god reward of 0 qp with a reason is how a bug or
+ * typo report gets answered "this is by design". From the threshold on, inside the
+ * window, 'bug' points the player at help and the latest change before filing, and
+ * the Trello item gets a "[WAI x N] " prefix. Nobody is blocked from reporting.
+ */
+static const int BUG_WAI_NUDGE_THRESHOLD = 3;
+static const int BUG_WAI_WINDOW_DAYS = 30;
+
+/** Stamp one WAI answer on the player (call where the reward is handed over). */
+void bug_wai_record(PCMemoryInterface *player);
+/** WAI answers within the window. Drops expired stamps from the attribute. */
+int bug_wai_count(PCMemoryInterface *player);
 
 #endif

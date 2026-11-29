@@ -9,10 +9,15 @@
 #include "dlfilestream.h"
 #include "dldirectory.h"
 #include "pcharacter.h"
+#include "pcmemoryinterface.h"
+#include "pcharactermanager.h"
+#include "commonattributes.h"
 #include "room.h"
 #include "dreamland.h"
 
 #include <cctype>
+#include <sstream>
+#include <vector>
 
 BugTracker *bugTracker = NULL;
 
@@ -113,7 +118,7 @@ void BugTracker::writeMessage(const DLString &msgType, const DLString &authorNam
         return;
 
     // Compose message for trello checklist.
-    DLString mbuf;
+    DLString mbuf = trelloPrefix(msgType, authorName);
     if (!location.empty())
         mbuf << "[" << location << "]";
 
@@ -133,4 +138,82 @@ void BugTracker::writeMessage(const DLString &msgType, const DLString &authorNam
         Date::getCurrentTimeAsString( "%d/%m/%y" ).c_str( ),
         authorName.c_str(), 
         message.c_str());
+}
+
+/** "[WAI x N] " for a bug from a player at or over the WAI threshold, else empty. */
+DLString BugTracker::trelloPrefix(const DLString &msgType, const DLString &authorName) const
+{
+    if (msgType != "bug")
+        return DLString::emptyString;
+
+    PCMemoryInterface *player = PCharacterManager::find(authorName);
+    if (!player)
+        return DLString::emptyString;
+
+    int count = bug_wai_count(player);
+    if (count < BUG_WAI_NUDGE_THRESHOLD)
+        return DLString::emptyString;
+
+    DLString prefix;
+    prefix << "[WAI x " << count << "] ";
+    return prefix;
+}
+
+// Unix times of WAI answers, space-separated. A string attribute, because int
+// attributes do not survive a remort.
+static const DLString WAI_ATTR = "wai_stamps";
+
+/** Stamps still inside the window. Rewrites the attribute when some expired. */
+static std::vector<long> wai_recent_stamps(PCMemoryInterface *player)
+{
+    std::vector<long> recent;
+    DLString raw = get_string_attribute(player, WAI_ATTR);
+    if (raw.empty())
+        return recent;
+
+    long now = dreamland->getCurrentTime();
+    long window = (long)BUG_WAI_WINDOW_DAYS * 24 * 60 * 60;
+    std::istringstream in(raw.c_str());
+    long stamp;
+    bool expired = false;
+
+    while (in >> stamp) {
+        if (now - stamp < window)
+            recent.push_back(stamp);
+        else
+            expired = true;
+    }
+
+    if (expired) {
+        if (recent.empty()) {
+            player->getAttributes().eraseAttribute(WAI_ATTR);
+        } else {
+            DLString value;
+            for (auto s: recent) {
+                if (!value.empty())
+                    value << " ";
+                value << s;
+            }
+            player->getAttributes().getAttr<XMLStringAttribute>(WAI_ATTR)->setValue(value);
+        }
+    }
+
+    return recent;
+}
+
+void bug_wai_record(PCMemoryInterface *player)
+{
+    std::vector<long> recent = wai_recent_stamps(player);
+    DLString value;
+
+    for (auto s: recent)
+        value << s << " ";
+    value << (long)dreamland->getCurrentTime();
+
+    player->getAttributes().getAttr<XMLStringAttribute>(WAI_ATTR)->setValue(value);
+}
+
+int bug_wai_count(PCMemoryInterface *player)
+{
+    return (int)wai_recent_stamps(player).size();
 }
