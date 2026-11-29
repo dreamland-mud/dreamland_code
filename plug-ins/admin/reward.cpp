@@ -80,6 +80,13 @@ void XMLAttributeGodRewardListenerPlugin::run( int oldState, int newState, Descr
     if (!attr)
         return;
 
+    // An empty one (left by an old 'show' or a refused command) would print the
+    // thank-you header with nothing under it.
+    if (attr->isEmpty()) {
+        pch->getAttributes().eraseAttribute(ATTRNAME);
+        return;
+    }
+
     attr->reward( pch );
     pch->getAttributes().eraseAttribute(ATTRNAME);
     pch->save();
@@ -140,26 +147,33 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
             }
         }
 
-        if (pci->isOnline())
-            pci->getPlayer()->save();
-        else
-            PCharacterManager::saveMemory(pci);
-
         buf << "WAI stamp added for " << pci->getName() << ", "
-            << bug_wai_count(pci) << " in window." << endl;
+            << bug_wai_count(pci) << " in window";
+
+        // saveMemory reports nothing back: an unloadable profile is only logged
+        // ("saveMemory: cannot load profile"). The stamp still rides the memory
+        // record into the next login, which saves it.
+        if (pci->isOnline()) {
+            pci->getPlayer()->save();
+            buf << ", saved." << endl;
+        } else {
+            PCharacterManager::saveMemory(pci);
+            buf << ", offline profile saved unless the log says it could not load." << endl;
+        }
         return;
     }
 
-    XMLAttributeGodReward::Pointer attr = pci->getAttributes().getAttr<XMLAttributeGodReward>(ATTRNAME);
-
+    // Read-only paths use findAttr: getAttr would plant an empty reward that the
+    // login listener then hands over.
     if (arg_is_show(qpStr)) {
-        if (attr->isEmpty()) {
+        XMLAttributeGodReward::Pointer pending = pci->getAttributes().findAttr<XMLAttributeGodReward>(ATTRNAME);
+        if (!pending || pending->isEmpty()) {
             buf << "No pending rewards for " << pci->getName() << "." << endl;
             return;
         }
 
         buf << "Награды для персонажа " << pci->getName() << ":" << endl;
-        attr->listRewards(buf);
+        pending->listRewards(buf);
         return;
     }
 
@@ -171,6 +185,7 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         return;
     }
 
+    XMLAttributeGodReward::Pointer attr = pci->getAttributes().getAttr<XMLAttributeGodReward>(ATTRNAME);
     attr->addReward(qp, arguments);
     buf << "Reward of " << qp << " qp set for " << pci->getName()
         << ", reason: " << arguments << "." << endl;
