@@ -537,8 +537,11 @@ static DLString econ_measure_slot( obj_index_data *pObj )
     return DLString::emptyString;
 }
 
-int item_measure_cm( obj_index_data *pObj )
+/** The measure, and whether the scorer saw anything at all: a piece whose
+ *  penalties outweigh its stats measures 0 too, but it is not statless. */
+static int econ_measure( obj_index_data *pObj, bool &scored )
 {
+    scored = false;
     if (!protoPointsFn || pObj->level <= 0)
         return 0;
 
@@ -556,10 +559,19 @@ int item_measure_cm( obj_index_data *pObj )
         double om = item_one_m( pObj->level, caster, slot );
         if (om <= 0)
             continue;
-        best = max( best, protoPointsFn( pObj, caster ) / om );
+        double points = protoPointsFn( pObj, caster );
+        if (fabs( points ) > 1e-9)
+            scored = true;
+        best = max( best, points / om );
     }
 
     return (int)min( 1000000.0, best * 100 + 0.5 );
+}
+
+int item_measure_cm( obj_index_data *pObj )
+{
+    bool scored;
+    return econ_measure( pObj, scored );
 }
 
 /** Takeable and not coins: the only prototypes the scorer is asked about. */
@@ -624,13 +636,16 @@ int item_proto_cost( obj_index_data *pObj )
     int cap = item_cost_cap( );
 
     try {
-        int measure = econ_priced( pObj ) ? item_measure_cm( pObj ) : 0;
+        bool scored = false;
+        int measure = econ_priced( pObj ) ? econ_measure( pObj, scored ) : 0;
 
         // The model can not see what a script or a behavior does (a surprise egg
         // is a container with no capacity): a scripted item it finds no stats in
-        // keeps the builder's price.
-        if (pObj->item_type != ITEM_MONEY && pObj->xml_cost > 0
-            && measure == 0 && item_scripted( pObj ))
+        // keeps the builder's price. Scored to nothing is not statless: scripted
+        // gear whose penalties outweigh its stats is priced by the model. A recipe
+        // is priced by its complexity, whatever its blueprint behavior does.
+        if (pObj->item_type != ITEM_MONEY && pObj->item_type != ITEM_RECIPE
+            && pObj->xml_cost > 0 && !scored && item_scripted( pObj ))
             return min( pObj->xml_cost, cap );
 
         // The area value is the most a prototype may cost: 0 stays 0 (D12 clamp).
