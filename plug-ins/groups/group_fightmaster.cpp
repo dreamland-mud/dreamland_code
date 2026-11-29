@@ -99,6 +99,21 @@ SKILL_APPLY(areaattack)
     if (number_percent() >= gsn_area_attack->getEffective(ch))
         return false;
 
+    // Improve only when there is a second enemy to sweep. Checked in its own
+    // pass, before any hit: improve() fires onSkill, which must not run while
+    // the hit loop holds a next pointer.
+    bool hasExtra = false;
+    for (vch = ch->in_room->people; vch != 0; vch = vch->next_in_room)
+        if (vch != victim && vch->fighting == ch) {
+            hasExtra = true;
+            break;
+        }
+
+    if (!hasExtra)
+        return false;
+
+    gsn_area_attack->improve(ch, true, victim);
+
     int slevel = skill_level(*gsn_area_attack, ch);
 
     if (slevel < 70)
@@ -113,19 +128,14 @@ SKILL_APPLY(areaattack)
     for (vch = ch->in_room->people; vch != 0; vch = vch_next) {
         vch_next = vch->next_in_room;
         if (vch != victim && vch->fighting == ch) {
-            // Improve only when there is a second enemy to sweep. Done before
-            // the hit: a kill throws VictimDeathException out of this loop.
-            if (count == 0)
-                gsn_area_attack->improve(ch, true, victim);
-
-            count++;
             one_hit_nocatch(ch, vch);
+            count++;
         }
         if (count == max_count)
             break;
     }
 
-    return count > 0;
+    return true;
 }
 
 
