@@ -21,23 +21,34 @@ CMDRUNP( read )
         return;
     }
 
-    // The whole phrase goes to the extra-description lookup, so 'read in back'
-    // finds the node keyworded 'in back' instead of whatever 'in' prefixes.
-    // The number prefix ('2.book') is taken from the first word only; the rest
-    // is re-joined word by word, which strips quotes and extra spaces.
+    // The number prefix ('2.book') is taken from the first word only; the
+    // rest is re-joined word by word, which strips quotes and extra spaces.
     argument = one_argument( argument, arg1 );
     number = number_argument( arg1, arg2 );
+
+    DLString first = arg2, phrase = arg2, glued = arg2;
+    int words = 1;
 
     while (*argument) {
         argument = one_argument( argument, arg1 );
         if (arg1[0] == '\0')
             break;
-        if (strlen( arg2 ) + strlen( arg1 ) + 2 > sizeof( arg2 ))
-            break;
-        strcat( arg2, " " );
-        strcat( arg2, arg1 );
+        phrase << " " << arg1;
+        glued << arg1;
+        words++;
     }
 
-    if (!do_look_extradescr( ch, arg2, number ))
-        ch->pecho( _("Ты не видишь этого тут.") );
+    // The whole phrase first, so 'read in back' finds the node keyworded
+    // 'in back' instead of whatever 'in' prefixes. Page keywords are one
+    // token ('page1 страница1') and screen reader users type 'page 1':
+    // retry with the words glued, then with the first word alone.
+    if (do_look_extradescr( ch, phrase.c_str( ), number ))
+        return;
+
+    if (words > 1
+        && (do_look_extradescr( ch, glued.c_str( ), number )
+            || do_look_extradescr( ch, first.c_str( ), number )))
+        return;
+
+    ch->pecho( _("Ты не видишь этого тут.") );
 }
