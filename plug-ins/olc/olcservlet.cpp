@@ -48,13 +48,18 @@ void olc_servlet_seed_buffer(PCharacter *ch, const DLString &text)
     ch->getAttributes().getAttr<XMLAttributeEditorState>("edstate")->regs[0].split(text);
 }
 
-bool olc_is_direction(const DLString &name)
+int olc_direction_index(const DLString &name)
 {
     for (int door = 0; door < DIR_SOMEWHERE; door++)
         if (name == dirs[door].name)
-            return true;
+            return door;
 
-    return false;
+    return -1;
+}
+
+bool olc_is_direction(const DLString &name)
+{
+    return olc_direction_index(name) >= 0;
 }
 
 DLString olc_servlet_refusal(const DLString &cmdName, const DLString &arguments, bool hasText)

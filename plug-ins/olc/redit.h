@@ -42,6 +42,9 @@ public:
     static void unregisterRoom(RoomIndexData *);
     static void show(PCharacter *ch, RoomIndexData *, bool showWeb);
     static void move(PCharacter *ch, RoomIndexData *roomToMove, AreaIndexData *targetArea);
+    /** A one-way exit, prototype and instance, to destIndex; an existing
+     *  exit in that direction is pointed there instead. */
+    static void create_exit(RoomIndexData *sourceIndex, int door, RoomIndexData *destIndex);
     /** The field groups of 'copy': names, descriptions, smell, sound, EDs;
      *  sector, flags, rates, clan, guilds, liquid; behaviors and props. */
     static void copyDescriptions(RoomIndexData *pRoom, RoomIndexData *source);
@@ -65,7 +68,6 @@ private:
 
     RoomIndexData *getOriginal();
     void default_door_names(PCharacter *, int);
-    static void create_exit(RoomIndexData *sourceIndex, int door, RoomIndexData *destIndex);
     static void delete_exit(RoomIndexData *pRoom, int door);
 };
 

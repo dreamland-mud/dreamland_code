@@ -23,6 +23,8 @@ struct obj_index_data;
 #define HOME_PLOT_OBJS_MAX 20
 // Resets one home room may hold.
 #define HOME_ROOM_RESETS_MAX 30
+// Extra descriptions one home room or object may hold.
+#define HOME_EDS_MAX 10
 
 // The area whose objects are the templates players copy (file name, no .xml).
 #define HOME_CATALOG_FILE "build_catalog.are"
@@ -30,18 +32,23 @@ struct obj_index_data;
 /** The "mansion" block of a prototype's props, or 0. */
 const Json::Value *home_props(const Json::Value &props);
 
-/** The plot of a phase 5 room or object, 0 for anything else: no prop, a
- *  legacy home, a held one. */
+/** The plot of a phase 5 room or object the player profile may edit, 0 for
+ *  anything else: no prop, a legacy home, a held one. */
 int home_plot(const Json::Value &props);
+
+/** The plot of a phase 5 stamp in any state (held too), 0 for no stamp or a
+ *  legacy home. */
+int home_any_plot(const Json::Value &props);
 
 /** The owner name in a home prop, empty when there is none. */
 DLString home_owner(const Json::Value &props);
 
-/** The phase 5 plot whose rooms name this owner (case does not matter), 0 if
- *  none. A legacy home does not count. */
+/** The phase 5 plot whose rooms name this owner (case does not matter), held
+ *  ones included, 0 if none. A legacy home does not count. */
 int home_plot_of(const DLString &owner);
 
-/** The rooms and the object prototypes of a plot. */
+/** The rooms and the object prototypes (deleted ones left out) of a plot,
+ *  in any state. */
 void home_plot_rooms(int plot, std::set<int> &rooms);
 void home_plot_objs(int plot, std::set<int> &objs);
 
@@ -53,7 +60,8 @@ void home_stamp(Json::Value &props, const DLString &owner, int plot, const DLStr
  *  100. True when something changed; the instance follows. */
 bool home_room_derive(RoomIndexData *pRoom);
 
-/** A sector a player may give a home room (its English name). */
+/** A sector a player may give a home room (its English name): inside, city,
+ *  field, forest, hills, mountain. */
 bool home_sector_allowed(const DLString &name);
 
 /** An object prototype of the build catalog area. */
@@ -62,9 +70,5 @@ bool home_is_catalog(obj_index_data *pObj);
 /** Why no street door may lead from this room, or an empty string: it must
  *  be in a mansion suburb and not a home room itself. */
 DLString home_doorstep_refusal(RoomIndexData *pRoom);
-
-/** Every room of the plot is still reachable from the plot room once the exit
- *  of room 'from' in direction 'door' and its way back are gone. */
-bool home_reachable_without(int plot, int from, int door);
 
 #endif

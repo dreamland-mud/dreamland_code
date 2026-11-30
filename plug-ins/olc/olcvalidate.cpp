@@ -1079,3 +1079,25 @@ void olc_validate_print(Character *ch, const DLString &kind, int vnum,
 
     ch->send_to(buf);
 }
+
+/*--------------------------------------------------------------------------
+ * One text value before it is applied (the player profile's dry run)
+ *-------------------------------------------------------------------------*/
+
+void olc_validate_text(const DLString &kind, int vnum, const DLString &field, const DLString &lang,
+                       const DLString &text, OlcFindings &out)
+{
+    int cap = kOlcCapDesc;
+
+    if (field == "name" && kind == "room")
+        cap = kOlcCapName;
+    else if (field == "name" || field == "keyword")
+        cap = kOlcCapKeyword;
+    else if (field == "short")
+        cap = kOlcCapShort;
+    else if (field == "long")
+        cap = kOlcCapLong;
+
+    OlcCheck c(out, kind, vnum);
+    check_text(c, field, lang, text, cap);
+}
