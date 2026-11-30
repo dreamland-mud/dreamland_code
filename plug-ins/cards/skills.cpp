@@ -31,7 +31,6 @@
 #include "l10n.h"
 #include "skill_sound.h"
 
-GSN(sconce);
 GSN(joker);
 
 /*
@@ -57,104 +56,6 @@ VOID_SPELL(AceInSleeves)::run( Character *ch, const DLString &, int sn, int leve
 
     oldact(_("Ты создаешь $o4!"), ch, sleeves, 0, TO_CHAR);
     oldact(_("$c1 создает $o4!"), ch, sleeves, 0, TO_ROOM);
-}
-
-/*
- * 'sconce' skill command
- */
-
-SKILL_RUNP( sconce )
-{
-    Character *victim;
-    Affect af;
-    int chance;
-
-    if (MOUNTED(ch)) {
-        ch->pecho(_("Только не верхом!"));
-        return;
-    }
-
-    if ((victim = get_char_room(ch,argument)) == 0) {
-        ch->pecho(_("Здесь таких нет."));
-        return;
-    }
-
-    if (ch == victim) {
-        ch->pecho(_("Не надо.. можешь потерять сознание."));
-        return;
-    }
-
-    if (victim->fighting) {
-        ch->pecho(_("Подожди пока закончится сражение."));
-        return;
-    }
-
-    if (IS_CHARMED(ch)) {
-        ch->pecho( _("Ты же не хочешь ударить по голове сво%1$Gего|его|ю любим%1$Gого|ого|ую хозя%1$Gина|ина|йку?"), ch->master);
-        return;
-    }
-
-    if (IS_AFFECTED(victim,AFF_SLEEP)) {
-        oldact(_("$E уже спит."),ch,0,victim,TO_CHAR);
-        return;
-    }
-
-    if (is_safe_attack(ch,victim))
-        return;
-
-    // Bosses and legends are never knocked out by one blow, the same way the
-    // sleep spell refuses them. Champions and elites get a mental save.
-    int tier = victim->is_npc( ) ? victim->getNPC( )->getTier( ) : 0;
-    if (tier >= 1 && tier <= 2) {
-        ch->pecho(_("%1$^C1 слишком могуществен%1$Gно||на|ны, чтобы отключиться от одного удара."), victim);
-        return;
-    }
-
-    int k = victim->getLastFightDelay( );
-
-    if ( k >= 0 && k < FIGHT_DELAY_TIME )
-        k = k * 100 / FIGHT_DELAY_TIME;
-    else
-        k = 100;
-    
-    victim->setLastFightTime( );
-
-    chance = ( int ) ( 0.5 * gsn_sconce->getEffective( ch ) );
-    chance += URANGE( 0, ( ch->getCurrStat(STAT_DEX) - BASE_STAT) * 2, (MAX_STAT-BASE_STAT) * 2);
-    chance += victim->can_see(ch) ? 0 : 5;
-    if (victim->is_npc( ) && mob_has_occupation( victim->getNPC( ), OCC_SHOPPER ))
-        chance -= 40;
-
-    bool resisted = tier >= 3 && tier <= 5
-                    && saves_spell( ch->getModifyLevel( ), victim, DAM_MENTAL, ch, 0, false );
-
-    if (!resisted && number_percent( ) < chance * k / 100) {
-        oldact(_("Ты со всей силы бьешь $C4 канделябром по голове!"), ch, 0, victim, TO_CHAR);
-        oldact(_("$c1 ударяет тебя канделябром по голове! Ты отключаешься."), ch, 0, victim, TO_VICT);
-        oldact(_("$c1 лупит $C4 по голове канделябром."), ch, 0, victim, TO_NOTVICT);
-        gsn_sconce->improve( ch, true, victim );
-
-        af.type = gsn_sconce;
-        af.bitvector.setTable(&affect_flags);
-        af.level = ch->getModifyLevel();
-        af.duration = 0;
-        af.bitvector.setValue(AFF_SLEEP);
-        affect_join ( victim,&af );
-        
-        set_violent( ch, victim, true );
-
-        if (IS_AWAKE(victim))
-            victim->position = POS_SLEEPING;
-    }
-    else
-    {
-        damage(ch,victim, ch->getModifyLevel() / 2,gsn_sconce,DAM_NONE,true, DAMF_WEAPON);
-        gsn_sconce->improve( ch, false, victim );
-        
-        yell_panic( ch, victim,
-                    "Помогите! Кто-то засветил мне канделябром по голове!",
-                    "Помогите! %1$^C1 засвети%1$Gло|л|ла мне канделябром по голове!" );
-    }
 }
 
 /*----------------------------------------------------------------------------
