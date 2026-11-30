@@ -8,7 +8,6 @@
 #include <vector>
 #include <utility>
 #include <functional>
-#include <list>
 
 #include "olcops.h"
 #include "olcvalidate.h"
@@ -251,6 +250,8 @@ struct OlcOpContext {
     std::map<int, std::vector<OlcPlannedReset> > plannedResets;
     // (kind, vnum) -> extra description keywords a player dry run added.
     std::map<std::pair<DLString, int>, std::set<DLString> > plannedEds;
+    // Object vnum -> item type of the objects a player dry run made.
+    std::map<int, int> plannedObjType;
     Json::Value *warnings;
 };
 
@@ -1311,6 +1312,31 @@ static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
     return (int)found.size();
 }
 
+/** Object vnums a plot holds until the next boot: live, deleted (a deleted
+ *  prototype keeps its vnum until the area reloads) and planned. */
+static int plot_obj_vnums(OlcOpContext &ctx, int plot)
+{
+    std::set<int> found;
+    home_plot_objs(plot, found, true);
+
+    for (auto &p: ctx.plannedObjPlot)
+        if (p.second == plot)
+            found.insert(p.first);
+
+    return (int)found.size();
+}
+
+/** The item type of an object as this batch sees it, -1 for none. */
+static int obj_type(OlcOpContext &ctx, int vnum)
+{
+    auto p = ctx.plannedObjType.find(vnum);
+    if (p != ctx.plannedObjType.end())
+        return p->second;
+
+    OBJ_INDEX_DATA *pObj = vnum > 0 ? get_obj_index(vnum) : 0;
+    return pObj ? pObj->item_type : -1;
+}
+
 /** A blueprint id: a job id or a short word, safe to print to anybody. */
 static bool blueprint_ok(const DLString &b)
 {
@@ -1540,6 +1566,12 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
             return false;
         }
 
+        if (kind == "obj" && plot_obj_vnums(ctx, plot) >= HOME_PLOT_OBJ_VNUMS_MAX) {
+            error = "plot " + DLString(plot) + " has used " + DLString(HOME_PLOT_OBJ_VNUMS_MAX)
+                    + " object vnums since the last reboot, deleted objects included: they free up at the next reboot";
+            return false;
+        }
+
         pArea = plot_area(ctx, plot);
         if (!pArea) {
             error = "plot " + DLString(plot) + " has no area";
@@ -1574,6 +1606,8 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
             ctx.plannedRoomPlot[vnum] = plot;
         else if (plot > 0)
             ctx.plannedObjPlot[vnum] = plot;
+        if (pFrom)
+            ctx.plannedObjType[vnum] = pFrom->item_type;
         return true;
     }
 
@@ -1600,7 +1634,8 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
 }
 
 /** 'home claim', for the build service (immortal and agent profiles): a new
- *  home behind a street door. The first room (its vnum is the plot) and a key
+ *  home behind a street door. The player profile may claim its own home in a
+ *  dry run only, to preview the first build: a dry run writes nothing. The first room (its vnum is the plot) and a key
  *  copied from a build catalog key are made, then the door on both sides,
  *  straight on the prototypes: nothing between the creates and the door can
  *  fail. Nobody owns two homes. The key attribute (mkey) is the caller's
@@ -1611,11 +1646,6 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
     int doorstep, key;
     DLString dirName, owner, blueprint, ref, keyRef;
 
-    if (ctx.policy == OLC_POLICY_PLAYER) {
-        error = "A home is claimed by the build service, not the player profile";
-        return false;
-    }
-
     if (!op_number(ctx, op, "doorstep", doorstep, error) || !op_number(ctx, op, "key", key, error)
         || !op_string(op, "dir", dirName, error) || !op_string(op, "owner", owner, error)
         || !op_string(op, "blueprint", blueprint, error) || !op_string(op, "ref", ref, error)
@@ -1624,6 +1654,11 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
 
     if (owner.empty()) {
         error = "owner is required";
+        return false;
+    }
+
+    if (ctx.policy == OLC_POLICY_PLAYER && (!ctx.dryRun || !(owner ^ ctx.ch->getName()))) {
+        error = "A home is claimed by the build service: the player profile previews its own claim in a dry run only";
         return false;
     }
 
@@ -1706,6 +1741,7 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
         ctx.planned["obj"].insert(keyVnum);
         ctx.plannedRoomPlot[vnum] = vnum;
         ctx.plannedObjPlot[keyVnum] = vnum;
+        ctx.plannedObjType[keyVnum] = ITEM_KEY;
         ctx.plannedPlotOwner[vnum] = owner;
         ctx.plannedPlotArea[vnum] = pArea;
         plan_exit(ctx, doorstep, door, vnum);
@@ -1839,9 +1875,9 @@ static void split_lang(const DLString &cmd, DLString &base, DLString &lang)
     }
 }
 
-/** Player text: colours, {x, help links. Nothing a visitor clicks into a
- *  command, a speedwalk or a URL, no web markup ({Iw), no bell or blink, no
- *  control bytes (the web client reads the bytes link tags render to). */
+/** Player text: colours and {x only. No link of any kind: a help link's
+ *  label goes out as typed lines when clicked, | and line breaks included. No
+ *  web markup ({I), line break tag, bell or blink, no control bytes. */
 static DLString player_text_refusal(const DLString &text)
 {
     for (DLString::size_type i = 0; i < text.size(); i++) {
@@ -1853,25 +1889,14 @@ static DLString player_text_refusal(const DLString &text)
         if (c != '{')
             continue;
 
-        char t = i + 1 < text.size() ? text[i + 1] : 0;
-        i++;
-
-        if (t == 'h') {
-            char k = i + 1 < text.size() ? text[i + 1] : 0;
-            if (k == 'h' || k == 'x') {
-                i++;
-                continue;
-            }
-            return "Home text may link help articles ({hh) only";
-        }
-
-        if (t != 0 && strchr("bcgmrwyBCGMRWYDxX12{/", t))
-            continue;
-
-        if (t == 0)
+        if (i + 1 >= text.size())
             return "Home text may not end with {";
 
-        return DLString("Home text takes colours, {x and {hh help links only, not {") + t;
+        char t = text[++i];
+        if (t != 0 && strchr("bcgmrwyBCGMRWYDxX12{", t))
+            continue;
+
+        return DLString("Home text takes colours and {x only, not {") + t;
     }
 
     return DLString::emptyString;
@@ -1883,6 +1908,18 @@ static DLString player_text_refusal(const DLString &text)
 static DLString player_value_refusal(const DLString &kind, int vnum, const DLString &field,
                                      const DLString &lang, const DLString &text)
 {
+    // The cap counts what a reader sees; {{ shows one brace in two bytes.
+    int bytes = olc_text_cap(kind, field) * 2 + 100;
+    if ((int)text.size() > bytes)
+        return field + " " + lang + ": " + DLString((int)text.size()) + " bytes, at most " + DLString(bytes);
+
+    if (field != "desc") {
+        DLString one = text;
+        one.stripRightWhiteSpace();
+        if (one.find_first_of("\r\n") != DLString::npos)
+            return field + " " + lang + ": one line only";
+    }
+
     OlcFindings findings;
     olc_validate_text(kind, vnum, field, lang, text, findings);
 
@@ -2058,7 +2095,12 @@ static DLString player_refusal(OlcOpContext &ctx, const DLString &kind, int vnum
         return DLString::emptyString;
     }
 
-    DLString textError = player_text_refusal(line.arguments + line.text);
+    if (line.arguments.find_first_of("\r\n") != DLString::npos)
+        return "A command line is one line: longer text goes in text with paste";
+
+    DLString textError = player_text_refusal(line.arguments);
+    if (textError.empty())
+        textError = player_text_refusal(line.text);
     if (!textError.empty())
         return textError;
 
@@ -2090,14 +2132,13 @@ static DLString player_refusal(OlcOpContext &ctx, const DLString &kind, int vnum
         return e;
     }
 
-    // The field's text: inline, or the paste buffer.
-    DLString value = first == "paste" ? line.text : args;
-
+    // Text fields take paste only: the editor reads any prefix of paste (or
+    // of its Russian and Ukrainian words) as paste, copy, web or help.
     if (kind == "obj") {
         if (base == "name" || base == "short" || base == "long") {
-            if (args.empty() || first == "web" || first == "copy")
-                return cmd + " takes the text or paste";
-            return player_value_refusal("obj", vnum, base, lang, value);
+            if (args != "paste")
+                return cmd + " takes paste and the text";
+            return player_value_refusal("obj", vnum, base, lang, line.text);
         }
         if (cmd == "gender" || cmd == "cases")
             return DLString::emptyString;
@@ -2105,9 +2146,9 @@ static DLString player_refusal(OlcOpContext &ctx, const DLString &kind, int vnum
     }
 
     if (base == "name") {
-        if (args.empty() || first == "web" || first == "copy")
-            return cmd + " takes the text or paste";
-        return player_value_refusal("room", vnum, "name", lang, value);
+        if (args != "paste")
+            return cmd + " takes paste and the text";
+        return player_value_refusal("room", vnum, "name", lang, line.text);
     }
 
     if (base == "desc" || base == "sound" || base == "smell") {
@@ -2208,6 +2249,8 @@ static DLString player_reset_refusal(OlcOpContext &ctx, const DLString &action, 
         if (to == "inside") {
             if (obj_plot(ctx, container) != plot)
                 return "container " + DLString(container) + " is not part of this home";
+            if (obj_type(ctx, container) != ITEM_CONTAINER)
+                return "obj " + DLString(container) + " is not a container";
             r = OlcPlannedReset('P', objVnum, container);
         }
         else if (to != "room")
@@ -2894,7 +2937,8 @@ static bool reset_op(OlcOpContext &ctx, const DLString &action, int vnum, const 
         return false;
     }
 
-    if (number > (int)pRoom->resets.size()) {
+    // A player dry run checked the number on its own copy of the list.
+    if (!(ctx.policy == OLC_POLICY_PLAYER && ctx.dryRun) && number > (int)pRoom->resets.size()) {
         error = "Room " + DLString(vnum) + " has " + DLString((int)pRoom->resets.size()) + " reset(s)";
         return false;
     }
@@ -3786,11 +3830,11 @@ static int run_validators(OlcOpContext &ctx, const std::set<std::pair<DLString, 
                 findings[k].audit = true;
     }
 
-    // The profile decides what a finding means: a strict agent or player batch
-    // refuses on any warning, everyone else is told. Validators run after the
-    // edits and roll nothing back, so the player profile checks each text
-    // value up front (player_value_refusal) and is strict only when asked.
-    bool hard = strict && (ctx.policy == OLC_POLICY_AGENT || ctx.policy == OLC_POLICY_PLAYER);
+    // The profile decides what a finding means: a strict agent batch refuses on
+    // any warning, everyone else is told. The player profile takes no strict:
+    // validators run after the edits and roll nothing back, so it checks each
+    // text value before applying it (player_value_refusal).
+    bool hard = strict && ctx.policy == OLC_POLICY_AGENT;
     int errors = 0;
 
     for (auto &f: findings) {
@@ -4089,6 +4133,15 @@ Json::Value OlcOps::apply(PCharacter *actor, const Json::Value &ops,
         Json::Value err;
         err["op"] = -1;
         err["error"] = "ops must be a non-empty array";
+        result["errors"].append(err);
+        result["ok"] = false;
+        return result;
+    }
+
+    if (policy == OLC_POLICY_PLAYER && strict) {
+        Json::Value err;
+        err["op"] = -1;
+        err["error"] = "The player profile takes no strict: each text value is checked before it is applied";
         result["errors"].append(err);
         result["ok"] = false;
         return result;

@@ -18,9 +18,11 @@
 struct RoomIndexData;
 struct obj_index_data;
 
-// Rooms one plot may hold, object prototypes one plot may own (its key included).
+// Rooms one plot may hold, object prototypes one plot may own (its key
+// included), and object vnums it may take between boots, deleted ones too.
 #define HOME_PLOT_ROOMS_MAX 5
 #define HOME_PLOT_OBJS_MAX 20
+#define HOME_PLOT_OBJ_VNUMS_MAX 40
 // Resets one home room may hold.
 #define HOME_ROOM_RESETS_MAX 30
 // Extra descriptions one home room or object may hold.
@@ -47,10 +49,11 @@ DLString home_owner(const Json::Value &props);
  *  ones included, 0 if none. A legacy home does not count. */
 int home_plot_of(const DLString &owner);
 
-/** The rooms and the object prototypes (deleted ones left out) of a plot,
- *  in any state. */
+/** The rooms and the object prototypes of a plot, in any state. Deleted
+ *  objects are left out unless asked for: they keep their vnum until the
+ *  next boot. */
 void home_plot_rooms(int plot, std::set<int> &rooms);
-void home_plot_objs(int plot, std::set<int> &objs);
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted = false);
 
 /** Write owner, plot, blueprint and state "owned" into the mansion block. */
 void home_stamp(Json::Value &props, const DLString &owner, int plot, const DLString &blueprint);

@@ -87,11 +87,12 @@ void home_plot_rooms(int plot, std::set<int> &rooms)
             rooms.insert(r.first);
 }
 
-void home_plot_objs(int plot, std::set<int> &objs)
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted)
 {
     for (int h = 0; h < MAX_KEY_HASH; h++)
         for (obj_index_data *pObj = obj_index_hash[h]; pObj; pObj = pObj->next)
-            if (!IS_SET(pObj->extra_flags, ITEM_DELETED) && home_any_plot(pObj->props) == plot)
+            if ((withDeleted || !IS_SET(pObj->extra_flags, ITEM_DELETED))
+                && home_any_plot(pObj->props) == plot)
                 objs.insert(pObj->vnum);
 }
 

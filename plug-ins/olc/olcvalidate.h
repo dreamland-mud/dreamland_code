@@ -80,6 +80,10 @@ void olc_validate_obj(obj_index_data *pObj, OlcFindings &out);
 /** The area header only. */
 void olc_validate_area(AreaIndexData *pArea, OlcFindings &out);
 
+/** The visible length cap of a text field: room name, name or keyword,
+ *  short, long, anything else a description. */
+int olc_text_cap(const DLString &kind, const DLString &field);
+
 /** The per-text checks (charset, mixed script, colour, dash, length) of one
  *  value of a field (name, keyword, short, long, desc) before it is applied. */
 void olc_validate_text(const DLString &kind, int vnum, const DLString &field, const DLString &lang,
