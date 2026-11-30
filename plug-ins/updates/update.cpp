@@ -1247,6 +1247,10 @@ static bool oprog_area_layers( Object *obj )
  * and almost none of those attach a C++ behavior, while an object has room for
  * exactly one behavior anyway. Hanging this off a behavior class (as it used to
  * be) therefore missed nearly every owned item in the game.
+ *
+ * An item moves only when two sweeps in a row find it in the same room, so one
+ * disarmed or dropped a minute before the hour still lies there when its owner
+ * comes back: it waits one to two hours. An online owner is told where it went.
  */
 bool lost_and_found_sweep( Object *obj )
 {
@@ -1256,8 +1260,12 @@ bool lost_and_found_sweep( Object *obj )
     if (obj->getOwner( ).empty( ))
         return false;
 
-    if (!obj->in_room)
+    // Picked up (or put away) since the last sweep: the grace pass starts over.
+    if (!obj->in_room) {
+        if (!obj->getProperty( "lostFoundSeen" ).empty( ))
+            obj->removeProperty( "lostFoundSeen" );
         return false;
+    }
 
     if (!obj->can_wear( ITEM_TAKE ))
         return false;
@@ -1287,12 +1295,23 @@ bool lost_and_found_sweep( Object *obj )
 
     Room *from = obj->in_room;
 
+    DLString here( from->vnum );
+    if (obj->getProperty( "lostFoundSeen" ) != here) {
+        obj->setProperty( "lostFoundSeen", here );
+        return false;
+    }
+    obj->removeProperty( "lostFoundSeen" );
+
     notice("[cleanup] Item %d %lld of %s transferred from room [%d] [%s] to lost&found.",
             obj->pIndexData->vnum, obj->getID( ), obj->getOwner( ).c_str( ),
             from->vnum, from->getName( ));
 
     obj_from_room( obj );
     obj_to_room( obj, office );
+
+    PCharacter *owner = PCharacterManager::findPlayer( obj->getOwner( ) );
+    if (owner)
+        owner->pecho( _("{WТво%1$Gе|й|я|и %1$O1 уносят в бюро находок Мидгаарда.{x"), obj );
 
     // Both room snapshots have to reach the disk, otherwise the next reboot
     // loads the item straight back into the room it was swept out of.
