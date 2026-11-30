@@ -123,6 +123,12 @@ public:
     static bool addIdentity(const DLString &id, const DLString &type, const DLString &value, const DLString &display);
     static bool attachChar(const DLString &id, const DLString &charName);
     static bool detachChar(const DLString &charName);
+    // An immortal's attach/detach (account admin, Fenia .accountAttach and
+    // .accountDetach): checks, the change, an admin_attach/admin_detach audit
+    // row naming actor. "" on success, else the reason in a sentence.
+    // A char already on account id attaches again, as it always did.
+    static DLString adminAttach(const DLString &charName, const DLString &id, const DLString &actor);
+    static DLString adminDetach(const DLString &charName, const DLString &actor);
 
     // --- attach-at-creation (Phase 4 / nanny V2) -------------------------------
     // A character created in the nanny is not on disk yet, so attachChar (which keys

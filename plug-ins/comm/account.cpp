@@ -513,24 +513,11 @@ static void account_admin(PCharacter *ch, DLString &args)
             ch->pecho("Usage: account admin attach <char> <accountId>");
             return;
         }
-        if (!AccountManager::exists(id)) {
-            ch->pecho("No such account: %1$s", id.c_str());
+        DLString err = AccountManager::adminAttach(charName, id, ch->getName());
+        if (!err.empty()) {
+            ch->pecho("%1$s", err.c_str());
             return;
         }
-        DLString current = AccountManager::accountOf(charName);
-        if (!current.empty() && current != id) {
-            ch->pecho("%1$s is already on account %2$s -- detach first.", charName.c_str(), current.c_str());
-            return;
-        }
-        if (!AccountManager::attachChar(id, charName)) {
-            ch->pecho("Character not found: %1$s", charName.c_str());
-            return;
-        }
-        Json::Value f;
-        f["actor"] = ch->getName();
-        f["char"] = charName;
-        f["account"] = id;
-        AccountAudit::record("admin_attach", f);
         ch->pecho("Attached %1$s to %2$s.", charName.c_str(), id.c_str());
         return;
     }
@@ -542,19 +529,11 @@ static void account_admin(PCharacter *ch, DLString &args)
             return;
         }
         DLString current = AccountManager::accountOf(charName);
-        if (current.empty()) {
-            ch->pecho("%1$s is not linked to any account.", charName.c_str());
+        DLString err = AccountManager::adminDetach(charName, ch->getName());
+        if (!err.empty()) {
+            ch->pecho("%1$s", err.c_str());
             return;
         }
-        if (!AccountManager::detachChar(charName)) {
-            ch->pecho("Character not found: %1$s", charName.c_str());
-            return;
-        }
-        Json::Value f;
-        f["actor"] = ch->getName();
-        f["char"] = charName;
-        f["account"] = current;
-        AccountAudit::record("admin_detach", f);
         ch->pecho("Detached %1$s from %2$s.", charName.c_str(), current.c_str());
         return;
     }

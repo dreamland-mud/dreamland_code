@@ -1879,10 +1879,14 @@ NMI_INVOKE( Root, accountIdentities, "(id): список (List) личносте
                 continue;
             Register mapReg = Register::handler<IdContainer>();
             IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+            // Only type and value are scrubbed at load: read the rest by kind,
+            // a Json::LogicError would get past every Fenia catch.
+            const Json::Value &display = (*i)["display"];
+            const Json::Value &verified = (*i)["verified"];
             map->setField(IdRef("type"), (*i)["type"].asString( ));
             map->setField(IdRef("value"), (*i)["value"].asString( ));
-            map->setField(IdRef("display"), (*i)["display"].asString( ));
-            map->setField(IdRef("verified"), (*i)["verified"].asBool( ));
+            map->setField(IdRef("display"), display.isString( ) ? DLString(display.asString( )) : DLString::emptyString);
+            map->setField(IdRef("verified"), verified.isBool( ) && verified.asBool( ));
             list->push_back(mapReg);
         }
 
@@ -1899,49 +1903,14 @@ NMI_INVOKE( Root, accountFind, "(text): список (List) id аккаунто�
     return wrap(list);
 }
 
-// Same checks and audit rows as `account admin attach|detach` (comm/account.cpp),
-// so the case file can drive them from a click.
-NMI_INVOKE( Root, accountAttach, "(name, id, actor): привязать персонажа name к аккаунту id от имени actor (строка в account.jsonl); строка ошибки или пустая строка при успехе")
+NMI_INVOKE( Root, accountAttach, "(name, id, actor): привязать персонажа name к аккаунту id от имени actor, как account admin attach (строка в account.jsonl); пустая строка при успехе, иначе причина")
 {
-    DLString name = argnum2string(args, 1);
-    DLString id = argnum2string(args, 2);
-    DLString actor = argnum2string(args, 3);
-
-    if (!AccountManager::exists(id))
-        return Register("no such account");
-    DLString current = AccountManager::accountOf(name);
-    if (current == id)
-        return Register("already on this account");
-    if (!current.empty( ))
-        return Register("already on account " + current);
-    if (!AccountManager::attachChar(id, name))
-        return Register("no such character");
-
-    Json::Value f;
-    f["actor"] = actor;
-    f["char"] = name;
-    f["account"] = id;
-    AccountAudit::record("admin_attach", f);
-    return Register("");
+    return Register(AccountManager::adminAttach(argnum2string(args, 1), argnum2string(args, 2), argnum2string(args, 3)));
 }
 
-NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персонажа name от его аккаунта от имени actor (строка в account.jsonl, триггер onAccountDetach); строка ошибки или пустая строка при успехе")
+NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персонажа name от его аккаунта от имени actor, как account admin detach (строка в account.jsonl, триггер onAccountDetach); пустая строка при успехе, иначе причина")
 {
-    DLString name = argnum2string(args, 1);
-    DLString actor = argnum2string(args, 2);
-
-    DLString current = AccountManager::accountOf(name);
-    if (current.empty( ))
-        return Register("not on an account");
-    if (!AccountManager::detachChar(name))
-        return Register("no such character");
-
-    Json::Value f;
-    f["actor"] = actor;
-    f["char"] = name;
-    f["account"] = current;
-    AccountAudit::record("admin_detach", f);
-    return Register("");
+    return Register(AccountManager::adminDetach(argnum2string(args, 1), argnum2string(args, 2)));
 }
 
 NMI_INVOKE( Root, hostsOf, "(name): список (List) IP адресов, с которых заходил персонаж name; пустой если нет")
