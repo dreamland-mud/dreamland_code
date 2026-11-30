@@ -63,11 +63,13 @@ void NannyHandler::extractNewbie(Character *ch)
     ::Object *obj, *obj_next;
 
     // Creation is being abandoned (droplink / timeout / link close). Drop any
-    // identity a redeem parked against this name, so it can never later attach to a
-    // different person who reuses the freed name. Every abandon path funnels here.
+    // identity a redeem parked against this name, and any code this session minted
+    // for it, so neither can later attach to a different person who reuses the
+    // freed name. Every abandon path funnels here.
     // getName lives on the PC interface (Character has only getNameC/getNameP), and
     // getPC() is valid here -- quit() below dereferences it too.
     AccountManager::clearPendingAttach( ch->getPC( )->getName( ) );
+    LinkingCode::dropFor( ch->getPC( )->getName( ) );
 
     if (ch->in_room)
         char_from_room( ch );

@@ -40,6 +40,11 @@ public:
     // -> false (an expired code is erased on the way out).
     static bool redeem(const DLString &code, Entry &out);
 
+    // Erase every code held by this name. Run when a name stops belonging to the
+    // minter (abandoned creation, deleted character), so a redeem cannot later
+    // capture whoever takes the freed name next.
+    static void dropFor(const DLString &charName);
+
     // Phase 3 gate. Minting stays OFF until the redeem bots exist, so `account
     // link` never hands a player a code for a flow that cannot complete yet --
     // the account layer keeps its "ships dark" promise through PR-B. Flip to true
