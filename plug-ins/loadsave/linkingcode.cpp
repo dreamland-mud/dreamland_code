@@ -85,7 +85,9 @@ void LinkingCode::dropFor(const DLString &charName)
     name.capitalize();
 
     for (map<DLString, Entry>::iterator i = codes.begin(); i != codes.end(); ) {
-        if (i->second.charName == name)
+        DLString held = i->second.charName;
+        held.capitalize();
+        if (held == name)
             codes.erase(i++);
         else
             ++i;
