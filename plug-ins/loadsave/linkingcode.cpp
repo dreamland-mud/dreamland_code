@@ -59,12 +59,7 @@ DLString LinkingCode::mint(const DLString &charName, bool pendingCreation)
     purgeExpired();
 
     // One active code per char: drop any prior code this char still holds.
-    for (map<DLString, Entry>::iterator i = codes.begin(); i != codes.end(); ) {
-        if (i->second.charName == charName)
-            codes.erase(i++);
-        else
-            ++i;
-    }
+    dropFor(charName);
 
     // Unambiguous CSPRNG alphabet (no 0/O/1/I/L), upper-case -- normalize() is a
     // no-op on it, but redeem still upper-cases player input.
@@ -82,6 +77,19 @@ DLString LinkingCode::mint(const DLString &charName, bool pendingCreation)
     codes[code] = e;
 
     return code;
+}
+
+void LinkingCode::dropFor(const DLString &charName)
+{
+    DLString name = charName;
+    name.capitalize();
+
+    for (map<DLString, Entry>::iterator i = codes.begin(); i != codes.end(); ) {
+        if (i->second.charName == name)
+            codes.erase(i++);
+        else
+            ++i;
+    }
 }
 
 bool LinkingCode::peek(const DLString &code, Entry &out)

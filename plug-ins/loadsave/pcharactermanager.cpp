@@ -41,6 +41,7 @@
 #include "room.h"
 #include "save.h"
 #include "loadsave.h"
+#include "linkingcode.h"
 #include <set>
 #include <jsoncpp/json/json.h>
 
@@ -520,6 +521,9 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
         LogStream::sendSystem( ) << "pfDelete failed for " << playerName << endl;
         return false;
     }
+
+    // The name is free now: a code it minted must not attach its next owner.
+    LinkingCode::dropFor( playerName );
     
     if (!oldXml.copy( newXml )) {
         LogStream::sendSystem( ) << "pfDelete:: " << name << " : backup failed!" << endl;

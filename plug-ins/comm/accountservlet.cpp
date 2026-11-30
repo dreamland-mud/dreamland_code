@@ -237,12 +237,10 @@ static bool account_read_identity(const Json::Value &params, HttpResponse &respo
     return true;
 }
 
-// A pendingCreation code outlives its creation: an abandoned session drops the
-// parked identity (extractNewbie) but not the code. Park only while a nanny session
-// still holds this unsaved name, so a redeem after the abandon cannot wait for the
-// next player who picks the name. This checks the name, not the session: a stale
-// code redeemed while a new player creates the same name within the code's 10
-// minutes still parks. Closing that needs the code dropped with its session.
+// Second guard for a pendingCreation code: park only while a nanny session still
+// holds this unsaved name. An abandoned session already drops its codes
+// (extractNewbie -> LinkingCode::dropFor); this check refuses a code whose name has
+// since been saved, or that no live creation holds.
 static bool account_creation_alive(const DLString &charName)
 {
     DLString name = charName;
