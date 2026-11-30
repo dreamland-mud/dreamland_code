@@ -39,6 +39,9 @@ public:
         virtual void setTime( int );
         DLString getTimeString( bool ) const;
         DLString getUntilString( bool ) const;
+        // Fenia view: Map {since (unix, 0 when never set), time (seconds,
+        // -1 forever), until (unix, -1 forever)}.
+        Scripting::Register tickerRegister( ) const;
 
 protected:
         XML_VARIABLE XMLInteger time;
@@ -53,6 +56,7 @@ public:
         typedef ::Pointer<XMLAttributeOnlineTicker> Pointer;
 
         virtual bool pull( PCharacter * );
+        virtual Scripting::Register toRegister( ) const;
 };
 
 class XMLAttributeMemoryTicker : public ScheduledPCMemoryXMLAttribute,  
@@ -63,6 +67,7 @@ public:
         typedef ::Pointer<XMLAttributeMemoryTicker> Pointer;
 
         virtual bool pull( PCMemoryInterface * );
+        virtual Scripting::Register toRegister( ) const;
 };
 
 

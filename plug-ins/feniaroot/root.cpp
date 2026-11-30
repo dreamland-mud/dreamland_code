@@ -57,6 +57,7 @@
 #include "lastdevice.h"
 #include "hostindex.h"
 #include "netlists.h"
+#include "ban.h"
 #include "roomutils.h"
 #include "merc.h"
 #include "damageflags.h"
@@ -1831,7 +1832,7 @@ static long long discord_created(const DLString &snowflake)
     return (long long)(((id >> 22) + 1420070400000ULL) / 1000ULL);
 }
 
-NMI_INVOKE( Root, accountInfo, "(id): структура (Map) аккаунта id: created (unix), identities (типы через запятую, например 'discord,email'), discordCreated (unix, 0 без дискорда), paid, until; null если аккаунта нет")
+NMI_INVOKE( Root, accountInfo, "(id): структура (Map) аккаунта id: created (unix), title, identities (типы через запятую, например 'discord,email'), discordCreated (unix, 0 без дискорда), paid, until; null если аккаунта нет")
 {
     DLString id = args2string(args);
     Json::Value acc = AccountManager::get(id);
@@ -1858,11 +1859,89 @@ NMI_INVOKE( Root, accountInfo, "(id): структура (Map) аккаунта 
     Register mapReg = Register::handler<IdContainer>();
     IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
     map->setField(IdRef("created"), created.isIntegral( ) ? (int)created.asInt64( ) : 0);
+    map->setField(IdRef("title"), AccountManager::titleOf(id));
     map->setField(IdRef("identities"), types);
     map->setField(IdRef("discordCreated"), (int)discord);
     map->setField(IdRef("paid"), AccountManager::supporterPaid(id));
     map->setField(IdRef("until"), (int)AccountManager::supporterUntil(id));
     return mapReg;
+}
+
+NMI_INVOKE( Root, accountIdentities, "(id): список (List) личностей аккаунта id, каждая -- Map с полями type, value, display, verified (сырой текст игрока: перед выводом проверять); пустой если аккаунта нет")
+{
+    RegList::Pointer list(NEW);
+    Json::Value acc = AccountManager::get(args2string(args));
+    const Json::Value &identities = acc["identities"];
+
+    if (acc.isObject( ) && identities.isArray( ))
+        for (Json::Value::const_iterator i = identities.begin( ); i != identities.end( ); ++i) {
+            if (!(*i).isObject( ))
+                continue;
+            Register mapReg = Register::handler<IdContainer>();
+            IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+            map->setField(IdRef("type"), (*i)["type"].asString( ));
+            map->setField(IdRef("value"), (*i)["value"].asString( ));
+            map->setField(IdRef("display"), (*i)["display"].asString( ));
+            map->setField(IdRef("verified"), (*i)["verified"].asBool( ));
+            list->push_back(mapReg);
+        }
+
+    return wrap(list);
+}
+
+NMI_INVOKE( Root, accountFind, "(text): список (List) id аккаунтов, у которых id, название, адрес или имя личности содержит text без учета регистра; не больше 50")
+{
+    RegList::Pointer list(NEW);
+
+    for (auto &id: AccountManager::findByText(args2string(args), 50))
+        list->push_back(Register(id));
+
+    return wrap(list);
+}
+
+// Same checks and audit rows as `account admin attach|detach` (comm/account.cpp),
+// so the case file can drive them from a click.
+NMI_INVOKE( Root, accountAttach, "(name, id, actor): привязать персонажа name к аккаунту id от имени actor (строка в account.jsonl); строка ошибки или пустая строка при успехе")
+{
+    DLString name = argnum2string(args, 1);
+    DLString id = argnum2string(args, 2);
+    DLString actor = argnum2string(args, 3);
+
+    if (!AccountManager::exists(id))
+        return Register("no such account");
+    DLString current = AccountManager::accountOf(name);
+    if (current == id)
+        return Register("already on this account");
+    if (!current.empty( ))
+        return Register("already on account " + current);
+    if (!AccountManager::attachChar(id, name))
+        return Register("no such character");
+
+    Json::Value f;
+    f["actor"] = actor;
+    f["char"] = name;
+    f["account"] = id;
+    AccountAudit::record("admin_attach", f);
+    return Register("");
+}
+
+NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персонажа name от его аккаунта от имени actor (строка в account.jsonl, триггер onAccountDetach); строка ошибки или пустая строка при успехе")
+{
+    DLString name = argnum2string(args, 1);
+    DLString actor = argnum2string(args, 2);
+
+    DLString current = AccountManager::accountOf(name);
+    if (current.empty( ))
+        return Register("not on an account");
+    if (!AccountManager::detachChar(name))
+        return Register("no such character");
+
+    Json::Value f;
+    f["actor"] = actor;
+    f["char"] = name;
+    f["account"] = current;
+    AccountAudit::record("admin_detach", f);
+    return Register("");
 }
 
 NMI_INVOKE( Root, hostsOf, "(name): список (List) IP адресов, с которых заходил персонаж name; пустой если нет")
@@ -1913,6 +1992,36 @@ NMI_INVOKE( Root, netTag, "(ip): 'tor', 'vpn', 'dc' (датацентр) или 
 NMI_INVOKE( Root, netOrg, "(ip): провайдер адреса ip в виде 'AS<номер> <описание>' или пустая строка")
 {
     return Register(NetLists::org(args2string(args)));
+}
+
+NMI_INVOKE( Root, netCountry, "(ip): двухбуквенный код страны адреса ip (для цепочки 'a, b' -- разные коды через ' / ') или пустая строка")
+{
+    return Register(NetLists::country(args2string(args)));
+}
+
+NMI_INVOKE( Root, banList, "([host]): список (List) банов, каждый -- Map с полями pattern, responsible, comment, flags (имена через пробел), expire (unix, 0 -- навсегда); с host только баны, под которые он попадает")
+{
+    RegList::Pointer list(NEW);
+    DLString host;
+    if (!args.empty( ))
+        host = args2string(args);
+
+    BanManager *bm = BanManager::getThis( );
+    if (bm)
+        for (BanManager::const_iterator b = bm->begin( ); b != bm->end( ); ++b) {
+            if (!host.empty( ) && !b->match(host))
+                continue;
+            Register mapReg = Register::handler<IdContainer>();
+            IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+            map->setField(IdRef("pattern"), b->pattern.getValue( ));
+            map->setField(IdRef("responsible"), b->responsible.getValue( ));
+            map->setField(IdRef("comment"), b->comment.getValue( ));
+            map->setField(IdRef("flags"), ban_flags.names(b->flags.getValue( )));
+            map->setField(IdRef("expire"), (int)b->expire.getTime( ));
+            list->push_back(mapReg);
+        }
+
+    return wrap(list);
 }
 
 // Same reading as account_profile_enabled (comm/profileservlet.cpp): no
@@ -2729,6 +2838,24 @@ NMI_INVOKE(Root, helpTitle, "(id, ch): заголовок статьи спра�
         return Register();
 
     return Register(title);
+}
+
+NMI_INVOKE(Root, hostPrefixOwners, "(prefix): список (List) Map с полями name и host: персонажи, заходившие с адреса, который начинается с prefix (адрес -- точный, если он есть, иначе первый подходящий)")
+{
+    RegList::Pointer list(NEW);
+    DLString prefix = args2string(args);
+    prefix.toLower( );
+
+    if (!prefix.empty( ))
+        for (auto &m: HostIndex::hostPrefixOwners(prefix)) {
+            Register mapReg = Register::handler<IdContainer>();
+            IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+            map->setField(IdRef("name"), m.first);
+            map->setField(IdRef("host"), m.second);
+            list->push_back(mapReg);
+        }
+
+    return wrap(list);
 }
 
 NMI_INVOKE(Root, finger, "(ip): список (.List) имен персонажей, заходивших с этого IP адреса")

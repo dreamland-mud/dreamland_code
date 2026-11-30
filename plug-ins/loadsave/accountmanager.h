@@ -57,6 +57,9 @@ public:
     static bool exists(const DLString &id);
     static Json::Value get(const DLString &id);                 // null Value when absent
     static DLString findByIdentity(const DLString &type, const DLString &value); // "" when none
+    // Ids whose id, title, identity value or display contains text, ignoring
+    // case, at most limit of them in id order. Empty text finds nothing.
+    static std::list<DLString> findByText(const DLString &text, size_t limit);
     static DLString accountOf(const DLString &charName);        // "" when unattached
     static std::list<DLString> charsOf(const DLString &id);     // member character names
     // True hours over all lives of every char on pc's account (pc_total_hours
