@@ -32,6 +32,7 @@ qedit.cpp \
 bedit.cpp \
 olcservlet.cpp \
 olcops.cpp \
+olchome.cpp \
 olcvalidate.cpp \
 olcaigen.cpp \
 capturebufferhandler.cpp

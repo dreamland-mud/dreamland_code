@@ -90,9 +90,4 @@ void olc_validate_area_all(AreaIndexData *pArea, OlcFindings &out);
 void olc_validate_print(Character *ch, const DLString &kind, int vnum,
                         const std::set<DLString> *aiFields = 0);
 
-/** A resolved editor subcommand that sets a numeric or power field. Unreachable
- *  while OlcOps::apply refuses the player profile; phase 5 replaces this
- *  blacklist with a whitelist. */
-bool olc_power_field(const DLString &cmdName);
-
 #endif

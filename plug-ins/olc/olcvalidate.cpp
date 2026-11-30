@@ -1079,33 +1079,3 @@ void olc_validate_print(Character *ch, const DLString &kind, int vnum,
 
     ch->send_to(buf);
 }
-
-/*--------------------------------------------------------------------------
- * Player profile
- *-------------------------------------------------------------------------*/
-
-// Resolved editor subcommands (redit/medit/oedit OLC_CMD names) that set a
-// number, a flag, a power source or code. Unreachable for now: OlcOps::apply
-// refuses the player profile until phase 5, which replaces this blacklist
-// with a whitelist (a blacklist leaks: delete, purge, exits, sex...).
-static const char *powerFields[] = {
-    "level", "hitdice", "manadice", "damdice", "ac", "hitroll", "wealth",
-    "tier", "tierstyle", "affects", "noaffects", "oaff", "detection",
-    "imm", "res", "vuln", "off", "act", "form", "part", "size", "race",
-    "align", "damtype", "group", "professions", "practicer", "religion",
-    "spec", "shop", "reviewed", "clan", "guilds",
-    "addaffect", "delaffect", "addgrant", "random",
-    "value0", "value1", "value2", "value3", "value4", "v0", "v1", "v2", "v3", "v4",
-    "cost", "weight", "type", "extra", "wear", "limit", "condition", "material",
-    "behaviors", "oldbehavior", "props", "msg", "fenia", "copy",
-    "flags", "sector", "heal", "mana", "liquid",
-    0
-};
-
-bool olc_power_field(const DLString &cmdName)
-{
-    for (int i = 0; powerFields[i]; i++)
-        if (cmdName == powerFields[i])
-            return true;
-    return false;
-}
