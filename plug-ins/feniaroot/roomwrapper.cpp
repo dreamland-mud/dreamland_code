@@ -312,6 +312,12 @@ NMI_GET( RoomWrapper, description, "описание комнаты" )
     return Register( target->getDescription() );
 }
 
+NMI_INVOKE( RoomWrapper, getDescription, "(lang): описание комнаты на языке lang (0=en,1=ru,2=ua)" )
+{
+    checkTarget( );
+    return Register( target->getDescription( argnum2lang( args, 1 ) ) );
+}
+
 NMI_GET( RoomWrapper, clan, "клан, которому принадлежит комната (структура .Clan)" )
 {
     checkTarget();
