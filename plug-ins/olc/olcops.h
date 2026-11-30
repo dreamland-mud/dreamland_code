@@ -50,8 +50,11 @@ enum OlcPolicy {
  *     create ("file": lowercase letters, digits, _; "min", "max": a free range of
  *     1-9999 vnums; "name": {en, ru, ua}, en and ru required; "flags", "levels":
  *     [low, high], "ref" optional): writes the area list and the file at once,
- *     answers the area vnum and the help id it took. A dry run reserves the area
- *     vnum but can't place prototypes in it: create an area in its own batch
+ *     answers the area vnum, the file it wrote and the help id it took (the
+ *     batch's saved[] lists only what its own save wrote). A dry run reserves
+ *     the area vnum but can't edit or place anything in it: create an area in
+ *     a batch of its own. With strict, give ua too: the validators flag an area
+ *     with no UA name after it is made
  *   quest, by quest "vnum": get, create ("vnum" | "next" + "area"), set, cmd,
  *     delete, step ("step": <n> | "add", "begin"/"end": {type, vnum, trigger},
  *     "info": {en, ru, ua}, "qp", "gold", "exp", "item", "delete": true),

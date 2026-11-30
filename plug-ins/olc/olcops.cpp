@@ -1143,7 +1143,7 @@ static bool op_area(OlcOpContext &ctx, const Json::Value &op, AreaIndexData *&pA
         return false;
 
     if (is_planned(ctx, "area", avnum)) {
-        error = "area " + DLString(avnum) + " is made by this batch: a dry run can't place prototypes in it, "
+        error = "area " + DLString(avnum) + " is made by this batch: a dry run can't place anything in it, "
                 "create the area in a batch of its own first";
         return false;
     }
@@ -1984,8 +1984,15 @@ void save_xmlarea_list();
 static bool area_create_name(const Json::Value &names, const char *lang, bool required,
                              DLString &out, DLString &error)
 {
-    if (!op_string(names, lang, out, error))
+    if (names.isMember(lang) && !names[lang].isString()) {
+        error = DLString("name.") + lang + " must be a string";
         return false;
+    }
+
+    if (!op_string(names, lang, out, error)) {
+        error = "name." + error;
+        return false;
+    }
 
     out.stripWhiteSpace();
 
@@ -2049,14 +2056,25 @@ static bool area_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
         return false;
 
     bitstring_t flags = 0;
+    flagNames.stripWhiteSpace();
     if (!flagNames.empty()) {
+        if (flagNames.find_first_of("'\"") != DLString::npos) {
+            error = "flags takes area flag names separated by spaces, no quotes";
+            return false;
+        }
+
         DLString rest = flagNames, w;
         while (!(w = rest.getOneArgument()).empty())
             if (area_flags.bitstring(w) == NO_FLAG) {
                 error = "flags: no area flag " + w;
                 return false;
             }
+
         flags = area_flags.bitstring(flagNames);
+        if (flags == NO_FLAG) {
+            error = "flags: no area flag in '" + flagNames + "'";
+            return false;
+        }
     }
 
     if (op.isMember("levels")) {
@@ -2086,7 +2104,8 @@ static bool area_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
 
     // A file no area loads (left from an old area) would be overwritten.
     if (DLFile(dreamland->getAreaDir(), fileName, ".xml").exist()) {
-        error = fileName + ".xml is on disk though no area loads it: pick another name";
+        error = fileName + ".xml is on disk though no area loads it (an orphan, maybe an earlier "
+                "create whose list line was lost): add it back to the area list or remove it first";
         return false;
     }
 
@@ -2151,11 +2170,13 @@ static bool area_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
     if (!pArea->helps.empty())
         res["help"] = pArea->helps.front()->getID();
 
-    save_xmlarea_list();
+    // The file before the list: a list line naming a missing file stops the boot.
     if (!save_xmlarea(pArea->area_file, 0)) {
-        error = "area " + DLString(vnum) + " is made, but " + fileName + ".xml did not save: run asave changed";
+        error = "area " + DLString(vnum) + " is made, but " + fileName
+                + ".xml did not save and the area list was left alone: fix the disk, then asave";
         return false;
     }
+    save_xmlarea_list();
 
     return true;
 }
@@ -2172,12 +2193,12 @@ static bool area_op(OlcOpContext &ctx, const DLString &action, int vnum, const J
     if (action != "get" && action != "put" && !op_line(ctx, op, action, line, error))
         return false;
 
-    // Ops on an area this dry run would create: nothing to resolve yet, but
-    // the line refusals the real run applies hold already.
+    // An area this dry run would create has no header to edit yet: create
+    // takes names, flags and levels, the rest goes in a batch of its own.
     if (is_planned(ctx, "area", vnum)) {
-        if (!line.cmdName.empty())
-            error = olc_servlet_refusal(line.cmdName, line.arguments, line.hasText);
-        return error.empty();
+        error = "area " + DLString(vnum) + " is made by this batch: a dry run can't edit it, "
+                "create the area in a batch of its own first";
+        return false;
     }
 
     AreaIndexData *pArea = AreaUtils::getByVnum(vnum);
@@ -2250,6 +2271,14 @@ static bool quest_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     }
 
     if (!pArea) {
+        if (ctx.dryRun)
+            for (auto &p: ctx.plannedAreas)
+                if (arg.toInt() >= p.second.first && arg.toInt() <= p.second.second) {
+                    error = "Quest vnum " + arg + " is in area " + p.first + ", made by this batch: a dry run "
+                            "can't place anything in it, create the area in a batch of its own first";
+                    return false;
+                }
+
         pArea = OLCState::get_vnum_area(arg.toInt());
         if (!pArea) {
             error = "Quest vnum " + arg + " is in no area";
