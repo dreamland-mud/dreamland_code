@@ -241,7 +241,6 @@ static const struct {
     { "social",       "socials" },
     { "mobrace",      "world"   },
     { "race",         "races"   },
-    { "raceaptitude", "races"   },
     { "religion",     "gods"    },
     { "class",        "classes" },
     { "skillgroup",   "skills"  },
@@ -251,6 +250,8 @@ static const struct {
     { "clanskill",    "skills"  },
     { "cardskill",    "skills"  },
     { "language",     "skills"  },
+    // race aptitudes (raceaptitude + skill) land here: they are skills, and
+    // the races shelf is for the race articles themselves
     { "skill",        "skills"  },
     { "area",         "world"   },
     { "clan",         "society" },
