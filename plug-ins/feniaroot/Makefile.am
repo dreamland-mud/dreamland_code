@@ -18,6 +18,7 @@ root.cpp \
 airequest.cpp \
 schedulerwrapperext.cpp \
 validatetask.cpp \
+dbcheckpointtask.cpp \
 wrappermanager.cpp \
 wrappersplugin.cpp \
 ccodesource.cpp \
@@ -113,6 +114,7 @@ $(LIBADD_AI) \
 ../services/core/libservices_core.la \
 ../languages/core/liblanguages_core.la \
 ../quest/core/libquest_core.la \
--ljsoncpp
+-ljsoncpp \
+@BDB_LIBS@
 
 AM_CPPFLAGS += $(plugin_INCLUDES)

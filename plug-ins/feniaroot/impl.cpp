@@ -13,6 +13,7 @@
 #include "setbehavior.h"
 #include "mocregistrator.h"
 #include "itemeconomy.h"
+#include "dbcheckpointtask.h"
 #include "plugin.h"
 #include "so.h"
 
@@ -43,6 +44,7 @@ extern "C"
         Plugin::registerPlugin<MocRegistrator<SetBehavior> >(ppl);
         Plugin::registerPlugin<BehaviorLoader>(ppl);
         Plugin::registerPlugin<ItemProtoPointsHook>(ppl);
+        Plugin::registerPlugin<DbCheckpointTask>(ppl);
         
         return ppl;
     }
