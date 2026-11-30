@@ -98,6 +98,8 @@
 #include "l10n.h"
 #include "fenia_utils.h"
 #include "tohit.h"
+#include "dl_strings.h"
+#include "dl_ctype.h"
 
 CLAN(invader);
 CLAN(none);
@@ -152,6 +154,72 @@ static DLString quit_echo( PCharacter *pch, lang_t lang )
     case LANG_UA: return texts[2];
     default:      return texts[1];
     }
+}
+
+// Colour letter of pch's name in the world news: the clan colour, white for
+// no clan (a hidden clan, or one without its own colour).
+// Twin of .tmp.clan.newsColor (dreamland_fenia/utils/clan).
+static DLString news_name_color( PCharacter *pch )
+{
+    const Clan *clan = &*pch->getClan( );
+    const DLString &color = clan->getColor( );
+
+    if (clan->isHidden( ) || color.empty( ) || color == "x")
+        return "W";
+    return color;
+}
+
+// The echo line with every whole-word form of pch's name in the news colour
+// and the rest in the default one. Forms: EN the name; RU/UA the six cases of
+// the Russian/Ukrainian name, or of the plain name when that one is empty
+// (the forms the echo writer got). The longest form wins at each word start.
+// Twin of .tmp.premium.echoPaint (dreamland_fenia/utils/premium): same rule.
+static DLString quit_echo_paint( PCharacter *pch, const DLString &text, lang_t lang )
+{
+    list<DLString> forms;
+
+    if (lang == LANG_EN) {
+        forms.push_back( pch->getName( ) );
+    }
+    else {
+        DLString pad = (lang == LANG_UA ? pch->getUkrainianName( ) : pch->getRussianName( )).getFullForm( );
+        if (pad.empty( ))
+            pad = pch->getName( );
+        for (char c = '1'; c <= '6'; c++)
+            forms.push_back( russian_case( pad, c ) );
+    }
+
+    DLString color = news_name_color( pch );
+    DLString out;
+    size_t i = 0, n = text.size( );
+
+    while (i < n) {
+        size_t best = 0;
+
+        if (i == 0 || !dl_isalnum( text[i - 1] ))
+            for (const auto &form: forms) {
+                size_t len = form.size( );
+                if (len > best && text.compare( i, len, form ) == 0
+                    && (i + len == n || !dl_isalnum( text[i + len] )))
+                    best = len;
+            }
+
+        if (best == 0) {
+            out += text[i++];
+            continue;
+        }
+
+        out += "{" + color + text.substr( i, best ) + "{x";
+        i += best;
+    }
+
+    return out;
+}
+
+// The quit echo of pch in lang, painted; empty when there is none.
+static DLString quit_echo_news( PCharacter *pch, lang_t lang )
+{
+    return quit_echo_paint( pch, quit_echo( pch, lang ), lang );
 }
 
 CMDRUNP( quit )
@@ -345,7 +413,7 @@ CMDRUNP( quit )
             if (rch == pch)
                 continue;
             if (rch->can_see( pch ))
-                rch->pecho( "%s", quit_echo( pch, viewerLang( rch ) ).c_str( ) );
+                rch->pecho( "%s", quit_echo_news( pch, viewerLang( rch ) ).c_str( ) );
             else
                 oldact_p(_("$c1 покину$gло|л|ла этот мир."), pch, 0, rch, TO_VICT, POS_DEAD);
         }
@@ -358,11 +426,11 @@ CMDRUNP( quit )
             if (hasEcho) {
                 for (Descriptor *d = descriptor_list; d != 0; d = d->next)
                     if (infonet_listener( d, pch, 0 ))
-                        d->character->pecho( "{W%s{x", quit_echo( pch, viewerLang( d->character ) ).c_str( ) );
+                        d->character->pecho( "%s", quit_echo_news( pch, viewerLang( d->character ) ).c_str( ) );
                 send_discord_orb( quit_echo( pch, LANG_EN ) );
             }
             else {
-                infonet(pch, 0, _("{CВести: {W%1$#C1 покину%1$#Gло|л|ла Мир Мечты.{x"), pch);
+                infonet(pch, 0, _("{CВести: {%2$s%1$#C1{x покину%1$#Gло|л|ла Мир Мечты."), pch, news_name_color( pch ).c_str( ));
                 send_discord_orb(fmtLang(LANG_EN, _("%1$#C1 покинул%1$#Gо||а Мир Мечты."), pch));
             }
         }
