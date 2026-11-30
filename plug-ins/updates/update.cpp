@@ -1247,8 +1247,14 @@ static bool oprog_area_layers( Object *obj )
  * and almost none of those attach a C++ behavior, while an object has room for
  * exactly one behavior anyway. Hanging this off a behavior class (as it used to
  * be) therefore missed nearly every owned item in the game.
+ *
+ * An item moves only after it has lain an hour on one floor without a break
+ * (property lostFoundSince, set by the first sweep that sees it, cleared by
+ * obj_from_room). Time, not sweeps: the sweep also runs on every load of this
+ * plugin, so counting passes let two quick reloads take a weapon disarmed a
+ * minute before. Online owners hear about it once per pass (lost_and_found_notify).
  */
-bool lost_and_found_sweep( Object *obj )
+bool lost_and_found_sweep( Object *obj, LostFoundMoves &moves )
 {
     if (!obj->pIndexData)
         return false;
@@ -1287,6 +1293,18 @@ bool lost_and_found_sweep( Object *obj )
 
     Room *from = obj->in_room;
 
+    time_t now = dreamland->getCurrentTime( );
+    DLString since = obj->getProperty( "lostFoundSince" );
+    char *end = 0;
+    long long seen = since.empty( ) ? 0 : strtoll( since.c_str( ), &end, 10 );
+    if (seen <= 0 || seen > now || !end || *end != '\0') {
+        obj->setProperty( "lostFoundSince", DLString( (long long) now ) );
+        return false;
+    }
+
+    if (now - seen < Date::SECOND_IN_HOUR - Date::SECOND_IN_MINUTE)
+        return false;
+
     notice("[cleanup] Item %d %lld of %s transferred from room [%d] [%s] to lost&found.",
             obj->pIndexData->vnum, obj->getID( ), obj->getOwner( ).c_str( ),
             from->vnum, from->getName( ));
@@ -1294,11 +1312,42 @@ bool lost_and_found_sweep( Object *obj )
     obj_from_room( obj );
     obj_to_room( obj, office );
 
+    moves[obj->getOwner( )].push_back( obj->getID( ) );
+
     // Both room snapshots have to reach the disk, otherwise the next reboot
     // loads the item straight back into the room it was swept out of.
     save_items( from );
     save_items( office );
     return true;
+}
+
+/*
+ * One line per online owner for what a sweep pass moved: the item named when
+ * it is the only one, a count otherwise (an autoquest hero's pieces go in
+ * batches). The '#' forms name the item even to a blind owner.
+ */
+void lost_and_found_notify( const LostFoundMoves &moves )
+{
+    Room *office = get_room_instance( ROOM_VNUM_BUREAU_2 );
+
+    for (auto &m: moves) {
+        PCharacter *owner = PCharacterManager::findPlayer( m.first );
+        if (!owner)
+            continue;
+
+        Object *item = 0;
+        if (m.second.size( ) == 1 && office)
+            for (Object *o = office->contents; o; o = o->next_content)
+                if (o->getID( ) == m.second.front( )) {
+                    item = o;
+                    break;
+                }
+
+        if (item)
+            owner->pecho( _("{WТво%1$#Gе|й|я|и %1$#O1 отправля%1$#nется|ются в бюро находок Мидгаарда.{x"), item );
+        else
+            owner->pecho( _("{WТвои вещи (%1$d) отправлены в бюро находок Мидгаарда.{x"), (int) m.second.size( ) );
+    }
 }
 
 /*

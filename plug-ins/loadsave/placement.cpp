@@ -291,6 +291,10 @@ void obj_from_room( Object *obj )
         obj->in_room      = 0;
         obj->next_content = 0;
 
+        // Off the floor: the lost and found grace starts over (updates/update.cpp).
+        if (!obj->getProperty( "lostFoundSince" ).empty( ))
+            obj->removeProperty( "lostFoundSince" );
+
         if (obj->item_type == ITEM_LIGHT)
             pRoomIndex->updateLight();
 

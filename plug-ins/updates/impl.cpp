@@ -62,15 +62,17 @@ public:
         ProfilerBlock profiler("hourly", 20);
 
         Object *obj, *obj_next;
+        LostFoundMoves moved;
         for (obj = object_list; obj; obj = obj_next) {
             obj_next = obj->next;
 
-            if (lost_and_found_sweep(obj))
+            if (lost_and_found_sweep(obj, moved))
                 continue;
 
             if (obj->behavior)
                 obj->behavior->hourly();
         }
+        lost_and_found_notify(moved);
 
         Character *wch, *wch_next;
         for (wch = char_list; wch; wch = wch_next) {

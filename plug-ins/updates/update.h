@@ -15,10 +15,18 @@
 #ifndef UPDATE_H
 #define UPDATE_H
 
+#include <list>
+#include <map>
+#include "dlstring.h"
+
 class PCharacter;
 class Object;
 
-bool lost_and_found_sweep( Object * );
+/** Owner name -> IDs of the items one sweep pass sent to the office. */
+typedef std::map<DLString, std::list<long long> > LostFoundMoves;
+
+bool lost_and_found_sweep( Object *, LostFoundMoves & );
+void lost_and_found_notify( const LostFoundMoves & );
 
 void update_handler( );
 void char_update( );
