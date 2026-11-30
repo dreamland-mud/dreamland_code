@@ -46,7 +46,12 @@ enum OlcPolicy {
  *   area, by area "vnum": get, set, cmd (names, levels, vnums, flags, authors,
  *     speedwalk, 'reset'...); a new vnum range that leaves out a live
  *     prototype, or a file another area saves into, is refused;
- *     put ("xml": the whole <areadata>, as aedit commits it; the file name stays)
+ *     put ("xml": the whole <areadata>, as aedit commits it; the file name stays);
+ *     create ("file": lowercase letters, digits, _; "min", "max": a free range of
+ *     1-9999 vnums; "name": {en, ru, ua}, en and ru required; "flags", "levels":
+ *     [low, high], "ref" optional): writes the area list and the file at once,
+ *     answers the area vnum and the help id it took. A dry run reserves the area
+ *     vnum but can't place prototypes in it: create an area in its own batch
  *   quest, by quest "vnum": get, create ("vnum" | "next" + "area"), set, cmd,
  *     delete, step ("step": <n> | "add", "begin"/"end": {type, vnum, trigger},
  *     "info": {en, ru, ua}, "qp", "gold", "exp", "item", "delete": true),
