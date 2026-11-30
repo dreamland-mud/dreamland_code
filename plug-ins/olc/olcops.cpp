@@ -211,6 +211,8 @@ struct OlcOpContext {
     std::map<DLString, int> refs;
     // Dry run: the vnums this batch's creates would take, per kind.
     std::map<DLString, std::set<int> > planned;
+    // Dry run: the file and vnum range of each area create.
+    std::map<DLString, std::pair<int, int> > plannedAreas;
     // Every room the batch puts, collected up front: exits may lead to a
     // room put later in the same batch.
     std::set<int> batchRooms;
@@ -1961,17 +1963,131 @@ static bool area_put(OlcOpContext &ctx, AreaIndexData *pArea, const Json::Value 
     return true;
 }
 
+/** 'area create': a new area file with a vnum range no area or prototype
+ *  uses, and its names. What aedit create + file + vnums + done does in
+ *  game; the help article of the area is made at commit, named after it. */
+static bool area_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                        DLString &error)
+{
+    DLString file, ref;
+    int lower, upper;
+
+    if (!op_string(op, "file", file, error) || !op_string(op, "ref", ref, error)
+        || !op_number(ctx, op, "min", lower, error) || !op_number(ctx, op, "max", upper, error))
+        return false;
+
+    if (file.empty() || file.size() > 60) {
+        error = "file is required: 1-60 lowercase letters, digits or _, no extension";
+        return false;
+    }
+
+    for (auto c: file)
+        if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '_') {
+            error = "file takes lowercase letters, digits and _ only";
+            return false;
+        }
+
+    if (upper < lower || upper - lower >= 10000) {
+        error = "max must be at least min, and the range under 10000 vnums";
+        return false;
+    }
+
+    const Json::Value &names = op["name"];
+    if (!names.isNull() && !names.isObject()) {
+        error = "name is an object {en, ru, ua}";
+        return false;
+    }
+
+    if (!ref.empty() && ctx.refs.count(ref)) {
+        error = "ref '" + ref + "' is already used in this batch";
+        return false;
+    }
+
+    DLString fileName = file + ".are";
+
+    for (area_file *f = area_file_list; f; f = f->next)
+        if (f->file_name == fileName) {
+            error = "An area already saves into " + fileName;
+            return false;
+        }
+
+    for (auto &pArea: areaIndexes)
+        if (lower <= pArea->max_vnum && pArea->min_vnum <= upper) {
+            error = "vnums " + DLString(lower) + "-" + DLString(upper) + " overlap area "
+                    + DLString(pArea->vnum) + " (" + DLString(pArea->min_vnum) + "-"
+                    + DLString(pArea->max_vnum) + ")";
+            return false;
+        }
+
+    for (int v = lower; v <= upper; v++)
+        if (get_room_index(v) || get_mob_index(v) || get_obj_index(v)) {
+            error = "vnum " + DLString(v) + " already has a prototype";
+            return false;
+        }
+
+    for (auto &p: ctx.plannedAreas)
+        if (p.first == fileName || (lower <= p.second.second && p.second.first <= upper)) {
+            error = "An earlier create in this batch takes " + p.first + " or these vnums";
+            return false;
+        }
+
+    if (ctx.dryRun) {
+        vnum = top_area + ctx.plannedAreas.size();
+        ctx.plannedAreas[fileName] = std::make_pair(lower, upper);
+        ctx.planned["area"].insert(vnum);
+        res["vnum"] = vnum;
+        if (!ref.empty())
+            ctx.refs[ref] = vnum;
+        return true;
+    }
+
+    // A null original takes the next area vnum.
+    OLCStateArea::Pointer state(NEW, (AreaIndexData *)NULL);
+    state->file_name = fileName;
+    state->min_vnum = lower;
+    state->max_vnum = upper;
+
+    if (names.isObject()) {
+        if (names["en"].isString())
+            state->name[EN] = names["en"].asString();
+        if (names["ru"].isString())
+            state->name[RU] = names["ru"].asString();
+        if (names["ua"].isString())
+            state->name[UA] = names["ua"].asString();
+    }
+
+    state->commit();
+    vnum = state->vnum;
+
+    AreaIndexData *pArea = AreaUtils::getByVnum(vnum);
+    if (pArea)
+        pArea->changed = true;
+
+    res["vnum"] = vnum;
+    res["file"] = fileName;
+    res["changed"] = true;
+    if (!ref.empty())
+        ctx.refs[ref] = vnum;
+
+    op_journal(ctx, "area", vnum, "create", fileName + " " + DLString(lower) + "-" + DLString(upper));
+    return true;
+}
+
 static bool area_op(OlcOpContext &ctx, const DLString &action, int vnum, const Json::Value &op,
                     Json::Value &res, DLString &error)
 {
     if (action != "get" && action != "cmd" && action != "set" && action != "put") {
-        error = "area action must be get, cmd, set or put";
+        error = "area action must be get, create, cmd, set or put";
         return false;
     }
 
     OlcOpLine line;
     if (action != "get" && action != "put" && !op_line(ctx, op, action, line, error))
         return false;
+
+    // Ops on an area this dry run would create: parsed, nothing to resolve yet.
+    if (is_planned(ctx, "area", vnum))
+        return true;
 
     AreaIndexData *pArea = AreaUtils::getByVnum(vnum);
     if (!pArea) {
@@ -2775,6 +2891,9 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
         error = kind + " action must be get, create, cmd, set, delete, put or validate";
         return false;
     }
+
+    if (kind == "area" && action == "create")
+        return area_create(ctx, op, res, vnum, error);
 
     if (!op_number(ctx, op, "vnum", vnum, error, kind == "area" ? 0 : 1))
         return false;
