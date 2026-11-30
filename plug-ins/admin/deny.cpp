@@ -4,6 +4,9 @@
  */
 
 #include "deny.h"
+#include "fenia/register-impl.h"
+#include "idcontainer.h"
+#include "lex.h"
 
 #include "class.h"
 
@@ -129,6 +132,14 @@ void Deny::doUsage( ostringstream &buf )
  *---------------------------------------------------------------------------*/
 XMLAttributeDeny::XMLAttributeDeny( ) 
 {
+}
+
+Scripting::Register XMLAttributeDeny::toRegister( ) const
+{
+    Scripting::Register mapReg = tickerRegister( );
+    IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+    map->setField(Scripting::IdRef("responsible"), responsible.getValue( ));
+    return mapReg;
 }
 
 void XMLAttributeDeny::start( PCMemoryInterface *pcm ) const

@@ -192,6 +192,41 @@ DLString AccountManager::findByIdentity(const DLString &type, const DLString &va
     return i->second;
 }
 
+std::list<DLString> AccountManager::findByText(const DLString &text, size_t limit)
+{
+    std::list<DLString> out;
+    DLString needle = text;
+    needle.toLower();
+    if (needle.empty())
+        return out;
+
+    for (map<DLString, Json::Value>::const_iterator a = accounts.begin(); a != accounts.end() && out.size() < limit; ++a) {
+        std::list<DLString> hay;
+        hay.push_back(a->first);
+        Json::Value t = a->second.get("title", Json::Value());
+        if (t.isString())
+            hay.push_back(t.asString());
+        const Json::Value &ids = a->second["identities"];
+        if (ids.isArray())
+            for (Json::Value::const_iterator i = ids.begin(); i != ids.end(); ++i)
+                if ((*i).isObject()) {
+                    // value is scrubbed to a string at load, display is not.
+                    hay.push_back((*i)["value"].asString());
+                    if ((*i)["display"].isString())
+                        hay.push_back((*i)["display"].asString());
+                }
+
+        for (DLString h: hay) {
+            h.toLower();
+            if (h.find(needle) != DLString::npos) {
+                out.push_back(a->first);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 DLString AccountManager::mintId()
 {
     DLString id;
@@ -460,9 +495,50 @@ bool AccountManager::detachChar(const DLString &charName)
     if (pc == 0)
         return false;
 
+    DLString from = accountOf(pc->getName());
     pc->getAttributes().eraseAttribute("account");
     PCharacterManager::saveMemory(pc);
+
+    // Fenia keeps per-person records under the account (the case file under
+    // whois): tell it the char left. Attach needs no hook, the case file
+    // folds a newcomer's own record on read.
+    if (!from.empty())
+        gprog("onAccountDetach", "ss", pc->getName().c_str(), from.c_str());
     return true;
+}
+
+DLString AccountManager::adminAttach(const DLString &charName, const DLString &id, const DLString &actor)
+{
+    if (!exists(id))
+        return "No such account: " + id;
+    DLString current = accountOf(charName);
+    if (!current.empty() && current != id)
+        return charName + " is already on account " + current + " -- detach first.";
+    if (!attachChar(id, charName))
+        return "Character not found: " + charName;
+
+    Json::Value f;
+    f["actor"] = actor;
+    f["char"] = charName;
+    f["account"] = id;
+    AccountAudit::record("admin_attach", f);
+    return DLString::emptyString;
+}
+
+DLString AccountManager::adminDetach(const DLString &charName, const DLString &actor)
+{
+    DLString current = accountOf(charName);
+    if (current.empty())
+        return charName + " is not linked to any account.";
+    if (!detachChar(charName))
+        return "Character not found: " + charName;
+
+    Json::Value f;
+    f["actor"] = actor;
+    f["char"] = charName;
+    f["account"] = current;
+    AccountAudit::record("admin_detach", f);
+    return DLString::emptyString;
 }
 
 // --- attach-at-creation -----------------------------------------------------

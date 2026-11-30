@@ -17,7 +17,8 @@
  *
  * All calls take one address or a lasthost-style chain "a, b" (a proxy's
  * X-Forwarded-For): tag answers the strongest tag of any link, org joins the
- * provider of every link with " / " (provider names contain commas), lastHop
+ * provider of every link with " / " (provider names contain commas), country
+ * the distinct country codes the same way, lastHop
  * reads only the last link.
  */
 namespace NetLists {
@@ -25,6 +26,9 @@ namespace NetLists {
     DLString tag(const DLString &ip);
     // "AS<n> <description>" or "".
     DLString org(const DLString &ip);
+    // Two-letter country code of every link, distinct, joined with " / ";
+    // "" when the provider table has none.
+    DLString country(const DLString &ip);
     // The last link of a chain as a plain address, or "" when it is not one.
     // An IPv4-mapped IPv6 address comes back as dotted IPv4.
     DLString lastHop(const DLString &chain);

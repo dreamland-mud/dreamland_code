@@ -3,6 +3,9 @@
  * ruffina, 2004
  */
 #include "xmlattributeticker.h"
+#include "fenia/register-impl.h"
+#include "idcontainer.h"
+#include "lex.h"
 
 #include "date.h"
 #include "pcharacter.h"
@@ -51,6 +54,16 @@ bool XMLAttributeTicker::tick( PCMemoryInterface *pcm )
     return false;
 }
 
+Scripting::Register XMLAttributeTicker::tickerRegister( ) const
+{
+    Scripting::Register mapReg = Scripting::Register::handler<IdContainer>();
+    IdContainer *map = mapReg.toHandler().getDynamicPointer<IdContainer>();
+    map->setField(Scripting::IdRef("since"), since.getValue( ));
+    map->setField(Scripting::IdRef("time"), time.getValue( ));
+    map->setField(Scripting::IdRef("until"), time.getValue( ) == -1 ? -1 : getTime( ));
+    return mapReg;
+}
+
 DLString XMLAttributeTicker::getTimeString( bool russian ) const
 {
     DLString str;
@@ -87,6 +100,11 @@ bool XMLAttributeOnlineTicker::pull( PCharacter* character )
     return tick( character );
 }
 
+Scripting::Register XMLAttributeOnlineTicker::toRegister( ) const
+{
+    return tickerRegister( );
+}
+
 
 /*
  * XMLAttributeMemoryTicker
@@ -94,6 +112,11 @@ bool XMLAttributeOnlineTicker::pull( PCharacter* character )
 bool XMLAttributeMemoryTicker::pull( PCMemoryInterface *pcm )
 {
     return tick( pcm );
+}
+
+Scripting::Register XMLAttributeMemoryTicker::toRegister( ) const
+{
+    return tickerRegister( );
 }
 
 

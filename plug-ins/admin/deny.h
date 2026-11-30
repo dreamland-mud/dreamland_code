@@ -43,6 +43,8 @@ public:
 
         virtual void start( PCMemoryInterface *pcm ) const;
         virtual void end( PCMemoryInterface *pcm ) const;
+        // The ticker's Map plus responsible.
+        virtual Scripting::Register toRegister( ) const;
         
         inline void setResponsible( const DLString & );
         inline const DLString &getResponsible( ) const;

@@ -6,6 +6,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <stdint.h>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -53,10 +54,12 @@ struct ListTable {
     vector<Range<V6> > v6;
 };
 
+// orgs and countries run in parallel: one index per (provider, country).
 struct AsnTable {
     vector<Range<uint32_t> > v4;
     vector<Range<V6> > v6;
     vector<string> orgs;
+    vector<string> countries;
 };
 
 enum { SRC_VPN4, SRC_VPN6, SRC_DC4, SRC_DC6, SRC_TOR, SRC_ASN, SRC_COUNT };
@@ -314,12 +317,20 @@ bool loadAsn(const string &path, AsnTable &t, size_t &count)
         if (!desc.empty())
             org += " " + desc;
 
-        unordered_map<string, uint32_t>::iterator i = index.find(org);
+        // Two capital letters (ISO 3166), else nothing: the file writes
+        // "None" and "Unknown" for ranges with no country.
+        string country;
+        if (strlen(fld[3]) == 2 && isupper((unsigned char)fld[3][0]) && isupper((unsigned char)fld[3][1]))
+            country = fld[3];
+
+        string key = org + "\t" + country;
+        unordered_map<string, uint32_t>::iterator i = index.find(key);
         uint32_t idx;
         if (i == index.end()) {
             idx = (uint32_t)fresh.orgs.size();
             fresh.orgs.push_back(org);
-            index[org] = idx;
+            fresh.countries.push_back(country);
+            index[key] = idx;
         } else {
             idx = i->second;
         }
@@ -337,10 +348,12 @@ bool loadAsn(const string &path, AsnTable &t, size_t &count)
     mergeRanges(fresh.v4, true);
     mergeRanges(fresh.v6, true);
     fresh.orgs.shrink_to_fit();
+    fresh.countries.shrink_to_fit();
     count = fresh.v4.size() + fresh.v6.size();
     t.v4.swap(fresh.v4);
     t.v6.swap(fresh.v6);
     t.orgs.swap(fresh.orgs);
+    t.countries.swap(fresh.countries);
     return true;
 }
 
@@ -351,6 +364,7 @@ void clearSource(int i)
         asn.v4.swap(empty.v4);
         asn.v6.swap(empty.v6);
         asn.orgs.swap(empty.orgs);
+        asn.countries.swap(empty.countries);
     } else {
         ListTable empty;
         lists[i].v4.swap(empty.v4);
@@ -418,27 +432,40 @@ int rankOf(const string &ip)
     return 0;
 }
 
-string orgOf(const string &ip)
+// Index into asn.orgs/countries of the range holding ip, or -1.
+long asnIndex(const string &ip)
 {
     bool isV4;
     uint32_t a4;
     V6 a6;
     if (!parseAddr(ip.c_str(), isV4, a4, a6))
-        return string();
+        return -1;
 
     uint32_t idx;
     if (isV4) {
         const Range<uint32_t> *r = findRange(asn.v4, a4);
         if (!r)
-            return string();
+            return -1;
         idx = r->org;
     } else {
         const Range<V6> *r = findRange(asn.v6, a6);
         if (!r)
-            return string();
+            return -1;
         idx = r->org;
     }
-    return idx < asn.orgs.size() ? asn.orgs[idx] : string();
+    return idx < asn.orgs.size() ? (long)idx : -1;
+}
+
+string orgOf(const string &ip)
+{
+    long idx = asnIndex(ip);
+    return idx < 0 ? string() : asn.orgs[idx];
+}
+
+string countryOf(const string &ip)
+{
+    long idx = asnIndex(ip);
+    return idx < 0 || (size_t)idx >= asn.countries.size() ? string() : asn.countries[idx];
 }
 
 // "a, b" -> {"a", "b"}, blanks dropped.
@@ -486,6 +513,22 @@ DLString NetLists::org(const DLString &ip)
         if (!out.empty())
             out += " / ";
         out += o;
+    }
+    return out;
+}
+
+DLString NetLists::country(const DLString &ip)
+{
+    refresh();
+    string out;
+    vector<string> chain = chainOf(ip);
+    for (size_t i = 0; i < chain.size(); i++) {
+        string c = countryOf(chain[i]);
+        if (c.empty() || (" / " + out + " / ").find(" / " + c + " / ") != string::npos)
+            continue;
+        if (!out.empty())
+            out += " / ";
+        out += c;
     }
     return out;
 }
