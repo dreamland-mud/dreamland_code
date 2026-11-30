@@ -20,6 +20,7 @@
 #include <sstream>
 
 #include "nopost.h"
+#include "penaltytime.h"
 
 #include "admincommand.h"
 #include "logstream.h"
@@ -123,10 +124,7 @@ void XMLAttributeNoPost::start( PCMemoryInterface *pcm ) const
     PCharacter *pch;
 
     if ((pch = dynamic_cast<PCharacter *>( pcm ))) {
-        std::basic_ostringstream<char> ostr;
-        
-        ostr << "Боги отняли у тебя привилегию писать письма " << getUntilString( true ) << "." << std::endl;
-        pch->send_to( ostr );
+        pch->pecho( _("Боги отняли у тебя привилегию писать письма %1$s."), penalty_until( time.getValue( ), getTime( ), pch ).c_str( ) );
     }
 }
 
