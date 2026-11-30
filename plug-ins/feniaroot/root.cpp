@@ -1913,6 +1913,11 @@ NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персона
     return Register(AccountManager::adminDetach(argnum2string(args, 1), argnum2string(args, 2)));
 }
 
+NMI_INVOKE( Root, accountMerge, "(from, into, actor): слить аккаунт from в into от имени actor, как account admin merge (персонажи, личности, банк, хранилище, поддержка; строка в account.jsonl, триггер onAccountMerge); пустая строка при успехе, иначе причина (персонажи могли уже переехать, если from оставлен)")
+{
+    return Register(AccountManager::merge(argnum2string(args, 1).toUpper(), argnum2string(args, 2).toUpper(), argnum2string(args, 3)));
+}
+
 NMI_INVOKE( Root, hostsOf, "(name): список (List) IP адресов, с которых заходил персонаж name; пустой если нет")
 {
     RegList::Pointer list(NEW);
