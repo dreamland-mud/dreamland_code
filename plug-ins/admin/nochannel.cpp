@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "nochannel.h"
+#include "penaltytime.h"
 
 #include "logstream.h"
 #include "date.h"
@@ -122,10 +123,7 @@ void XMLAttributeNoChannel::start( PCMemoryInterface *pcm ) const
     PCharacter *pch;
 
     if ((pch = dynamic_cast<PCharacter *>( pcm ))) {
-        std::basic_ostringstream<char> ostr;
-
-        ostr << "Боги лишили тебя возможности общаться " << getUntilString( true ) << "." << std::endl;
-        pch->send_to( ostr );
+        pch->pecho( _("Боги лишили тебя возможности общаться %1$s."), penalty_until( time.getValue( ), getTime( ), pch ).c_str( ) );
     }
 }
 

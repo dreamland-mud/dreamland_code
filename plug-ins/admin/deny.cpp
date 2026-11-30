@@ -4,6 +4,7 @@
  */
 
 #include "deny.h"
+#include "penaltytime.h"
 #include "fenia/register-impl.h"
 #include "idcontainer.h"
 #include "lex.h"
@@ -17,6 +18,7 @@
 #include "wiznet.h"
 #include "interp.h"
 #include "act.h"
+#include "l10n.h"
 #include "merc.h"
 #include "def.h"
 
@@ -150,11 +152,9 @@ void XMLAttributeDeny::start( PCMemoryInterface *pcm ) const
     wiznet( WIZ_PENALTIES, WIZ_SECURE, 0, buf.str( ).c_str( ) );
 
     if (pcm->isOnline( )) {
-        ostringstream buf;
         PCharacter *ch = pcm->getPlayer( );
 
-        buf << "Доступ к этому миру тебе запрещен " << getTimeString( true ) << "." << endl;
-        ch->send_to( buf );
+        ch->pecho( _("Доступ к этому миру тебе запрещен %1$s."), penalty_for( time.getValue( ), ch ).c_str( ) );
         ch->getAttributes( ).getAttr<XMLStringAttribute>( "quit_flags" )->setValue( "quiet forced" );
         interpret_raw( ch, "quit", "" );
     }

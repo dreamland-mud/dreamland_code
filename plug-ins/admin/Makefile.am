@@ -34,6 +34,7 @@ libadmin_la_SOURCES = \
 impl.cpp \
 cprofile.cpp \
 deny.cpp \
+penaltytime.cpp \
 cban.cpp \
 finger.cpp \
 idelete.cpp \
