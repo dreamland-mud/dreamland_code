@@ -1081,31 +1081,25 @@ void olc_validate_print(Character *ch, const DLString &kind, int vnum,
 }
 
 /*--------------------------------------------------------------------------
- * Player profile
+ * One text value before it is applied (the player profile's dry run)
  *-------------------------------------------------------------------------*/
 
-// Resolved editor subcommands (redit/medit/oedit OLC_CMD names) that set a
-// number, a flag, a power source or code. Unreachable for now: OlcOps::apply
-// refuses the player profile until phase 5, which replaces this blacklist
-// with a whitelist (a blacklist leaks: delete, purge, exits, sex...).
-static const char *powerFields[] = {
-    "level", "hitdice", "manadice", "damdice", "ac", "hitroll", "wealth",
-    "tier", "tierstyle", "affects", "noaffects", "oaff", "detection",
-    "imm", "res", "vuln", "off", "act", "form", "part", "size", "race",
-    "align", "damtype", "group", "professions", "practicer", "religion",
-    "spec", "shop", "reviewed", "clan", "guilds",
-    "addaffect", "delaffect", "addgrant", "random",
-    "value0", "value1", "value2", "value3", "value4", "v0", "v1", "v2", "v3", "v4",
-    "cost", "weight", "type", "extra", "wear", "limit", "condition", "material",
-    "behaviors", "oldbehavior", "props", "msg", "fenia", "copy",
-    "flags", "sector", "heal", "mana", "liquid",
-    0
-};
-
-bool olc_power_field(const DLString &cmdName)
+int olc_text_cap(const DLString &kind, const DLString &field)
 {
-    for (int i = 0; powerFields[i]; i++)
-        if (cmdName == powerFields[i])
-            return true;
-    return false;
+    if (field == "name" && kind == "room")
+        return kOlcCapName;
+    if (field == "name" || field == "keyword")
+        return kOlcCapKeyword;
+    if (field == "short")
+        return kOlcCapShort;
+    if (field == "long")
+        return kOlcCapLong;
+    return kOlcCapDesc;
+}
+
+void olc_validate_text(const DLString &kind, int vnum, const DLString &field, const DLString &lang,
+                       const DLString &text, OlcFindings &out)
+{
+    OlcCheck c(out, kind, vnum);
+    check_text(c, field, lang, text, olc_text_cap(kind, field));
 }

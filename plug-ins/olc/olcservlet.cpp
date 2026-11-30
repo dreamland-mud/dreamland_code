@@ -48,13 +48,18 @@ void olc_servlet_seed_buffer(PCharacter *ch, const DLString &text)
     ch->getAttributes().getAttr<XMLAttributeEditorState>("edstate")->regs[0].split(text);
 }
 
-bool olc_is_direction(const DLString &name)
+int olc_direction_index(const DLString &name)
 {
     for (int door = 0; door < DIR_SOMEWHERE; door++)
         if (name == dirs[door].name)
-            return true;
+            return door;
 
-    return false;
+    return -1;
+}
+
+bool olc_is_direction(const DLString &name)
+{
+    return olc_direction_index(name) >= 0;
 }
 
 DLString olc_servlet_refusal(const DLString &cmdName, const DLString &arguments, bool hasText)
@@ -127,8 +132,9 @@ DLString olc_room_to_xml(RoomIndexData *pRoom)
  *       info findings), save (bool: 'asave changed' after the batch),
  *       strict (bool: agent profile, validator warnings become errors and every
  *       finding is listed),
- *       profile (immortal|agent, default agent; player is refused until phase 5),
- *       actor (name for the journal)
+ *       profile (immortal|agent|player, default agent; player = the home
+ *       builder's fence, olcops.cpp player_refusal, and needs actor),
+ *       actor (name for the journal; for player, the home owner's name)
  *
  * Example: Russian room name and an object short description in one batch
  *   curl -s 'http://localhost:1235/olc' -d '{"token":"<secret>","bottype":"telegram","args":{"ops":[
@@ -171,6 +177,14 @@ static void olc_ops_servlet(HttpRequest &request, HttpResponse &response)
     bool save = args.isMember("save") && args["save"].isBool() && args["save"].asBool();
     bool strict = args.isMember("strict") && args["strict"].isBool() && args["strict"].asBool();
 
+    // The player profile's fence is the actor's name: no name, no fence.
+    DLString actor;
+    servlet_get_arg(params, "actor", actor);
+    if (policy == OLC_POLICY_PLAYER && actor.empty()) {
+        servlet_response_400(response, "args.actor is required for the player profile");
+        return;
+    }
+
     Room *limbo = get_room_instance(ROOM_VNUM_LIMBO);
     if (!limbo) {
         servlet_response_404(response, "Limbo room instance not found");
@@ -180,8 +194,7 @@ static void olc_ops_servlet(HttpRequest &request, HttpResponse &response)
     CaptureBufferHandler *capture;
     PCharacter *ch = olc_servlet_setup_char(limbo, capture);
 
-    DLString actor;
-    if (servlet_get_arg(params, "actor", actor))
+    if (!actor.empty())
         ch->setName(actor);
 
     Json::Value result;

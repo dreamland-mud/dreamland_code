@@ -12,6 +12,8 @@
 #include "olcops.h"
 #include "olcvalidate.h"
 #include "olcservlet.h"
+#include "olchome.h"
+#include "directions.h"
 #include "capturebufferhandler.h"
 #include "redit.h"
 #include "medit.h"
@@ -200,6 +202,14 @@ bool OlcOps::policyLookup(const DLString &name, OlcPolicy &policy)
  * Ops
  *-------------------------------------------------------------------------*/
 
+/** A reset as the player profile's dry run tracks it. */
+struct OlcPlannedReset {
+    char command;
+    int arg1, arg3;
+
+    OlcPlannedReset(char c, int a1, int a3) : command(c), arg1(a1), arg3(a3) { }
+};
+
 struct OlcOpContext {
     PCharacter *ch;
     CaptureBufferHandler *capture;
@@ -227,6 +237,21 @@ struct OlcOpContext {
     // the gender the batch ended with. A put is the author's exact text and
     // is never snapshotted.
     std::map<std::pair<DLString, int>, XMLMultiString> casesBefore;
+    // Player homes in a dry run: the plot of each room and object it would
+    // create, the owner and suburb of each plot it would claim.
+    std::map<int, int> plannedRoomPlot, plannedObjPlot;
+    std::map<int, DLString> plannedPlotOwner;
+    std::map<int, AreaIndexData *> plannedPlotArea;
+    // (room, direction) -> target (0 = deleted) and door flags of the exits
+    // a player dry run linked, deleted or toggled.
+    std::map<std::pair<int, int>, int> plannedExits;
+    std::map<std::pair<int, int>, bitstring_t> plannedExitFlags;
+    // Room -> its resets after a player dry run's adds and deletes.
+    std::map<int, std::vector<OlcPlannedReset> > plannedResets;
+    // (kind, vnum) -> extra description keywords a player dry run added.
+    std::map<std::pair<DLString, int>, std::set<DLString> > plannedEds;
+    // Object vnum -> item type of the objects a player dry run made.
+    std::map<int, int> plannedObjType;
     Json::Value *warnings;
 };
 
@@ -423,8 +448,10 @@ static bool run_on_state(::Pointer<State> state, OlcOpContext &ctx, OlcOpLine &l
         return false;
     }
 
-    if (ctx.policy == OLC_POLICY_PLAYER && olc_power_field(name)) {
-        error = "The player profile can't set " + name + ": numbers, flags, power and code stay with builders";
+    // The player whitelist (player_refusal) judged the name as typed:
+    // a prefix or an alias resolving to another subcommand must not pass it.
+    if (ctx.policy == OLC_POLICY_PLAYER && name != line.cmdName) {
+        error = "The player profile takes subcommands by their full name: " + line.cmdName + " is " + name;
         return false;
     }
 
@@ -1192,13 +1219,370 @@ static bool op_create_arg(OlcOpContext &ctx, const Json::Value &op, DLString &ar
     return true;
 }
 
+/*--------------------------------------------------------------------------
+ * Player homes: plots (olchome.h) as this batch sees them, the dry run's
+ * creates, links, deletes and resets laid over the prototypes
+ *-------------------------------------------------------------------------*/
+
+static int count_resets_of(const DLString &kind, int vnum);
+static int obj_reset_count(OlcOpContext &ctx, int obj);
+
+static int room_plot(OlcOpContext &ctx, int vnum)
+{
+    auto p = ctx.plannedRoomPlot.find(vnum);
+    if (p != ctx.plannedRoomPlot.end())
+        return p->second;
+
+    RoomIndexData *pRoom = vnum > 0 ? get_room_index(vnum) : 0;
+    return pRoom ? home_plot(pRoom->props) : 0;
+}
+
+static int obj_plot(OlcOpContext &ctx, int vnum)
+{
+    auto p = ctx.plannedObjPlot.find(vnum);
+    if (p != ctx.plannedObjPlot.end())
+        return p->second;
+
+    OBJ_INDEX_DATA *pObj = vnum > 0 ? get_obj_index(vnum) : 0;
+    if (!pObj || IS_SET(pObj->extra_flags, ITEM_DELETED))
+        return 0;
+
+    return home_plot(pObj->props);
+}
+
+/** The owner of a plot, empty when the vnum is no plot. */
+static DLString plot_owner(OlcOpContext &ctx, int plot)
+{
+    auto p = ctx.plannedPlotOwner.find(plot);
+    if (p != ctx.plannedPlotOwner.end())
+        return p->second;
+
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    if (!pRoom || home_plot(pRoom->props) != plot)
+        return DLString::emptyString;
+
+    return home_owner(pRoom->props);
+}
+
+static AreaIndexData *plot_area(OlcOpContext &ctx, int plot)
+{
+    auto p = ctx.plannedPlotArea.find(plot);
+    if (p != ctx.plannedPlotArea.end())
+        return p->second;
+
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    return pRoom ? pRoom->areaIndex : 0;
+}
+
+/** The blueprint the plot's first room carries, for what is added later. */
+static DLString plot_blueprint(int plot)
+{
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    const Json::Value *m = pRoom ? home_props(pRoom->props) : 0;
+
+    if (m && (*m)["blueprint"].isString() && !(*m)["blueprint"].asString().empty())
+        return (*m)["blueprint"].asString();
+
+    return "p5";
+}
+
+/** The player profile's fence: the actor owns this plot. */
+static bool actor_owns(OlcOpContext &ctx, int plot)
+{
+    return plot > 0 && (plot_owner(ctx, plot) ^ ctx.ch->getName());
+}
+
+/** Rooms or objects of a plot, the dry run's creates and deletes counted. */
+static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
+{
+    std::set<int> found;
+
+    if (kind == "room")
+        home_plot_rooms(plot, found);
+    else
+        home_plot_objs(plot, found);
+
+    const std::map<int, int> &planned = kind == "room" ? ctx.plannedRoomPlot : ctx.plannedObjPlot;
+    for (auto &p: planned)
+        if (p.second == plot)
+            found.insert(p.first);
+        else
+            found.erase(p.first);
+
+    return (int)found.size();
+}
+
+/** Object vnums a plot holds until the next boot: live, deleted (a deleted
+ *  prototype keeps its vnum until the area reloads) and planned. */
+static int plot_obj_vnums(OlcOpContext &ctx, int plot)
+{
+    std::set<int> found;
+    home_plot_objs(plot, found, true);
+
+    for (auto &p: ctx.plannedObjPlot)
+        if (p.second == plot)
+            found.insert(p.first);
+
+    return (int)found.size();
+}
+
+/** The item type of an object as this batch sees it, -1 for none. */
+static int obj_type(OlcOpContext &ctx, int vnum)
+{
+    auto p = ctx.plannedObjType.find(vnum);
+    if (p != ctx.plannedObjType.end())
+        return p->second;
+
+    OBJ_INDEX_DATA *pObj = vnum > 0 ? get_obj_index(vnum) : 0;
+    return pObj ? pObj->item_type : -1;
+}
+
+/** A blueprint id: a job id or a short word, safe to print to anybody. */
+static bool blueprint_ok(const DLString &b)
+{
+    if (b.empty() || b.size() > 40 || b == "legacy")
+        return false;
+
+    for (auto c: b)
+        if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')
+            && c != '_' && c != '-')
+            return false;
+
+    return true;
+}
+
+// What a home may be furnished with: no weapons, armor, portals, potions.
+static const int homeTemplateTypes[] = {
+    ITEM_FURNITURE, ITEM_CONTAINER, ITEM_FOUNTAIN, ITEM_LIGHT, ITEM_TREASURE, ITEM_TRASH, ITEM_KEY, -1
+};
+
+/** Why an object may not serve as a home template, or an empty string. */
+static DLString template_refusal(OBJ_INDEX_DATA *pObj, int vnum)
+{
+    if (!pObj || IS_SET(pObj->extra_flags, ITEM_DELETED))
+        return "obj " + DLString(vnum) + " not found";
+
+    if (!home_is_catalog(pObj))
+        return "obj " + DLString(vnum) + " is not a build catalog template";
+
+    // Grants are affects too.
+    if (!pObj->affected.empty() || pObj->level != 0 || pObj->cost != 0)
+        return "catalog template " + DLString(vnum) + " carries affects, a level or a cost: fix the template";
+
+    for (int i = 0; homeTemplateTypes[i] >= 0; i++)
+        if (pObj->item_type == homeTemplateTypes[i])
+            return DLString::emptyString;
+
+    return "catalog template " + DLString(vnum)
+           + " is not furniture, a container, fountain, light, treasure, trash or key: fix the template";
+}
+
+/** A new object, copied from a template and stamped for a plot when given. */
+static void obj_create(int vnum, OBJ_INDEX_DATA *pFrom, int plot, const DLString &owner,
+                       const DLString &blueprint)
+{
+    OLCStateObject::Pointer state(NEW, vnum);
+
+    if (pFrom) {
+        state->copyParameters(pFrom);
+        state->copyDescriptions(pFrom);
+    }
+
+    if (plot > 0)
+        home_stamp(state->obj.props, owner, plot, blueprint);
+
+    state->commit();
+}
+
+/** Where an exit leads as this batch sees it: a vnum, 0 for no exit, -1 for
+ *  an exit that leads nowhere. */
+static int exit_target(OlcOpContext &ctx, int vnum, int door)
+{
+    auto p = ctx.plannedExits.find(std::make_pair(vnum, door));
+    if (p != ctx.plannedExits.end())
+        return p->second;
+
+    RoomIndexData *pRoom = vnum > 0 ? get_room_index(vnum) : 0;
+    EXIT_DATA *pexit = pRoom ? pRoom->exit[door] : 0;
+    if (!pexit)
+        return 0;
+
+    return pexit->u1.vnum > 0 ? pexit->u1.vnum : -1;
+}
+
+static bitstring_t exit_flags_of(OlcOpContext &ctx, int vnum, int door)
+{
+    auto p = ctx.plannedExitFlags.find(std::make_pair(vnum, door));
+    if (p != ctx.plannedExitFlags.end())
+        return p->second;
+
+    RoomIndexData *pRoom = vnum > 0 ? get_room_index(vnum) : 0;
+    EXIT_DATA *pexit = pRoom ? pRoom->exit[door] : 0;
+    return pexit ? pexit->exit_info_default : 0;
+}
+
+/** A dry run's exit: a new link (no flags yet) or, with target 0, a delete. */
+static void plan_exit(OlcOpContext &ctx, int vnum, int door, int target)
+{
+    ctx.plannedExits[std::make_pair(vnum, door)] = target;
+    ctx.plannedExitFlags[std::make_pair(vnum, door)] = 0;
+}
+
+/** The rooms of a plot reachable from its first room. With skipRoom, the
+ *  exit skipDoor of it and its way back, when that leads back, are left out:
+ *  the exit editor's delete takes both. */
+static void plot_reach(OlcOpContext &ctx, int plot, int skipRoom, int skipDoor, std::set<int> &seen)
+{
+    int back = skipRoom > 0 ? exit_target(ctx, skipRoom, skipDoor) : 0;
+    int rev = skipRoom > 0 ? dirs[skipDoor].rev : -1;
+    std::list<int> queue;
+
+    seen.insert(plot);
+    queue.push_back(plot);
+
+    while (!queue.empty()) {
+        int vnum = queue.front();
+        queue.pop_front();
+
+        for (int d = 0; d < DIR_SOMEWHERE; d++) {
+            int target = exit_target(ctx, vnum, d);
+
+            if (vnum == skipRoom && d == skipDoor)
+                continue;
+            if (back > 0 && vnum == back && d == rev && target == skipRoom)
+                continue;
+            if (target <= 0 || room_plot(ctx, target) != plot || !seen.insert(target).second)
+                continue;
+
+            queue.push_back(target);
+        }
+    }
+}
+
+/** Both sides of a street door get these: the key, the default door names,
+ *  locked, pick-proof and pass-proof. */
+static void home_door(RoomIndexData *pFrom, int door, RoomIndexData *pTo, int key)
+{
+    OLCStateRoom::create_exit(pFrom, door, pTo);
+
+    bitstring_t flags = EX_ISDOOR | EX_CLOSED | EX_LOCKED | EX_PICKPROOF | EX_NOPASS;
+    EXIT_DATA *sides[] = { pFrom->exit[door], pFrom->room->exit[door] };
+
+    for (EXIT_DATA *e: sides) {
+        e->exit_info_default = flags;
+        e->exit_info = flags;
+        e->key = key;
+        e->keyword[EN] = direction_doorname(0, EN);
+        e->keyword[RU] = direction_doorname(0, RU);
+        e->keyword[UA] = direction_doorname(0, UA);
+        e->short_descr[EN] = direction_door_pad(EN);
+        e->short_descr[RU] = direction_door_pad(RU);
+        e->short_descr[UA] = direction_door_pad(UA);
+    }
+}
+
+/** 'create': a number or next in an area; or next in a plot's suburb with
+ *  'plot', the new room or object stamped for it; an object may copy a
+ *  template with 'from'. The player profile creates in its own plot only,
+ *  objects from build catalog templates other than keys only. */
 static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value &op,
                       Json::Value &res, int &vnum, DLString &error)
 {
-    DLString arg, ref;
-    AreaIndexData *pArea;
+    DLString arg, ref, blueprint, owner;
+    AreaIndexData *pArea = 0;
+    OBJ_INDEX_DATA *pFrom = 0;
+    int plot, from;
+    bool player = ctx.policy == OLC_POLICY_PLAYER;
 
-    if (!op_create_arg(ctx, op, arg, pArea, error) || !op_string(op, "ref", ref, error))
+    if (!op_string(op, "ref", ref, error) || !op_string(op, "blueprint", blueprint, error)
+        || !op_number_or(ctx, op, "plot", plot, 0, error)
+        || !op_number_or(ctx, op, "from", from, 0, error))
+        return false;
+
+    if (player && (kind == "mob" || plot == 0)) {
+        error = "The player profile creates rooms and objects of its own plot: name the plot";
+        return false;
+    }
+
+    // A player's work carries the plot's blueprint, never a word of its own.
+    if (player)
+        blueprint.clear();
+    else if (!blueprint.empty() && !blueprint_ok(blueprint)) {
+        error = "blueprint is 1-40 letters, digits, _ or -, and not legacy";
+        return false;
+    }
+
+    if (from > 0) {
+        if (kind != "obj") {
+            error = "from is for objects";
+            return false;
+        }
+
+        pFrom = get_obj_index(from);
+        if (!pFrom) {
+            error = "obj " + DLString(from) + " not found";
+            return false;
+        }
+
+        if (player && !(error = template_refusal(pFrom, from)).empty())
+            return false;
+
+        if (player && pFrom->item_type == ITEM_KEY) {
+            error = "The key comes with the home: catalog keys are not for players";
+            return false;
+        }
+    }
+    else if (player && kind == "obj") {
+        error = "The player profile makes objects from build catalog templates: name from";
+        return false;
+    }
+
+    if (plot > 0) {
+        if (kind == "mob") {
+            error = "A plot holds rooms and objects";
+            return false;
+        }
+
+        owner = plot_owner(ctx, plot);
+        if (owner.empty()) {
+            error = "plot " + DLString(plot) + " is not a home";
+            return false;
+        }
+
+        if (player && !actor_owns(ctx, plot)) {
+            error = "plot " + DLString(plot) + " is not yours";
+            return false;
+        }
+
+        if (op.isMember("area") || !op["vnum"].isString() || op["vnum"].asString() != "next") {
+            error = "A plot's create takes vnum next and no area: the plot's suburb is the area";
+            return false;
+        }
+
+        int cap = kind == "room" ? HOME_PLOT_ROOMS_MAX : HOME_PLOT_OBJS_MAX;
+        if (plot_count(ctx, kind, plot) >= cap) {
+            error = "plot " + DLString(plot) + " already has " + DLString(cap)
+                    + (kind == "room" ? " rooms" : " objects");
+            return false;
+        }
+
+        if (kind == "obj" && plot_obj_vnums(ctx, plot) >= HOME_PLOT_OBJ_VNUMS_MAX) {
+            error = "plot " + DLString(plot) + " has used " + DLString(HOME_PLOT_OBJ_VNUMS_MAX)
+                    + " object vnums since the last reboot, deleted objects included: they free up at the next reboot";
+            return false;
+        }
+
+        pArea = plot_area(ctx, plot);
+        if (!pArea) {
+            error = "plot " + DLString(plot) + " has no area";
+            return false;
+        }
+
+        arg = "next";
+        if (blueprint.empty())
+            blueprint = plot_blueprint(plot);
+    }
+    else if (!op_create_arg(ctx, op, arg, pArea, error))
         return false;
 
     if (!ref.empty() && ctx.refs.count(ref)) {
@@ -1211,30 +1595,693 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
         return false;
 
     res["vnum"] = vnum;
+    if (plot > 0)
+        res["plot"] = plot;
     if (!ref.empty())
         ctx.refs[ref] = vnum;
 
     if (ctx.dryRun) {
         ctx.planned[kind].insert(vnum);
+        if (plot > 0 && kind == "room")
+            ctx.plannedRoomPlot[vnum] = plot;
+        else if (plot > 0)
+            ctx.plannedObjPlot[vnum] = plot;
+        if (pFrom)
+            ctx.plannedObjType[vnum] = pFrom->item_type;
         return true;
     }
 
     if (kind == "room") {
-        OLCStateRoom::createRoom(vnum);
+        RoomIndexData *pRoom = OLCStateRoom::createRoom(vnum);
+        if (plot > 0) {
+            home_stamp(pRoom->props, owner, plot, blueprint);
+            home_room_derive(pRoom);
+        }
     }
     else if (kind == "mob") {
         OLCStateMobile::Pointer state(NEW, vnum);
         state->commit();
     }
-    else {
-        OLCStateObject::Pointer state(NEW, vnum);
-        state->commit();
-    }
+    else
+        obj_create(vnum, pFrom, plot, owner, blueprint);
 
     OLCState::get_vnum_area(vnum)->changed = true;
-    op_journal(ctx, kind, vnum, "create", arg);
+    op_journal(ctx, kind, vnum, "create", arg + (from > 0 ? " from " + DLString(from) : DLString()));
+    if (plot > 0)
+        op_journal(ctx, kind, vnum, "home", "plot " + DLString(plot) + " owner " + owner);
     res["changed"] = true;
     return true;
+}
+
+/** 'home claim', for the build service (immortal and agent profiles): a new
+ *  home behind a street door. The player profile may claim its own home in a
+ *  dry run only, to preview the first build: a dry run writes nothing. The
+ *  first room (its vnum is the plot) and a key copied from a build catalog
+ *  key are made, then the door on both sides, straight on the prototypes:
+ *  nothing between the creates and the door can fail. Nobody owns two homes.
+ *  The key attribute (mkey) is the caller's next step. */
+static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                       DLString &error)
+{
+    int doorstep, key;
+    DLString dirName, owner, blueprint, ref, keyRef;
+
+    if (!op_number(ctx, op, "doorstep", doorstep, error) || !op_number(ctx, op, "key", key, error)
+        || !op_string(op, "dir", dirName, error) || !op_string(op, "owner", owner, error)
+        || !op_string(op, "blueprint", blueprint, error) || !op_string(op, "ref", ref, error)
+        || !op_string(op, "keyRef", keyRef, error))
+        return false;
+
+    if (owner.empty()) {
+        error = "owner is required";
+        return false;
+    }
+
+    if (ctx.policy == OLC_POLICY_PLAYER && (!ctx.dryRun || !(owner ^ ctx.ch->getName()))) {
+        error = "A home is claimed by the build service: the player profile previews its own claim in a dry run only";
+        return false;
+    }
+
+    if (blueprint.empty())
+        blueprint = "p5";
+    if (!blueprint_ok(blueprint)) {
+        error = "blueprint is 1-40 letters, digits, _ or -, and not legacy";
+        return false;
+    }
+
+    int door = olc_direction_index(dirName);
+    if (door < 0) {
+        error = "dir must be north, east, south, west, up or down";
+        return false;
+    }
+
+    RoomIndexData *pStreet = get_room_index(doorstep);
+    error = home_doorstep_refusal(pStreet);
+    if (!error.empty())
+        return false;
+
+    if (!pStreet->room) {
+        error = "room " + DLString(doorstep) + " has no instance";
+        return false;
+    }
+
+    if (exit_target(ctx, doorstep, door) != 0) {
+        error = "room " + DLString(doorstep) + " already has an exit " + dirName;
+        return false;
+    }
+
+    bool planned = false;
+    for (auto &p: ctx.plannedPlotOwner)
+        if (p.second ^ owner)
+            planned = true;
+
+    if (planned || home_plot_of(owner) > 0) {
+        error = owner + " already has a home";
+        return false;
+    }
+
+    OBJ_INDEX_DATA *pKey = get_obj_index(key);
+    error = template_refusal(pKey, key);
+    if (!error.empty())
+        return false;
+
+    if (pKey->item_type != ITEM_KEY) {
+        error = "obj " + DLString(key) + " is not a key";
+        return false;
+    }
+
+    if ((!ref.empty() && ctx.refs.count(ref)) || (!keyRef.empty() && ctx.refs.count(keyRef))) {
+        error = "ref already used in this batch";
+        return false;
+    }
+
+    AreaIndexData *pArea = pStreet->areaIndex;
+
+    vnum = create_vnum(ctx, "room", pArea, "next", error);
+    if (vnum < 0)
+        return false;
+
+    int keyVnum = create_vnum(ctx, "obj", pArea, "next", error);
+    if (keyVnum < 0)
+        return false;
+
+    int rev = dirs[door].rev;
+
+    res["vnum"] = vnum;
+    res["plot"] = vnum;
+    res["key"] = keyVnum;
+    res["owner"] = owner;
+    if (!ref.empty())
+        ctx.refs[ref] = vnum;
+    if (!keyRef.empty())
+        ctx.refs[keyRef] = keyVnum;
+
+    if (ctx.dryRun) {
+        ctx.planned["room"].insert(vnum);
+        ctx.planned["obj"].insert(keyVnum);
+        ctx.plannedRoomPlot[vnum] = vnum;
+        ctx.plannedObjPlot[keyVnum] = vnum;
+        ctx.plannedObjType[keyVnum] = ITEM_KEY;
+        ctx.plannedPlotOwner[vnum] = owner;
+        ctx.plannedPlotArea[vnum] = pArea;
+        plan_exit(ctx, doorstep, door, vnum);
+        plan_exit(ctx, vnum, rev, doorstep);
+        return true;
+    }
+
+    RoomIndexData *pRoom = OLCStateRoom::createRoom(vnum);
+    home_stamp(pRoom->props, owner, vnum, blueprint);
+    obj_create(keyVnum, pKey, vnum, owner, blueprint);
+
+    home_door(pStreet, door, pRoom, keyVnum);
+    home_door(pRoom, rev, pStreet, keyVnum);
+
+    home_room_derive(pRoom);
+    OLCStateRoom::resolveInstance(pRoom);
+    OLCStateRoom::resolveInstance(pStreet);
+    pArea->changed = true;
+
+    DLString doorFlags = " key " + DLString(keyVnum) + " isdoor closed locked pickproof nopass";
+    op_journal(ctx, "room", vnum, "create", "next");
+    op_journal(ctx, "room", vnum, "home", "claim " + DLString(doorstep) + " " + dirName + " owner " + owner);
+    op_journal(ctx, "obj", keyVnum, "create", "next from " + DLString(key));
+    op_journal(ctx, "obj", keyVnum, "home", "plot " + DLString(vnum) + " owner " + owner);
+    op_journal(ctx, "room", doorstep, dirName, "link " + DLString(vnum) + doorFlags);
+    op_journal(ctx, "room", vnum, dirs[rev].name, "link " + DLString(doorstep) + doorFlags);
+
+    res["changed"] = true;
+    return true;
+}
+
+/** 'home get': a plot by 'plot' or 'owner', plot 0 when there is no home.
+ *  The player profile reads its own home and learns nothing of others. */
+static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                     DLString &error)
+{
+    int plot;
+    DLString owner;
+
+    if (!op_number_or(ctx, op, "plot", plot, 0, error) || !op_string(op, "owner", owner, error))
+        return false;
+
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        int own = home_plot_of(ctx.ch->getName());
+        if ((!owner.empty() && !(owner ^ ctx.ch->getName())) || (plot > 0 && plot != own)) {
+            error = "The player profile reads its own home only";
+            return false;
+        }
+        plot = own;
+    }
+    else if (plot == 0) {
+        if (owner.empty()) {
+            error = "home get takes plot or owner";
+            return false;
+        }
+        plot = home_plot_of(owner);
+    }
+
+    vnum = plot;
+    res["vnum"] = plot;
+    res["plot"] = 0;
+
+    RoomIndexData *pPlot = plot > 0 ? get_room_index(plot) : 0;
+    if (!pPlot || home_any_plot(pPlot->props) != plot) {
+        if (plot > 0 && ctx.policy != OLC_POLICY_PLAYER && owner.empty()) {
+            error = "plot " + DLString(plot) + " is not a home";
+            return false;
+        }
+        return true;
+    }
+
+    const Json::Value *m = home_props(pPlot->props);
+    res["plot"] = plot;
+    res["owner"] = (*m)["owner"];
+    res["blueprint"] = (*m)["blueprint"];
+    res["state"] = (*m)["state"];
+    res["area"] = pPlot->areaIndex->vnum;
+
+    std::set<int> rooms, objs;
+    home_plot_rooms(plot, rooms);
+    home_plot_objs(plot, objs);
+
+    res["rooms"] = Json::Value(Json::arrayValue);
+    for (int r: rooms)
+        res["rooms"].append(r);
+
+    res["objs"] = Json::Value(Json::arrayValue);
+    for (int o: objs)
+        res["objs"].append(o);
+
+    for (int door = 0; door < DIR_SOMEWHERE; door++) {
+        EXIT_DATA *pexit = pPlot->exit[door];
+        if (pexit && !rooms.count(pexit->u1.vnum)) {
+            res["door"]["dir"] = dirs[door].name;
+            res["door"]["doorstep"] = pexit->u1.vnum;
+            res["door"]["key"] = pexit->key;
+            break;
+        }
+    }
+
+    return true;
+}
+
+static bool home_op(OlcOpContext &ctx, const DLString &action, const Json::Value &op,
+                    Json::Value &res, int &vnum, DLString &error)
+{
+    if (action == "claim")
+        return home_claim(ctx, op, res, vnum, error);
+
+    if (action == "get")
+        return home_get(ctx, op, res, vnum, error);
+
+    error = "home action must be claim or get";
+    return false;
+}
+
+/*--------------------------------------------------------------------------
+ * Player profile: a whitelist of subcommands on its own rooms and objects
+ *-------------------------------------------------------------------------*/
+
+/** 'rudesc' is desc in RU, 'uaname' name in UA, 'name' name in EN. */
+static void split_lang(const DLString &cmd, DLString &base, DLString &lang)
+{
+    if (cmd.size() > 2 && (cmd.substr(0, 2) == "ru" || cmd.substr(0, 2) == "ua")) {
+        lang = cmd.substr(0, 2);
+        base = cmd.substr(2);
+    }
+    else {
+        lang = "en";
+        base = cmd;
+    }
+}
+
+/** Player text: colours and {x only. No link of any kind: a help link's
+ *  label goes out as typed lines when clicked, | and line breaks included. No
+ *  web markup ({I), line break tag, bell or blink, no control bytes. */
+static DLString player_text_refusal(const DLString &text)
+{
+    for (DLString::size_type i = 0; i < text.size(); i++) {
+        unsigned char c = text[i];
+
+        if ((c < 0x20 && c != '\n' && c != '\r' && c != '\t') || c == 0x7f)
+            return "Control characters are not allowed in home text";
+
+        if (c != '{')
+            continue;
+
+        if (i + 1 >= text.size())
+            return "Home text may not end with {";
+
+        char t = text[++i];
+        if (t != 0 && strchr("bcgmrwyBCGMRWYDxX12{", t))
+            continue;
+
+        return DLString("Home text takes colours and {x only, not {") + t;
+    }
+
+    return DLString::emptyString;
+}
+
+/** The per-text checks the validators run after a batch (charset, mixed
+ *  script, colour, length), run on the value before it is applied, so a dry
+ *  run refuses what the real run would report. */
+static DLString player_value_refusal(const DLString &kind, int vnum, const DLString &field,
+                                     const DLString &lang, const DLString &text)
+{
+    // The cap counts what a reader sees; {{ shows one brace in two bytes.
+    int bytes = olc_text_cap(kind, field) * 2 + 100;
+    if ((int)text.size() > bytes)
+        return field + " " + lang + ": " + DLString((int)text.size()) + " bytes, at most " + DLString(bytes);
+
+    if (field != "desc") {
+        DLString one = text;
+        one.stripRightWhiteSpace();
+        if (one.find_first_of("\r\n") != DLString::npos)
+            return field + " " + lang + ": one line only";
+    }
+
+    OlcFindings findings;
+    olc_validate_text(kind, vnum, field, lang, text, findings);
+
+    for (auto &f: findings)
+        if (f.severity != "info")
+            return field + " " + lang + ": " + f.message;
+
+    return DLString::emptyString;
+}
+
+/** An exit subcommand of the player profile: links, door names and texts,
+ *  isdoor and closed, all between rooms of one home. */
+static DLString player_exit_refusal(OlcOpContext &ctx, int vnum, int plot, int door,
+                                    const OlcOpLine &line)
+{
+    DLString dname = dirs[door].name;
+    DLString args = line.arguments;
+    args.stripWhiteSpace();
+
+    int target = exit_target(ctx, vnum, door);
+    bool inside = target > 0 && room_plot(ctx, target) == plot;
+
+    // The exit editor reads the whole line as door flags first when any
+    // word of it is a flag name, a door name like "hidden door" included.
+    bitstring_t toggle = exit_flags.bitstring(args);
+    if (toggle != NO_FLAG) {
+        DLString rest = args, w;
+        while (!(w = rest.getOneArgument()).empty())
+            if (w != "isdoor" && w != "closed")
+                return dname + " " + args + ": the exit editor reads this line as door flags, only isdoor and closed are allowed";
+
+        if (!inside)
+            return dname + ": no exit inside the home";
+
+        bitstring_t result = exit_flags_of(ctx, vnum, door) ^ toggle;
+        if (IS_SET(result, EX_CLOSED) && !IS_SET(result, EX_ISDOOR))
+            return dname + ": closed without isdoor is a wall nobody can open";
+
+        if (ctx.dryRun)
+            ctx.plannedExitFlags[std::make_pair(vnum, door)] = result;
+        return DLString::emptyString;
+    }
+
+    DLString rest = args;
+    DLString sub = rest.getOneArgument();
+    rest.stripWhiteSpace();
+
+    if (sub == "link") {
+        if (!rest.isNumber())
+            return "link takes a room vnum";
+
+        int to = rest.toInt();
+        if (to == vnum || room_plot(ctx, to) != plot)
+            return "room " + rest + " is not another room of this home";
+
+        // The editor's link checks the far side only and would overwrite
+        // this one, the street door included.
+        if (target != 0)
+            return dname + " already has an exit: delete it first";
+
+        int rev = dirs[door].rev;
+        if (exit_target(ctx, to, rev) != 0)
+            return "room " + rest + " already has an exit " + dirs[rev].name;
+
+        if (ctx.dryRun) {
+            plan_exit(ctx, vnum, door, to);
+            plan_exit(ctx, to, rev, vnum);
+        }
+        return DLString::emptyString;
+    }
+
+    if (!inside)
+        return dname + ": no exit inside the home";
+
+    if (sub == "delete") {
+        // Only a room the delete itself cuts off counts: one not linked yet
+        // in this batch was not reachable before either.
+        std::set<int> before, after;
+        plot_reach(ctx, plot, 0, -1, before);
+        plot_reach(ctx, plot, vnum, door, after);
+        if (after.size() < before.size())
+            return dname + " delete would cut a room of the home off";
+
+        if (ctx.dryRun) {
+            int rev = dirs[door].rev;
+            if (exit_target(ctx, target, rev) == vnum)
+                plan_exit(ctx, target, rev, 0);
+            plan_exit(ctx, vnum, door, 0);
+        }
+        return DLString::emptyString;
+    }
+
+    DLString base, lang;
+    split_lang(sub, base, lang);
+
+    if (base == "name" || base == "short") {
+        if (rest.empty())
+            return sub + " takes the text";
+        return player_value_refusal("room", vnum, base == "name" ? "keyword" : "short", lang, rest);
+    }
+
+    if (base == "desc") {
+        if (rest != "paste")
+            return sub + " takes paste and the text";
+        return player_value_refusal("room", vnum, "desc", lang, line.text);
+    }
+
+    return "The player profile can't use " + dname + " " + sub
+           + ": link, delete, door names and descriptions, isdoor and closed only";
+}
+
+/** An extra description add of the player profile within the cap; the dry
+ *  run counts the keywords it adds. */
+static DLString player_ed_refusal(OlcOpContext &ctx, const DLString &kind, int vnum,
+                                  const DLString &keyword)
+{
+    const ExtraDescrList *eds = 0;
+
+    if (kind == "room") {
+        RoomIndexData *pRoom = get_room_index(vnum);
+        eds = pRoom ? &pRoom->extraDescriptions : 0;
+    }
+    else {
+        OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
+        eds = pObj ? &pObj->extraDescriptions : 0;
+    }
+
+    if (eds && eds->find(keyword))
+        return DLString::emptyString;
+
+    std::set<DLString> &added = ctx.plannedEds[std::make_pair(kind, vnum)];
+    if (added.count(keyword))
+        return DLString::emptyString;
+
+    int count = (eds ? (int)eds->size() : 0) + (int)added.size();
+    if (count >= HOME_EDS_MAX)
+        return kind + " " + DLString(vnum) + " already has " + DLString(HOME_EDS_MAX) + " extra descriptions";
+
+    if (ctx.dryRun)
+        added.insert(keyword);
+    return DLString::emptyString;
+}
+
+/** Why the player profile may not run this op on a room or object, or an
+ *  empty string. Its rooms and objects are the ones of its own home. */
+static DLString player_refusal(OlcOpContext &ctx, const DLString &kind, int vnum,
+                               const DLString &action, const OlcOpLine &line)
+{
+    if (kind == "mob")
+        return "The player profile has no mobs";
+
+    int plot = kind == "room" ? room_plot(ctx, vnum) : obj_plot(ctx, vnum);
+    if (!actor_owns(ctx, plot))
+        return kind + " " + DLString(vnum) + " is not part of your home";
+
+    if (action == "get")
+        return DLString::emptyString;
+
+    // A whole object: one no reset places and no door opens with.
+    if (action == "delete" && line.cmdName.empty()) {
+        if (kind != "obj")
+            return "The player profile deletes objects, not rooms";
+
+        OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
+        if (pObj && pObj->item_type == ITEM_KEY)
+            return "The key of the home stays";
+
+        if (obj_reset_count(ctx, vnum) > 0)
+            return "obj " + DLString(vnum) + " is still placed by a reset: delete the reset first";
+
+        if (ctx.dryRun)
+            ctx.plannedObjPlot[vnum] = 0;
+        return DLString::emptyString;
+    }
+
+    if (line.arguments.find_first_of("\r\n") != DLString::npos)
+        return "A command line is one line: longer text goes in text with paste";
+
+    DLString textError = player_text_refusal(line.arguments);
+    if (textError.empty())
+        textError = player_text_refusal(line.text);
+    if (!textError.empty())
+        return textError;
+
+    const DLString &cmd = line.cmdName;
+    DLString args = line.arguments;
+    args.stripWhiteSpace();
+    DLString rest = args;
+    DLString first = rest.getOneArgument();
+    rest.stripWhiteSpace();
+
+    DLString base, lang;
+    split_lang(cmd, base, lang);
+
+    if (cmd == "show")
+        return DLString::emptyString;
+
+    if (base == "ed") {
+        if ((first != "paste" && first != "delete") || rest.empty())
+            return cmd + " takes paste or delete and a keyword";
+
+        if (first == "delete")
+            return DLString::emptyString;
+
+        DLString e = player_value_refusal(kind, vnum, "keyword", lang, rest);
+        if (e.empty())
+            e = player_value_refusal(kind, vnum, "desc", lang, line.text);
+        if (e.empty())
+            e = player_ed_refusal(ctx, kind, vnum, rest);
+        return e;
+    }
+
+    // Text fields take paste only: the editor reads any prefix of paste (or
+    // of its Russian and Ukrainian words) as paste, copy, web or help.
+    if (kind == "obj") {
+        if (base == "name" || base == "short" || base == "long") {
+            if (args != "paste")
+                return cmd + " takes paste and the text";
+            return player_value_refusal("obj", vnum, base, lang, line.text);
+        }
+        if (cmd == "gender" || cmd == "cases")
+            return DLString::emptyString;
+        return "The player profile can't use " + cmd + " on an object: names, short, long, ed, gender and cases only";
+    }
+
+    if (base == "name") {
+        if (args != "paste")
+            return cmd + " takes paste and the text";
+        return player_value_refusal("room", vnum, "name", lang, line.text);
+    }
+
+    if (base == "desc" || base == "sound" || base == "smell") {
+        if (args != "paste")
+            return cmd + " takes paste and the text";
+        return player_value_refusal("room", vnum, "desc", lang, line.text);
+    }
+
+    if (cmd == "sector")
+        return home_sector_allowed(args) ? DLString::emptyString
+                                         : DLString("sector must be inside, city, field, forest, hills or mountain");
+
+    int door = olc_direction_index(cmd);
+    if (door < 0)
+        return "The player profile can't use " + cmd + " on a room: names, descriptions, ed, sector and exits inside the home only";
+
+    return player_exit_refusal(ctx, vnum, plot, door, line);
+}
+
+/** A room's resets as this batch sees them: the prototype's, or the dry run's
+ *  copy after its adds and deletes. */
+static std::vector<OlcPlannedReset> real_resets(int room)
+{
+    std::vector<OlcPlannedReset> v;
+    RoomIndexData *pRoom = get_room_index(room);
+
+    if (pRoom)
+        for (auto &r: pRoom->resets)
+            v.push_back(OlcPlannedReset(r->command, r->arg1, r->arg3));
+
+    return v;
+}
+
+static std::vector<OlcPlannedReset> room_resets(OlcOpContext &ctx, int room)
+{
+    auto p = ctx.plannedResets.find(room);
+    if (p != ctx.plannedResets.end())
+        return p->second;
+
+    return real_resets(room);
+}
+
+/** Resets of a list that load or hold an object, as count_resets_of counts. */
+static int resets_naming(const std::vector<OlcPlannedReset> &v, int obj)
+{
+    int n = 0;
+
+    for (auto &r: v)
+        if (r.command != 'M' && r.command != 'R' && (r.arg1 == obj || (r.command == 'P' && r.arg3 == obj)))
+            n++;
+
+    return n;
+}
+
+/** Resets anywhere that load or hold an object, the dry run's edits counted. */
+static int obj_reset_count(OlcOpContext &ctx, int obj)
+{
+    int n = count_resets_of("obj", obj);
+
+    for (auto &p: ctx.plannedResets)
+        n += resets_naming(p.second, obj) - resets_naming(real_resets(p.first), obj);
+
+    return n;
+}
+
+/** The player profile's resets: objects of its home other than the key into
+ *  its rooms or containers, and deleting those. */
+static DLString player_reset_refusal(OlcOpContext &ctx, const DLString &action, int vnum,
+                                     const Json::Value &op, int mobVnum, int objVnum,
+                                     const DLString &to, int container, int number, int after)
+{
+    int plot = room_plot(ctx, vnum);
+    if (!actor_owns(ctx, plot))
+        return "room " + DLString(vnum) + " is not part of your home";
+
+    if (action == "get")
+        return DLString::emptyString;
+
+    std::vector<OlcPlannedReset> resets = room_resets(ctx, vnum);
+
+    if (action == "add") {
+        if (mobVnum > 0)
+            return "The player profile places objects only";
+        if (op.isMember("limit") || op.isMember("count"))
+            return "limit and count stay at 1";
+        if (obj_plot(ctx, objVnum) != plot)
+            return "obj " + DLString(objVnum) + " is not part of this home";
+
+        // A key on the floor at every repop is a free copy of the door key.
+        OBJ_INDEX_DATA *pObj = get_obj_index(objVnum);
+        if (pObj && pObj->item_type == ITEM_KEY)
+            return "The key of the home is not placed by a reset";
+
+        if ((int)resets.size() >= HOME_ROOM_RESETS_MAX)
+            return "room " + DLString(vnum) + " already places " + DLString(HOME_ROOM_RESETS_MAX) + " things";
+
+        OlcPlannedReset r('O', objVnum, 0);
+        if (to == "inside") {
+            if (obj_plot(ctx, container) != plot)
+                return "container " + DLString(container) + " is not part of this home";
+            if (obj_type(ctx, container) != ITEM_CONTAINER)
+                return "obj " + DLString(container) + " is not a container";
+            r = OlcPlannedReset('P', objVnum, container);
+        }
+        else if (to != "room")
+            return "The player profile places objects in a room or inside a container";
+
+        if (ctx.dryRun) {
+            if (after < 0 || after >= (int)resets.size())
+                resets.push_back(r);
+            else
+                resets.insert(resets.begin() + after, r);
+            ctx.plannedResets[vnum] = resets;
+        }
+        return DLString::emptyString;
+    }
+
+    if (action == "delete") {
+        if (number < 1 || number > (int)resets.size())
+            return "room " + DLString(vnum) + " has no reset " + DLString(number);
+
+        const OlcPlannedReset &r = resets[number - 1];
+        if ((r.command != 'O' && r.command != 'P') || obj_plot(ctx, r.arg1) != plot)
+            return "reset " + DLString(number) + " does not place an object of this home";
+
+        if (ctx.dryRun) {
+            resets.erase(resets.begin() + number - 1);
+            ctx.plannedResets[vnum] = resets;
+        }
+        return DLString::emptyString;
+    }
+
+    return "The player profile adds and deletes resets only";
 }
 
 /** How many resets load this mob or object, for a delete warning. */
@@ -1598,7 +2645,9 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
 {
     // 'unlessOpen' asks the same of any op: the AI worker writes a mob or
     // object only when no editor holds a copy its 'done' would commit over.
-    if ((action == "put" || action == "delete" || op_bool(op, "unlessOpen"))
+    // A player's edit under an open editor would be undone by its 'done'.
+    if ((action == "put" || action == "delete" || op_bool(op, "unlessOpen")
+         || (ctx.policy == OLC_POLICY_PLAYER && action != "get"))
         && !editor_refusal(kind, vnum, error))
         return false;
 
@@ -1618,9 +2667,19 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
             return false;
     }
 
-    // Ops on a vnum this dry run would create: parsed, nothing to resolve yet.
-    if (is_planned(ctx, kind, vnum))
-        return true;
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        error = player_refusal(ctx, kind, vnum, action, line);
+        if (!error.empty())
+            return false;
+    }
+
+    // Ops on a vnum this dry run would create: no prototype to run on yet, but
+    // the line refusals the real run applies hold already.
+    if (is_planned(ctx, kind, vnum)) {
+        if (!line.cmdName.empty())
+            error = olc_servlet_refusal(line.cmdName, line.arguments, line.hasText);
+        return error.empty();
+    }
 
     if (!index_exists(kind, vnum)) {
         error = kind + " vnum " + DLString(vnum) + " not found";
@@ -1675,7 +2734,15 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
         // No original room: a throwing subcommand's detach returns early
         // instead of moving the actor.
         sr->originalRoom.setValue(0);
-        return run_on_state(sr, ctx, line, pRoom->behaviors, res, error);
+        if (!run_on_state(sr, ctx, line, pRoom->behaviors, res, error))
+            return false;
+
+        // A sector change moves indoors; nothing a player types moves the rest.
+        if (ctx.policy == OLC_POLICY_PLAYER && !ctx.dryRun && home_room_derive(pRoom)) {
+            op_journal(ctx, "room", vnum, "home", "derive");
+            res["changed"] = true;
+        }
+        return true;
     }
 
     Room *limbo = get_room_instance(ROOM_VNUM_LIMBO);
@@ -1716,6 +2783,10 @@ static bool reset_op(OlcOpContext &ctx, const DLString &action, int vnum, const 
                      Json::Value &res, DLString &error)
 {
     if (action == "get") {
+        if (ctx.policy == OLC_POLICY_PLAYER
+            && !(error = player_reset_refusal(ctx, action, vnum, op, 0, 0, "", 0, 0, -1)).empty())
+            return false;
+
         if (is_planned(ctx, "room", vnum))
             return true;
 
@@ -1846,6 +2917,12 @@ static bool reset_op(OlcOpContext &ctx, const DLString &action, int vnum, const 
         return false;
     }
 
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        error = player_reset_refusal(ctx, action, vnum, op, mobVnum, objVnum, to, container, number, after);
+        if (!error.empty())
+            return false;
+    }
+
     if (is_planned(ctx, "room", vnum))
         return true;
 
@@ -1860,7 +2937,8 @@ static bool reset_op(OlcOpContext &ctx, const DLString &action, int vnum, const 
         return false;
     }
 
-    if (number > (int)pRoom->resets.size()) {
+    // A player dry run checked the number on its own copy of the list.
+    if (!(ctx.policy == OLC_POLICY_PLAYER && ctx.dryRun) && number > (int)pRoom->resets.size()) {
         error = "Room " + DLString(vnum) + " has " + DLString((int)pRoom->resets.size()) + " reset(s)";
         return false;
     }
@@ -2752,9 +3830,11 @@ static int run_validators(OlcOpContext &ctx, const std::set<std::pair<DLString, 
                 findings[k].audit = true;
     }
 
-    // The profile decides what a finding means: the player profile and a
-    // strict agent batch refuse on any warning, everyone else is told.
-    bool hard = ctx.policy == OLC_POLICY_PLAYER || (ctx.policy == OLC_POLICY_AGENT && strict);
+    // The profile decides what a finding means: a strict agent batch refuses on
+    // any warning, everyone else is told. The player profile takes no strict:
+    // validators run after the edits and roll nothing back, so it checks each
+    // text value before applying it (player_value_refusal).
+    bool hard = strict && ctx.policy == OLC_POLICY_AGENT;
     int errors = 0;
 
     for (auto &f: findings) {
@@ -2966,23 +4046,28 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
 
     bool prototype = kind == "room" || kind == "mob" || kind == "obj";
 
-    if (action == "validate")
-        return validate_op(ctx, kind, op, res, vnum, error);
-
-    if (ctx.policy == OLC_POLICY_PLAYER && action != "get") {
-        if (!prototype) {
-            error = "The player profile only reads " + kind + " (get)";
+    // The player profile: its own home's rooms, objects and resets, and a
+    // claim of a home. The checks per op live with each kind.
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        if (kind != "room" && kind != "obj" && kind != "reset" && kind != "home") {
+            error = "The player profile works on the rooms, objects and resets of its own home";
             return false;
         }
-        if (action == "put") {
-            error = "The player profile can't put whole prototypes";
+        if (action == "validate" || action == "put") {
+            error = "The player profile can't " + action + " prototypes";
             return false;
         }
-        if (action == "delete" && !op.isMember("exit") && !op.isMember("eexit") && !op.isMember("ed")) {
-            error = "The player profile deletes parts only: exit, eexit or ed";
+        if (kind == "room" && action == "delete" && !op.isMember("exit") && !op.isMember("ed")) {
+            error = "The player profile deletes exits and extra descriptions of rooms, not rooms";
             return false;
         }
     }
+
+    if (action == "validate")
+        return validate_op(ctx, kind, op, res, vnum, error);
+
+    if (kind == "home")
+        return home_op(ctx, action, op, res, vnum, error);
 
     if (kind == "quest")
         return quest_op(ctx, action, op, res, vnum, error);
@@ -2995,7 +4080,7 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
     }
 
     if (!prototype && kind != "area" && kind != "reset") {
-        error = "kind must be room, mob, obj, reset, area, quest or help";
+        error = "kind must be room, mob, obj, reset, area, quest, help or home";
         return false;
     }
 
@@ -3053,16 +4138,12 @@ Json::Value OlcOps::apply(PCharacter *actor, const Json::Value &ops,
         return result;
     }
 
-    // The player profile waits for phase 5 and its field whitelist. The player
-    // gates below (powerFields, put/delete/area/reset/quest refusals) are a
-    // blacklist and stay unreachable until P5 replaces them with the whitelist.
-    if (policy == OLC_POLICY_PLAYER) {
+    if (policy == OLC_POLICY_PLAYER && strict) {
         Json::Value err;
         err["op"] = -1;
-        err["error"] = "the player profile is not available until phase 5";
+        err["error"] = "The player profile takes no strict: each text value is checked before it is applied";
         result["errors"].append(err);
         result["ok"] = false;
-        result["skipped"] = (int)ops.size();
         return result;
     }
 
@@ -3108,8 +4189,9 @@ Json::Value OlcOps::apply(PCharacter *actor, const Json::Value &ops,
         if (kind == "mob" || kind == "obj")
             lastResult[std::make_pair(kind, vnum)] = result["results"].size() - 1;
 
-        // A reset edit changes its room; a quest step, its quest.
-        DLString changedKind = kind == "reset" ? DLString("room") : kind;
+        // A reset edit changes its room; a quest step, its quest; a home
+        // claim, its plot room.
+        DLString changedKind = kind == "reset" || kind == "home" ? DLString("room") : kind;
 
         if (res.isMember("changed") && res["changed"].asBool()
             && changed.insert(std::make_pair(changedKind, vnum)).second)

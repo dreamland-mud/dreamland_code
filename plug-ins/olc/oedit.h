@@ -36,11 +36,13 @@ public:
 
     template <typename T>
     bool cmd( PCharacter *, char * );
+
+    // 'copy param' and 'copy desc'; the OLC ops copy home templates with them.
+    void copyParameters( OBJ_INDEX_DATA * );
+    void copyDescriptions( OBJ_INDEX_DATA * );
 private:
     virtual void statePrompt( Descriptor * );
 
-    void copyParameters( OBJ_INDEX_DATA * );
-    void copyDescriptions( OBJ_INDEX_DATA * );
     void copyBehaviors(OBJ_INDEX_DATA *);
 };
 
