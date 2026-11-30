@@ -9,8 +9,9 @@
  * close, so without this task the logs only shrink when an outside db_archive
  * runs with the game stopped, and a long uptime fills the disk.
  *
- * Runs in the game loop, inside the one process that owns the env: no outside
- * tool attaches to it. First run on plugin load. */
+ * Runs in the game loop on the handle the game already holds, so it needs no
+ * outside tool. A failure or a log file left behind alerts the immortals once
+ * per failure streak. First run on plugin load. */
 class DbCheckpointTask : public SchedulerTaskRoundPlugin {
 public:
     typedef ::Pointer<DbCheckpointTask> Pointer;
