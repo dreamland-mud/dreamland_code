@@ -1297,7 +1297,7 @@ bool lost_and_found_sweep( Object *obj, LostFoundMoves &moves )
     DLString since = obj->getProperty( "lostFoundSince" );
     char *end = 0;
     long long seen = since.empty( ) ? 0 : strtoll( since.c_str( ), &end, 10 );
-    if (seen <= 0 || !end || *end != '\0') {
+    if (seen <= 0 || seen > now || !end || *end != '\0') {
         obj->setProperty( "lostFoundSince", DLString( (long long) now ) );
         return false;
     }
