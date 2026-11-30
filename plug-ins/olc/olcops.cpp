@@ -211,6 +211,8 @@ struct OlcOpContext {
     std::map<DLString, int> refs;
     // Dry run: the vnums this batch's creates would take, per kind.
     std::map<DLString, std::set<int> > planned;
+    // Dry run: the file and vnum range of each area create.
+    std::map<DLString, std::pair<int, int> > plannedAreas;
     // Every room the batch puts, collected up front: exits may lead to a
     // room put later in the same batch.
     std::set<int> batchRooms;
@@ -977,6 +979,14 @@ static bool index_exists(const DLString &kind, int vnum)
 static int create_vnum(OlcOpContext &ctx, const DLString &kind, AreaIndexData *nextArea,
                        const DLString &arg, DLString &error)
 {
+    if (ctx.dryRun && arg.isNumber())
+        for (auto &p: ctx.plannedAreas)
+            if (arg.toInt() >= p.second.first && arg.toInt() <= p.second.second) {
+                error = "vnum " + arg + " is in area " + p.first + ", made by this batch: a dry run can't "
+                        "place prototypes in it, create the area in a batch of its own first";
+                return -1;
+            }
+
     std::string::size_type mark = capture_mark(ctx);
     int vnum = olc_create_vnum(ctx.ch, nextArea, arg.c_str(), ndx_type(kind),
                                ctx.dryRun ? &ctx.planned[kind] : 0);
@@ -1131,6 +1141,12 @@ static bool op_area(OlcOpContext &ctx, const Json::Value &op, AreaIndexData *&pA
     int avnum;
     if (!op_number(ctx, op, "area", avnum, error, 0))
         return false;
+
+    if (is_planned(ctx, "area", avnum)) {
+        error = "area " + DLString(avnum) + " is made by this batch: a dry run can't place anything in it, "
+                "create the area in a batch of its own first";
+        return false;
+    }
 
     pArea = AreaUtils::getByVnum(avnum);
     if (!pArea) {
@@ -1961,17 +1977,229 @@ static bool area_put(OlcOpContext &ctx, AreaIndexData *pArea, const Json::Value 
     return true;
 }
 
+bool save_xmlarea(struct area_file *af, Character *ch);
+void save_xmlarea_list();
+
+/** A name of a new area: required ones non-empty, one line, first letter up. */
+static bool area_create_name(const Json::Value &names, const char *lang, bool required,
+                             DLString &out, DLString &error)
+{
+    if (names.isMember(lang) && !names[lang].isString()) {
+        error = DLString("name.") + lang + " must be a string";
+        return false;
+    }
+
+    if (!op_string(names, lang, out, error)) {
+        error = "name." + error;
+        return false;
+    }
+
+    out.stripWhiteSpace();
+
+    if (out.empty() && required) {
+        error = DLString("name.") + lang + " is required";
+        return false;
+    }
+
+    for (unsigned char c: out)
+        if (c < 0x20 || c == 0x7f) {
+            error = DLString("name.") + lang + " is one line with no control characters";
+            return false;
+        }
+
+    if (!out.empty())
+        out.upperFirstCharacter();
+
+    return true;
+}
+
+/** 'area create': a new area file with a vnum range no area or prototype
+ *  uses, its names, flags and levels. What aedit create + file + vnums +
+ *  done does in game; the area help is made at commit, named after the RU
+ *  name. A real create writes the area list and the new file at once: the
+ *  autosave writes changed areas but never the list. */
+static bool area_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                        DLString &error)
+{
+    DLString file, ref, flagNames, en, ru, ua;
+    int lower, upper, low = 0, high = 0;
+
+    if (!op_string(op, "file", file, error) || !op_string(op, "ref", ref, error)
+        || !op_string(op, "flags", flagNames, error)
+        || !op_number(ctx, op, "min", lower, error) || !op_number(ctx, op, "max", upper, error))
+        return false;
+
+    if (file.empty() || file.size() > 60) {
+        error = "file is required: 1-60 lowercase letters, digits or _, no extension";
+        return false;
+    }
+
+    for (auto c: file)
+        if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '_') {
+            error = "file takes lowercase letters, digits and _ only";
+            return false;
+        }
+
+    if (upper < lower || upper - lower + 1 > 9999 || upper > 1000000) {
+        error = "min-max takes 1 to 9999 vnums, max at most 1000000";
+        return false;
+    }
+
+    const Json::Value &names = op["name"];
+    if (!names.isObject()) {
+        error = "name {en, ru, ua} is required, en and ru at least";
+        return false;
+    }
+
+    if (!area_create_name(names, "en", true, en, error) || !area_create_name(names, "ru", true, ru, error)
+        || !area_create_name(names, "ua", false, ua, error))
+        return false;
+
+    bitstring_t flags = 0;
+    flagNames.stripWhiteSpace();
+    if (!flagNames.empty()) {
+        if (flagNames.find_first_of("'\"") != DLString::npos) {
+            error = "flags takes area flag names separated by spaces, no quotes";
+            return false;
+        }
+
+        DLString rest = flagNames, w;
+        while (!(w = rest.getOneArgument()).empty())
+            if (area_flags.bitstring(w) == NO_FLAG) {
+                error = "flags: no area flag " + w;
+                return false;
+            }
+
+        flags = area_flags.bitstring(flagNames);
+        if (flags == NO_FLAG) {
+            error = "flags: no area flag in '" + flagNames + "'";
+            return false;
+        }
+    }
+
+    if (op.isMember("levels")) {
+        const Json::Value &lv = op["levels"];
+        if (!lv.isArray() || lv.size() != 2 || !lv[0].isInt() || !lv[1].isInt()
+            || lv[0].asInt() < 0 || lv[0].asInt() > lv[1].asInt() || lv[1].asInt() > MAX_LEVEL)
+        {
+            error = "levels is [low, high], 0 <= low <= high <= " + DLString(MAX_LEVEL);
+            return false;
+        }
+        low = lv[0].asInt();
+        high = lv[1].asInt();
+    }
+
+    if (!ref.empty() && ctx.refs.count(ref)) {
+        error = "ref '" + ref + "' is already used in this batch";
+        return false;
+    }
+
+    DLString fileName = file + ".are";
+
+    for (area_file *f = area_file_list; f; f = f->next)
+        if (f->file_name == fileName) {
+            error = "An area already saves into " + fileName;
+            return false;
+        }
+
+    // A file no area loads (left from an old area) would be overwritten.
+    if (DLFile(dreamland->getAreaDir(), fileName, ".xml").exist()) {
+        error = fileName + ".xml is on disk though no area loads it (an orphan, maybe an earlier "
+                "create whose list line was lost): add it back to the area list or remove it first";
+        return false;
+    }
+
+    for (auto &pArea: areaIndexes)
+        if (lower <= pArea->max_vnum && pArea->min_vnum <= upper) {
+            error = "vnums " + DLString(lower) + "-" + DLString(upper) + " overlap area "
+                    + DLString(pArea->vnum) + " (" + DLString(pArea->min_vnum) + "-"
+                    + DLString(pArea->max_vnum) + ")";
+            return false;
+        }
+
+    for (int v = lower; v <= upper; v++)
+        if (get_room_index(v) || get_mob_index(v) || get_obj_index(v)) {
+            error = "vnum " + DLString(v) + " already has a prototype";
+            return false;
+        }
+
+    for (auto &p: ctx.plannedAreas)
+        if (p.first == fileName || (lower <= p.second.second && p.second.first <= upper)) {
+            error = "An earlier create in this batch takes " + p.first + " or these vnums";
+            return false;
+        }
+
+    if (ctx.dryRun) {
+        vnum = top_area + ctx.plannedAreas.size();
+        ctx.plannedAreas[fileName] = std::make_pair(lower, upper);
+        ctx.planned["area"].insert(vnum);
+        res["vnum"] = vnum;
+        if (!ref.empty())
+            ctx.refs[ref] = vnum;
+        return true;
+    }
+
+    // A null original takes the next area vnum.
+    OLCStateArea::Pointer state(NEW, (AreaIndexData *)NULL);
+    state->file_name = fileName;
+    state->min_vnum = lower;
+    state->max_vnum = upper;
+    state->low_range = low;
+    state->high_range = high;
+    state->area_flag.setValue(flags);
+    state->name[EN] = en;
+    state->name[RU] = ru;
+    state->name[UA] = ua;
+    state->commit();
+    vnum = state->vnum;
+
+    res["vnum"] = vnum;
+    res["file"] = fileName;
+    res["changed"] = true;
+    if (!ref.empty())
+        ctx.refs[ref] = vnum;
+
+    op_journal(ctx, "area", vnum, "create", fileName + " " + DLString(lower) + "-" + DLString(upper));
+
+    AreaIndexData *pArea = AreaUtils::getByVnum(vnum);
+    if (!pArea) {
+        error = "area " + DLString(vnum) + " was not registered";
+        return false;
+    }
+
+    if (!pArea->helps.empty())
+        res["help"] = pArea->helps.front()->getID();
+
+    // The file before the list: a list line naming a missing file stops the boot.
+    if (!save_xmlarea(pArea->area_file, 0)) {
+        error = "area " + DLString(vnum) + " is made, but " + fileName
+                + ".xml did not save and the area list was left alone: fix the disk, then asave";
+        return false;
+    }
+    save_xmlarea_list();
+
+    return true;
+}
+
 static bool area_op(OlcOpContext &ctx, const DLString &action, int vnum, const Json::Value &op,
                     Json::Value &res, DLString &error)
 {
     if (action != "get" && action != "cmd" && action != "set" && action != "put") {
-        error = "area action must be get, cmd, set or put";
+        error = "area action must be get, create, cmd, set or put";
         return false;
     }
 
     OlcOpLine line;
     if (action != "get" && action != "put" && !op_line(ctx, op, action, line, error))
         return false;
+
+    // An area this dry run would create has no header to edit yet: create
+    // takes names, flags and levels, the rest goes in a batch of its own.
+    if (is_planned(ctx, "area", vnum)) {
+        error = "area " + DLString(vnum) + " is made by this batch: a dry run can't edit it, "
+                "create the area in a batch of its own first";
+        return false;
+    }
 
     AreaIndexData *pArea = AreaUtils::getByVnum(vnum);
     if (!pArea) {
@@ -2043,6 +2271,14 @@ static bool quest_create(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     }
 
     if (!pArea) {
+        if (ctx.dryRun)
+            for (auto &p: ctx.plannedAreas)
+                if (arg.toInt() >= p.second.first && arg.toInt() <= p.second.second) {
+                    error = "Quest vnum " + arg + " is in area " + p.first + ", made by this batch: a dry run "
+                            "can't place anything in it, create the area in a batch of its own first";
+                    return false;
+                }
+
         pArea = OLCState::get_vnum_area(arg.toInt());
         if (!pArea) {
             error = "Quest vnum " + arg + " is in no area";
@@ -2775,6 +3011,9 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
         error = kind + " action must be get, create, cmd, set, delete, put or validate";
         return false;
     }
+
+    if (kind == "area" && action == "create")
+        return area_create(ctx, op, res, vnum, error);
 
     if (!op_number(ctx, op, "vnum", vnum, error, kind == "area" ? 0 : 1))
         return false;
