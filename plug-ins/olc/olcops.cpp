@@ -1635,11 +1635,11 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
 
 /** 'home claim', for the build service (immortal and agent profiles): a new
  *  home behind a street door. The player profile may claim its own home in a
- *  dry run only, to preview the first build: a dry run writes nothing. The first room (its vnum is the plot) and a key
- *  copied from a build catalog key are made, then the door on both sides,
- *  straight on the prototypes: nothing between the creates and the door can
- *  fail. Nobody owns two homes. The key attribute (mkey) is the caller's
- *  next step. */
+ *  dry run only, to preview the first build: a dry run writes nothing. The
+ *  first room (its vnum is the plot) and a key copied from a build catalog
+ *  key are made, then the door on both sides, straight on the prototypes:
+ *  nothing between the creates and the door can fail. Nobody owns two homes.
+ *  The key attribute (mkey) is the caller's next step. */
 static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                        DLString &error)
 {
