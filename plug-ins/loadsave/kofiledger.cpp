@@ -427,7 +427,7 @@ static void kofi_landed(const DLString &txn, const Json::Value &entry,
          << " from '" << payer << "' -> " << id
          << " (" << (chars.empty() ? "no characters" : chars.c_str()) << "), +"
          << months << (months == 1 ? " month" : " months")
-         << ", supporter until " << until << ", " << how << ".";
+         << ", supporter until " << until << ", " << how << ". Txn " << txn << ".";
     send_discord_wiznet(line.str());
 
     gprog("onSupporterCredit", "sssis", id.c_str(), source, kind.c_str(), months, until.c_str());
