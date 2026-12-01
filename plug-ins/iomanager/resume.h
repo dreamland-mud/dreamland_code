@@ -42,6 +42,7 @@
 #define RESUME_H
 
 #include "dlstring.h"
+#include "plugin.h"
 
 class Descriptor;
 class PCharacter;
@@ -85,5 +86,29 @@ ResumeResult resume_attach(Descriptor *d, const DLString &token);
  * alone, or there will be nothing left to resume into.
  */
 bool resume_pending(PCharacter *ch);
+
+namespace Json { class Value; }
+
+/** Live resume tokens as a JSON array, and back. For SessionTokenKeeper only. */
+void resume_tokens_dump(Json::Value &out);
+void resume_tokens_restore(const Json::Value &in);
+
+/**
+ * Keeps both token maps (resume and entry) across a reload of this plugin.
+ * They live in this .so's statics, so a reload that unloads iomanager (every
+ * loadsave reload drags it along) used to wipe them: the client's socket died
+ * in the reload stall, its `resume` found no token and the player was sent
+ * back to log in. destruction() writes them to a file in the db dir,
+ * initialization() reads them back -- only under the same pid, so a cold
+ * boot never revives a token (after an exec reboot a token whose character
+ * left the world resolves to nothing, as before).
+ */
+class SessionTokenKeeper : public Plugin {
+public:
+    typedef ::Pointer<SessionTokenKeeper> Pointer;
+
+    virtual void initialization( );
+    virtual void destruction( );
+};
 
 #endif

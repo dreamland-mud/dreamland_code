@@ -71,4 +71,10 @@ DLString entry_token_issue(const DLString &accountId, const DLString &charName);
  */
 bool entry_token_redeem(Descriptor *d, const DLString &token);
 
+namespace Json { class Value; }
+
+/** Live entry tokens as a JSON array, and back. For SessionTokenKeeper only. */
+void entry_tokens_dump(Json::Value &out);
+void entry_tokens_restore(const Json::Value &in);
+
 #endif

@@ -21,6 +21,7 @@
 #include "lasthost.h"
 #include "lastdevice.h"
 #include "ban.h"
+#include "resume.h"
 
 extern "C" {
     
@@ -45,6 +46,7 @@ extern "C" {
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeDevices> >(ppl);
         Plugin::registerPlugin<XMLAttributeDevicesListenerPlugin>( ppl );
         Plugin::registerPlugin<BanManager>( ppl );
+        Plugin::registerPlugin<SessionTokenKeeper>( ppl );
         
         return ppl;
     }
