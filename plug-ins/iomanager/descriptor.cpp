@@ -898,7 +898,8 @@ Descriptor::wsHandleNeg(unsigned char *buf, int rc)
                     // in the web client, so it must not be predictable: create_nonce() is rand().
                     websock.nonce = create_secure_nonce(8);
 
-                    LogStream::sendError( ) << "WebSock: Success! ID " << websock.nonce << endl;
+                    // Never the nonce: whoever reads the log could forge this session's links.
+                    LogStream::sendNotice( ) << "WebSock: Success! " << host << endl;
                     sendVersion(this);
 
                     if (ServerSocketContainer::isBackdoor( control ))

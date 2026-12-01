@@ -13,6 +13,18 @@
 
 static bool fix_title( PCharacter *ch, DLString &title )
 {
+    // {h makes a clickable link and {I text only the web client shows: other
+    // players read titles in who and whois, so neither may come from a player.
+    // {{ is a literal brace.
+    for (DLString::size_type i = 0; i + 1 < title.size( ); i++)
+        if (title[i] == '{') {
+            if (title[i + 1] == 'h' || title[i + 1] == 'I') {
+                ch->pecho( _("В титуле нельзя использовать ссылки и скрытый текст.") );
+                return false;
+            }
+            i++;
+        }
+
     if (DLString( "{" ).strSuffix( title )
         && !DLString( "{{" ).strSuffix( title ))
     {
