@@ -1277,13 +1277,13 @@ static void account_kofi(PCharacter *ch, DLString &args)
         return;
 
     if (arg.empty()) {
-        ch->pecho(_("Укажи номер транзакции из квитанции Ko-fi: {yаккаунт кофи{x <номер>. Подробнее: {hh5106аккаунт{x."));
+        ch->pecho(_("Укажи номер транзакции из квитанции Ko-fi: {y{hcаккаунт кофи{x <номер>. Подробнее: {hh5106аккаунт{x."));
         return;
     }
 
     DLString id = AccountManager::accountOf(ch->getName());
     if (id.empty()) {
-        ch->pecho(_("Сначала привяжи персонажа к аккаунту: {yаккаунт связать{x."));
+        ch->pecho(_("Сначала привяжи персонажа к аккаунту: {y{hcаккаунт связать{x."));
         return;
     }
 
