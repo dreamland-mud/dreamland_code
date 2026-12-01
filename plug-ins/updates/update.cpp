@@ -68,6 +68,8 @@
 #include "../loadsave/behavior_utils.h"
 #include "mobilebehavior.h"
 #include "affecthandler.h"
+#include "spelltarget.h"
+#include "skillmanager.h"
 #include "skill.h"
 #include "skillcommand.h"
 #include "clanreference.h"
@@ -128,6 +130,12 @@ GSN(protection_heat);
 GSN(spear);
 GSN(spellbane);
 GSN(stardust);
+GSN(sanctuary);
+GSN(protection_evil);
+GSN(haste);
+GSN(fade);
+GSN(invisibility);
+GSN(improved_invis);
 
 #define PULSE_SAVING                  ( 5 * dreamland->getPulsePerSecond( ))
 #define PULSE_WATER_FLOAT          ( 4 * dreamland->getPulsePerSecond( ))
@@ -511,6 +519,58 @@ static void debug_player_age(PCharacter *ch)
 }
 
 /*
+ * Prototype buffs the bitmask gate in char_update cannot see: their affect
+ * sets no bit of affect_trait_table (race.cpp), so a dispelled one used to come
+ * back only through the one-shot paths (the post-fight calm-down, ai_refresh).
+ * Each handler's onRefresh refuses while its owner is in a fight or, on a
+ * re-arm, inactive (asleep, stunned, afraid, lagged), so the retry has to be
+ * every tick or a refusal drops the buff for good. No race grants any of them,
+ * so this is NPC-only. 'glow': sanctuary, dark shroud and stardust exclude one
+ * another (checkActors), so any one of them satisfies the others.
+ */
+static const struct {
+    SkillReference *skill;
+    bool glow;
+} proto_buff_table[] = {
+    { &gsn_sanctuary,       true },
+    { &gsn_dark_shroud,     true },
+    { &gsn_stardust,        true },
+    { &gsn_protection_evil, false },
+    { &gsn_haste,           false },
+    { &gsn_fade,            false },
+    { &gsn_invisibility,    false },
+    { &gsn_improved_invis,  false },
+};
+
+static void proto_buff_refresh( NPCharacter *mob )
+{
+    const GlobalBitvector &affects = mob->pIndexData->affects;
+    bool glow = mob->isAffected( gsn_sanctuary )
+             || mob->isAffected( gsn_dark_shroud )
+             || mob->isAffected( gsn_stardust );
+    SpellTarget::Pointer target;
+
+    for (auto &row: proto_buff_table) {
+        int sn = *row.skill;
+
+        if (!affects.isSet( sn ) || mob->isAffected( sn ))
+            continue;
+        if (row.glow && glow)
+            continue;
+
+        AffectHandler::Pointer ah = skillManager->find( sn )->getAffect( );
+        if (!ah)
+            continue;
+
+        if (!target)
+            target = SpellTarget::Pointer( NEW, mob );
+
+        if (ah->onRefresh( target, true ) && row.glow)
+            glow = true;
+    }
+}
+
+/*
  * Update all chars, including mobs.
  */
 void char_update( )
@@ -559,11 +619,15 @@ void char_update( )
         // A mob in or just out of a fight waits: otherwise a dispelled racial
         // buff comes back on the next tick and dispel/cancel is futile. The
         // "calmed down" branch of violence_update re-arms it once adrenaline
-        // settles.
+        // settles; a re-arm refused then (the owner asleep or lagged) is
+        // retried here on later ticks.
         bool mobInFight = ch->is_npc( ) && (ch->fighting || ch->is_adrenalined( ));
 
         if (!mobInFight && (ch->affected_by.getValue( ) & raceAff) != raceAff)
             afprog_refresh( ch, true );
+
+        if (!mobInFight && ch->is_npc( ))
+            proto_buff_refresh( ch->getNPC( ) );
 
         // Perma-affects granted by a player's learned passive skills (perception
         // -> detect trap). Cheap: a walk over a tiny precomputed pair list, with
