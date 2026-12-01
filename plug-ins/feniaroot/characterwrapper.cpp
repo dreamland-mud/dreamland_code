@@ -5707,7 +5707,10 @@ static double ga_nukeRound( Character *target, Skill *sk, int lvl, bool caster )
     double targets = aoe ? ga_gk( "aoe_targets", 1.3 ) : 1.0;
     int pulse = std::max( 1, dreamland->getPulseViolence( ) );
     double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
-    int cost = sk->getMana( );
+    // What a caster of this level pays per cast (the level curve on the configured
+    // cost), without the altar halving: advice must not swing with the calendar.
+    int cost = target != 0 ? skill_cost_curve( target, sk->getMana( ), SKILL_COST_MANA )
+                           : skill_cost_at_level( sk->getMana( ), lvl, SKILL_COST_MANA );
     double pool = target != 0 ? (double)target->max_mana
                               : ga_gk( "ref_mana_per_level", caster ? 30 : 20, caster ? 1 : 0 ) * lvl;
     if (cost > 0)
