@@ -189,12 +189,16 @@ int Command::properOrder( Character *ch ) const
 int Command::dispatchOrder( const InterpretArguments &iargs )
 {
     Character *ch = iargs.ch;
+    // The player behind the body: a switched mob answers with its
+    // switchedFrom, a plain mob with null. The bit lives on the player,
+    // the message goes to the body that holds the descriptor.
+    PCharacter *pc = ch->getPC( );
 
-    if (!ch->is_npc( ) 
-        && IS_SET(ch->act, PLR_FREEZE)
+    if (pc
+        && IS_SET(pc->act, PLR_FREEZE)
         && !getExtra( ).isSet( CMD_FREEZE ))
     {
-        ch->pecho(_("Ты полностью замороже%Gно|н|на!"), ch);
+        ch->pecho(_("Ты полностью замороже%Gно|н|на!"), pc);
         return RC_DISPATCH_PENALTY;
     }
 

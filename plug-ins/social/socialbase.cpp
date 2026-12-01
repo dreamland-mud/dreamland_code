@@ -11,6 +11,7 @@
 
 #include "inflectedstring.h"
 #include "character.h"
+#include "pcharacter.h"
 #include "room.h"
 
 #include "merc.h"
@@ -81,13 +82,16 @@ int SocialBase::dispatchOrder( const InterpretArguments &iargs )
 int SocialBase::dispatch( const InterpretArguments &iargs )
 {
     Character *ch = iargs.ch;
+    // Same rule as Command::dispatchOrder: freeze the player behind a
+    // switched body too.
+    PCharacter *pc = ch->getPC( );
+
+    if (pc && IS_SET(pc->act, PLR_FREEZE)) {
+        ch->pecho(_("Ты полностью замороже%Gно|н|на!"), pc);
+        return RC_DISPATCH_PENALTY;
+    }
 
     if (!ch->is_npc( )) {
-        if (IS_SET(ch->act, PLR_FREEZE)) {
-            ch->pecho(_("Ты полностью замороже%Gно|н|на!"), ch);
-            return RC_DISPATCH_PENALTY;
-        }
-
         if (IS_SET( ch->comm, COMM_NOEMOTE )) {
             ch->pecho(_("Ты анти-социал%Gьно|ен|ьна!"), ch);
             return RC_DISPATCH_PENALTY;
