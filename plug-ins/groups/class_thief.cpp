@@ -185,13 +185,21 @@ SKILL_RUNP( circle )
     if (is_safe_attack(ch,victim))
             return;
 
+    // Getting behind a foe is easiest while it fights someone else. One-on-one
+    // it can still be done at half the chance; anyone else on you blocks it.
+    bool oneOnOne = false;
     for ( person = ch->in_room->people; person != 0; person = person->next_in_room )
     {
-            if (person->fighting == ch)
-            {
-                    ch->pecho(_("Ты не можешь сделать это, защищаясь от ударов."));
-                    return;
+            if (person->fighting != ch)
+                    continue;
+
+            if (person == victim) {
+                    oneOnOne = true;
+                    continue;
             }
+
+            ch->pecho(_("Ты не можешь сделать это, защищаясь от ударов."));
+            return;
     }
  
     CircleOneHit circ( ch, victim );
@@ -207,7 +215,11 @@ SKILL_RUNP( circle )
 
 
     try {
-        if (ch->is_npc() || number_percent( ) < min(100,circleBonus + gsn_circle->getEffective( ch )))
+        int chance = ch->is_npc( ) ? 100 : min( 100, circleBonus + gsn_circle->getEffective( ch ) );
+        if (oneOnOne)
+            chance /= 2;
+
+        if ((ch->is_npc( ) && !oneOnOne) || number_percent( ) < chance)
         {
                 circ.hit( );
                 gsn_circle->improve( ch, true, victim );
