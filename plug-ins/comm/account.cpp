@@ -779,6 +779,27 @@ bool account_is_ascii_email(const DLString &s)
 // `config` mirror (unlike telegram/discord), so there is no auto-bind step.
 static void account_email_attach(PCharacter *ch, const DLString &email)
 {
+    // A character still being created in the nanny (its account step) is not on
+    // disk, so attachChar cannot link it yet and create() below would leave an
+    // orphan account. Park the proven address against the creating name, as a bot
+    // redeem does for a pendingCreation code: the nanny commits it on save, and an
+    // abandoned creation drops it (extractNewbie).
+    if (ch->desc && ch->desc->connected == CON_NANNY
+        && PCharacterManager::find(ch->getName()) == 0)
+    {
+        AccountManager::recordPendingAttach(ch->getName(), "email", email, "");
+
+        Json::Value f;
+        f["char"] = ch->getName();
+        f["identity"] = DLString("email:") + email;
+        f["pending"] = true;
+        AccountAudit::record("email_verify", f);
+
+        ch->pecho(_("Почта {W%1$s{x подтверждена. Персонаж войдет в аккаунт, как только будет создан."),
+                  email.c_str());
+        return;
+    }
+
     DLString current = AccountManager::accountOf(ch->getName());
     DLString id = AccountManager::findByIdentity("email", email);
 

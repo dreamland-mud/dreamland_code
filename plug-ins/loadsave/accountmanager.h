@@ -147,6 +147,9 @@ public:
     static bool commitPendingAttach(const DLString &charName);
     // Drop a pending attach without applying it (creation abandoned / droplink).
     static void clearPendingAttach(const DLString &charName);
+    // True while a verified identity waits for this creating character (the
+    // nanny's mandatory account step reads it as "linked").
+    static bool hasPendingAttach(const DLString &charName);
 
     // Write one account-wide config key and persist. Used by the `config` command's
     // write-through when a linked character changes an account-wide option.

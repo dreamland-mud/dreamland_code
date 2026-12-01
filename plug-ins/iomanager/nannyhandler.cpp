@@ -28,6 +28,7 @@
 #include "accountmanager.h"
 #include "accountaudit.h"
 #include "linkingcode.h"
+#include "accountwall.h"
 #include "room.h"
 #include "object.h"
 #include "configurable.h"
@@ -558,6 +559,37 @@ NMI_INVOKE( NannyHandler, accountConflict, "" )
     }
 
     return conflict;
+}
+
+/*
+ * The account wall (accountwall.h): true when this login must link an account
+ * before it enters the world. The Fenia nanny asks it right after the password
+ * (and at the creation account step) and walks the player through the link.
+ */
+NMI_INVOKE( NannyHandler, accountWall, "(ch): true, если персонаж ch не войдет в мир без аккаунта (стена аккаунтов, config/accounts.json)" )
+{
+    PCharacter *ch = getPlayer( args );
+    return Register( account_wall_applies( ch->getName( ) ) );
+}
+
+/*
+ * Midnight of the account wall deadline in server time (unix seconds), or 0 when
+ * no deadline is set. accountnag reads it to tell a player the date ahead.
+ */
+NMI_INVOKE( NannyHandler, accountWallDeadline, "(): дата стены аккаунтов (unix-время, полночь по серверу) или 0, если не задана" )
+{
+    return Register( (int)account_wall_deadline( ) );
+}
+
+/*
+ * True while a verified identity is parked against this creating character
+ * (a bot redeem, the web roster or a confirmed email). The nanny's mandatory
+ * account step takes it as "linked": commitPendingAttach applies it on save.
+ */
+NMI_INVOKE( NannyHandler, pendingAttach, "(ch): true, если для создаваемого персонажа ch уже ждет подтвержденный способ входа (привяжется при сохранении)" )
+{
+    PCharacter *ch = getPlayer( args );
+    return Register( AccountManager::hasPendingAttach( ch->getName( ) ) );
 }
 
 /*
