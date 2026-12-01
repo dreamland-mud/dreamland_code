@@ -30,6 +30,17 @@ void send_telegram_level(PCharacter *ch);
 void send_telegram(const DLString &content);
 void send_telegram_no_escape(const DLString &content);
 
+// Mudtags resolved with no viewer (visibility tags, {l at English) and colours
+// stripped: game text for a reader outside the game. KOI8 in, KOI8 out.
+DLString messenger_text(const DLString &source);
+
+// A private message from the game's bots to one person: chatId is the numeric
+// Telegram user id (the @dreamland_mud_bot spool), userId the numeric Discord
+// user id (var/misc/discord-dm, drained by bin/idm-discord through the Valkyrie
+// bot). Text is plain UTF-8, no markup. A non-numeric id is refused. True if queued.
+bool send_telegram_dm(const DLString &chatId, const DLString &utfText);
+bool send_discord_dm(const DLString &userId, const DLString &utfText);
+
 // Returns true if the mail was queued for the drainer, false if the write failed
 // (so a caller can report "sent" honestly instead of assuming success).
 bool send_email(const DLString &to, const DLString &subject, const DLString &body);

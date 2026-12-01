@@ -20,15 +20,41 @@
 
 static IconvMap koi2utf("koi8-u", "utf-8");
 
-/** Strip mud-tags from the string. Escape characters that are part of Markdown syntax. */
-static DLString telegram_string(const DLString &source)
+DLString messenger_text(const DLString &source)
 {
     ostringstream outBuf;
 
     mudtags_convert(source.c_str(), outBuf, TAGS_CONVERT_VIS);
     DLString dest = outBuf.str();
     dest.colourstrip();
-    
+    return dest;
+}
+
+/**
+ * Write one JSON file into a spool dir under var/misc, for the drainer that
+ * watches it. True if the file was written.
+ */
+static bool spool_json(const DLString &dirName, const Json::Value &body, const char *what)
+{
+    try {
+        Json::FastWriter writer;
+        DLDirectory dir( dreamland->getMiscDir( ), dirName );
+        DLFileStream( dir.tempEntry( ) ).fromString(
+            writer.write(body)
+        );
+        return true;
+
+    } catch (const Exception &e) {
+        LogStream::sendError() << what << ": " << e.what() << endl;
+        return false;
+    }
+}
+
+/** Strip mud-tags from the string. Escape characters that are part of Markdown syntax. */
+static DLString telegram_string(const DLString &source)
+{
+    DLString dest = messenger_text(source);
+
     dest.replaces("_", "\\_");
     dest.replaces("*", "\\*");
     dest.replaces("`", "\\`");
@@ -40,21 +66,45 @@ static DLString telegram_string(const DLString &source)
 /** Save one file with Telegram JSON markup to disk. Assume all strings are already escaped and converted to UTF-8. */
 static void send_to_telegram(const DLString &content)
 {
-    try {
-        Json::Value body;
-        body["chat_id"] = "@dreamland_rocks";
-        body["parse_mode"] = "Markdown";
-        body["text"] = content;
-        
-        Json::FastWriter writer;
-        DLDirectory dir( dreamland->getMiscDir( ), "telegram" );
-        DLFileStream( dir.tempEntry( ) ).fromString( 
-            writer.write(body)
-        );
+    Json::Value body;
+    body["chat_id"] = "@dreamland_rocks";
+    body["parse_mode"] = "Markdown";
+    body["text"] = content;
+    spool_json("telegram", body, "Send to telegram");
+}
 
-    } catch (const Exception &e) {
-        LogStream::sendError() << "Send to telegram: " << e.what() << endl;
+/** A Telegram or Discord user id: digits only, so a spool file cannot address anything else. */
+static bool messenger_id_valid(const DLString &id)
+{
+    return !id.empty() && id.size() <= 32 && id.find_first_not_of("0123456789") == DLString::npos;
+}
+
+bool send_telegram_dm(const DLString &chatId, const DLString &utfText)
+{
+    if (!messenger_id_valid(chatId)) {
+        LogStream::sendError() << "Telegram DM: refused a non-numeric chat id" << endl;
+        return false;
     }
+
+    // Same spool and drainer as the channel posts: the bot that posts there is
+    // the one players link their accounts with. No parse_mode: plain text.
+    Json::Value body;
+    body["chat_id"] = chatId;
+    body["text"] = utfText;
+    return spool_json("telegram", body, "Telegram DM");
+}
+
+bool send_discord_dm(const DLString &userId, const DLString &utfText)
+{
+    if (!messenger_id_valid(userId)) {
+        LogStream::sendError() << "Discord DM: refused a non-numeric user id" << endl;
+        return false;
+    }
+
+    Json::Value body;
+    body["user_id"] = userId;
+    body["content"] = utfText;
+    return spool_json("discord-dm", body, "Discord DM");
 }
 
 /** Paste news or note to Telegram. */
@@ -158,31 +208,30 @@ void send_telegram_no_escape(const DLString &content)
     send_to_telegram(telegram_icons(koi2utf(content)));
 }
 
+// A line break in a header makes the drainer (bin/iemail) die on this file at
+// every run, and every mail queued behind it stops.
+static DLString one_line(const DLString &source)
+{
+    DLString dest = source;
+    for (auto &c: dest)
+        if (c == '\r' || c == '\n')
+            c = ' ';
+    return dest;
+}
+
 /**
  * Queue one email for the iemail spool drainer (runtime/bin/iemail, cron-driven).
  * `to` is a plain address (ASCII, unconverted); subject and body are engine KOI8
- * strings, converted to UTF-8 for the queue file. Mirrors send_to_telegram().
+ * strings, converted to UTF-8 for the queue file. Line breaks in `to` and the
+ * subject become spaces.
  */
 bool send_email(const DLString &to, const DLString &subject, const DLString &body)
 {
-    try {
-        Json::Value msg;
-        msg["to"] = to;
-        msg["subject"] = koi2utf(subject);
-        msg["body"] = koi2utf(body);
-
-        Json::FastWriter writer;
-        DLDirectory dir( dreamland->getMiscDir( ), "email" );
-        DLFileStream( dir.tempEntry( ) ).fromString(
-            writer.write(msg)
-        );
-
-        return true;
-
-    } catch (const Exception &e) {
-        LogStream::sendError() << "Send email: " << e.what() << endl;
-        return false;
-    }
+    Json::Value msg;
+    msg["to"] = one_line(to);
+    msg["subject"] = koi2utf(one_line(subject));
+    msg["body"] = koi2utf(body);
+    return spool_json("email", msg, "Send email");
 }
 
 // The gods' inbox. Same Gmail account the drainer (bin/iemail) sends from.
@@ -194,12 +243,7 @@ bool send_admin_email(const DLString &subject, const DLString &body)
     static time_t windowStart = 0;
     static int sentInWindow = 0;
 
-    // A line break in a header makes the drainer (bin/iemail) die on this
-    // file at every run, and every mail queued behind it stops.
-    DLString oneLine = subject;
-    for (auto &c: oneLine)
-        if (c == '\r' || c == '\n')
-            c = ' ';
+    DLString oneLine = one_line(subject);
 
     time_t now = dreamland->getCurrentTime();
     if (now - windowStart >= 3600) {
@@ -225,11 +269,7 @@ void send_admin_alert(const DLString &subject, const DLString &body)
 /** Prepare string to use inside Discord JSON field. Strip tags and colors and trim to size. */
 static DLString discord_string(const DLString &source)
 {
-    ostringstream outBuf;
-
-    mudtags_convert(source.c_str(), outBuf, TAGS_CONVERT_VIS);
-    DLString dest = outBuf.str();
-    dest.colourstrip();
+    DLString dest = messenger_text(source);
 
     // Discord 'description' field has a limit of 2000 characters (in UTF encoding).
     if (dest.size() > 1000) {
@@ -243,17 +283,7 @@ static DLString discord_string(const DLString &source)
 /** Save one file with Discord JSON markup to disk. Assume all strings are already trimmed and converted to UTF-8. */
 static void send_to_discord(Json::Value &body, const DLString &dirName)
 {
-    try {
-        DLDirectory dir( dreamland->getMiscDir( ), dirName );
-
-        Json::FastWriter writer;
-        DLFileStream( dir.tempEntry( ) ).fromString( 
-            writer.write(body)
-        );
-
-    } catch (const Exception &e) {
-        LogStream::sendError() << "Send to discord: " << e.what() << endl;
-    }
+    spool_json(dirName, body, "Send to discord");
 }
 
 /** Send one message to the main discussion channel. */

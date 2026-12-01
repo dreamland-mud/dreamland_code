@@ -71,6 +71,7 @@
 #include "behavior.h"
 #include "helpmanager.h"
 #include "player_utils.h"
+#include "string_utils.h"
 
 #include "root.h"
 #include "airequest.h"
@@ -803,6 +804,118 @@ NMI_INVOKE(Root, notifyAdmins, "(subject, body): письмо богам на dr
     DLString subject = argnum2string( args, 1 );
     DLString body = argnum2string( args, 2 );
     return Register( send_admin_email( subject, body ) );
+}
+
+static IconvMap notifyKoi2utf("koi8-u", "utf-8");
+
+// Notices per hour across all players: a Fenia hook that misfires in a loop
+// must not spam players' inboxes or get the bots rate-limited.
+static const int NOTIFY_ACCOUNT_PER_HOUR = 60;
+// Discord refuses a message over 2000 characters, Telegram over 4096.
+static const size_t NOTIFY_DISCORD_MAX = 1990;
+static const size_t NOTIFY_TELEGRAM_MAX = 4000;
+
+static DLString notify_cut(const DLString &text, size_t size)
+{
+    if (text.size() <= size)
+        return text;
+    return String::truncate(text, size - 3) + "...";
+}
+
+// Append type to a comma separated list unless it is already there.
+static void csv_add_unique(DLString &types, const DLString &type)
+{
+    if ((DLString(",") + types + ",").find("," + type + ",") != DLString::npos)
+        return;
+    if (!types.empty())
+        types << ",";
+    types << type;
+}
+
+NMI_INVOKE(Root, notifyAccount, "(name, subject, text): личное уведомление игроку name на все подтвержденные адреса его аккаунта -- почта, Telegram, Discord (без аккаунта -- только Discord, подтвержденный ботом); обычный текст, теги и цвета убираются, {l -- английский; не больше 60 уведомлений в час на всех; строка с типами каналов через запятую ('email,telegram'), пустая если слать некуда")
+{
+    static time_t windowStart = 0;
+    static int sentInWindow = 0;
+
+    DLString name = argnum2string(args, 1);
+    DLString subject = messenger_text(argnum2string(args, 2));
+    DLString text = messenger_text(argnum2string(args, 3));
+
+    // Addresses and ids stay here: only channel types go back to Fenia.
+    std::list<std::pair<DLString, DLString> > targets;
+    DLString pcName = name;
+    PCMemoryInterface *pci = PCharacterManager::find(pcName.capitalize());
+    if (!pci)
+        return Register(DLString::emptyString);
+
+    DLString id = AccountManager::accountOf(pci->getName());
+    if (!id.empty()) {
+        Json::Value acc = AccountManager::get(id);
+        const Json::Value &identities = acc["identities"];
+        if (acc.isObject() && identities.isArray())
+            for (Json::Value::const_iterator i = identities.begin(); i != identities.end(); ++i) {
+                if (!(*i).isObject())
+                    continue;
+                const Json::Value &verified = (*i)["verified"];
+                if (!verified.isBool() || !verified.asBool())
+                    continue;
+                DLString type = (*i)["type"].asString();
+                DLString value = (*i)["value"].asString();
+                if (!value.empty() && (type == "email" || type == "telegram" || type == "discord"))
+                    targets.push_back(std::make_pair(type, value));
+            }
+    } else {
+        Json::Value discord;
+        if (get_json_attribute(pci, "discord", discord) && discord["id"].isString()) {
+            DLString value = discord["id"].asString();
+            if (!value.empty())
+                targets.push_back(std::make_pair(DLString("discord"), value));
+        }
+    }
+
+    if (targets.empty())
+        return Register(DLString::emptyString);
+
+    DLString logSubject = subject;
+    logSubject.replaces("\r", " ");
+    logSubject.replaces("\n", " ");
+
+    time_t now = dreamland->getCurrentTime();
+    if (now - windowStart >= 3600) {
+        windowStart = now;
+        sentInWindow = 0;
+    }
+
+    if (sentInWindow >= NOTIFY_ACCOUNT_PER_HOUR) {
+        LogStream::sendWarning() << "notifyAccount: dropped (hourly cap) for " << pci->getName()
+                                 << ": " << logSubject << endl;
+        return Register(DLString::emptyString);
+    }
+
+    sentInWindow++;
+
+    // A messenger has no subject line: it heads the message.
+    DLString dm = subject.empty() ? text : subject + "\n\n" + text;
+    DLString types;
+
+    for (auto &t: targets) {
+        bool ok;
+        if (t.first == "email")
+            ok = send_email(t.second, "[DreamLand] " + subject, text);
+        else if (t.first == "telegram")
+            ok = send_telegram_dm(t.second, notifyKoi2utf(notify_cut(dm, NOTIFY_TELEGRAM_MAX)));
+        else
+            ok = send_discord_dm(t.second, notifyKoi2utf(notify_cut(dm, NOTIFY_DISCORD_MAX)));
+
+        if (!ok)
+            continue;
+
+        csv_add_unique(types, t.first);
+        LogStream::sendNotice() << "notifyAccount: " << t.first << " to " << pci->getName()
+                                << ": " << logSubject << endl;
+    }
+
+    return Register(types);
 }
 
 NMI_INVOKE(Root, discord_wiznet, "(msg): послать сообщение в приватный Discord #дрім-скрім")
@@ -1849,11 +1962,8 @@ NMI_INVOKE( Root, accountInfo, "(id): структура (Map) аккаунта 
             DLString type = (*i)["type"].asString( );
             if (type == "discord" && discord == 0)
                 discord = discord_created((*i)["value"].asString( ));
-            if (type.empty( ) || (DLString(",") + types + ",").find("," + type + ",") != DLString::npos)
-                continue;
-            if (!types.empty( ))
-                types << ",";
-            types << type;
+            if (!type.empty( ))
+                csv_add_unique(types, type);
         }
 
     Register mapReg = Register::handler<IdContainer>();
