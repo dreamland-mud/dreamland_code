@@ -30,7 +30,8 @@ static bool command_has_run_func( CommandElement *cmd )
 
 void FeniaCommandBindingCheck::initialization( )
 {
-    if (!FeniaManager::wrapperManager)
+    // A buildplot boot (area round trip) runs on a wiped Fenia DB: nothing is bound.
+    if (!FeniaManager::wrapperManager || dreamland->hasOption( DL_BUILDPLOT ))
         return;
 
     DLString unbound;
@@ -49,7 +50,7 @@ void FeniaCommandBindingCheck::initialization( )
         unbound << element->getName( );
     }
 
-    if (unbound.empty( ) || dreamland->hasOption( DL_BUILDPLOT ))
+    if (unbound.empty( ))
         return;
 
     send_discord_wiznet(
