@@ -127,10 +127,35 @@ void send_telegram(const DLString &content)
     send_to_telegram(koi2utf(escaped));
 }
 
+/**
+ * Discord-style icon shortcodes that Fenia may put into a raw Telegram line
+ * (death and penalty notices), turned into real emoji. Fenia strings are
+ * KOI8 and cannot carry an emoji, and Telegram Markdown would read the
+ * underscores as italics.
+ */
+static DLString telegram_icons(DLString utf)
+{
+    static const char *icons[][2] = {
+        { ":drop_of_blood:",    "\xF0\x9F\xA9\xB8" },
+        { ":skull_crossbones:", "\xE2\x98\xA0\xEF\xB8\x8F" },
+        { ":dragon:",           "\xF0\x9F\x90\x89" },
+        { ":japanese_ogre:",    "\xF0\x9F\x91\xB9" },
+        { ":no_entry:",         "\xE2\x9B\x94" },
+        { ":no_entry_sign:",    "\xF0\x9F\x9A\xAB" },
+        { ":mute:",             "\xF0\x9F\x94\x87" },
+        { ":ice_cube:",         "\xF0\x9F\xA7\x8A" },
+    };
+
+    for (auto &icon: icons)
+        utf.replaces(icon[0], icon[1]);
+
+    return utf;
+}
+
 /** Send arbitrary string as Telegram message. Convert to UTF8, no escaping for special characters. */
 void send_telegram_no_escape(const DLString &content)
 {
-    send_to_telegram(koi2utf(content));
+    send_to_telegram(telegram_icons(koi2utf(content)));
 }
 
 /**
