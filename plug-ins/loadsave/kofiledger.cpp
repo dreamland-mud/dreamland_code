@@ -14,6 +14,8 @@
 #include "json_utils.h"
 #include "wiznet.h"
 #include "messengers.h"
+#include "fenia_utils.h"
+#include "date.h"
 #include "dreamland.h"
 #include "dldirectory.h"
 #include "dlfilestream.h"
@@ -356,6 +358,81 @@ static void kofi_audit(const char *event, const DLString &txn, const Json::Value
     AccountAudit::record(event, a);
 }
 
+// What the payment was, for the player's line: a membership's first payment or a
+// renewal, a one-off tip from a payer the game knows, or a one-off matched by a
+// code in its message (the payer's own code or a friend's gift: the text cannot
+// tell which, so it stays neutral).
+static const char *kofi_kind(const Json::Value &entry)
+{
+    const Json::Value &p = entry["payment"];
+    if (kofi_is_subscription(p)) {
+        Json::Value first = p.get("is_first_subscription_payment", Json::Value());
+        return first.isBool() && !first.asBool() ? "renewal" : "first";
+    }
+    return kofi_str(entry, "match") == "message_code" ? "coded" : "tip";
+}
+
+// A credit went through: one line to the gods' Discord, then onSupporterCredit so
+// Fenia tells the player (utils/premium: credit). source is webhook, claim or
+// immortal; by names who claimed or credited it. A failed or 0-month credit says
+// nothing here: the failures alert through kofi_notify. Never the payer's email.
+static void kofi_landed(const DLString &txn, const Json::Value &entry,
+                        const char *source, const DLString &by)
+{
+    DLString id = kofi_str(entry, "account");
+    Json::Value m = entry.get("months", Json::Value(0));
+    int months = m.isIntegral() ? m.asInt() : 0;
+    if (id.empty() || months <= 0)
+        return;
+
+    const Json::Value &p = entry["payment"];
+    DLString kind = kofi_kind(entry);
+    DLString until = Date::getTimeAsString(AccountManager::supporterUntil(id), "%Y-%m-%d");
+
+    DLString chars;
+    int shown = 0;
+    for (const DLString &name: AccountManager::charsOf(id)) {
+        if (shown++ == 5) {
+            chars += ", ...";
+            break;
+        }
+        if (!chars.empty())
+            chars += ", ";
+        chars += name;
+    }
+
+    DLString what = "tip";
+    if (kind == "first")
+        what = "membership (first)";
+    else if (kind == "renewal")
+        what = "membership renewal";
+    else if (kind == "coded")
+        what = "tip with a code";
+
+    DLString how;
+    if (DLString(source) == "claim")
+        how = "claimed in game by " + by;
+    else if (DLString(source) == "immortal")
+        how = "credited by " + by;
+    else
+        how = "matched by " + kofi_str(entry, "match");
+
+    // The payer types this name on Ko-fi: no Discord mentions from it.
+    DLString payer = AccountManager::echoSafe(kofi_str(p, "from_name"));
+    payer.replaces("@", "");
+
+    ostringstream line;
+    line << (KofiLedger::isTestTxn(txn) ? "TEST " : "") << "Ko-fi: "
+         << kofi_str(p, "amount") << " " << kofi_str(p, "currency") << " " << what
+         << " from '" << payer << "' -> " << id
+         << " (" << (chars.empty() ? "no characters" : chars.c_str()) << "), +"
+         << months << (months == 1 ? " month" : " months")
+         << ", supporter until " << until << ", " << how << ". Txn " << txn << ".";
+    send_discord_wiznet(line.str());
+
+    gprog("onSupporterCredit", "sssis", id.c_str(), source, kind.c_str(), months, until.c_str());
+}
+
 enum ApplyResult {
     APPLY_OK,           // credited (or 0 months) and recorded applied
     APPLY_NOT_SAVED,    // nothing written, nothing credited
@@ -446,6 +523,7 @@ KofiLedger::RecordResult KofiLedger::record(const Json::Value &payment, Json::Va
     entry["account"] = id.empty() ? Json::Value(Json::nullValue) : Json::Value(id.c_str());
     entry["months"] = 0;
 
+    ApplyResult applied = APPLY_NOT_SAVED;
     if (!note.empty() || id.empty()) {
         if (!note.empty()) {
             entry["status"] = "manual";
@@ -459,7 +537,8 @@ KofiLedger::RecordResult KofiLedger::record(const Json::Value &payment, Json::Va
         Json::Value onFail = entry;
         onFail["status"] = "manual";
         onFail["note"] = "credit_failed";
-        if (kofi_apply(txn, entry, id, months, onFail) == APPLY_NOT_SAVED)
+        applied = kofi_apply(txn, entry, id, months, onFail);
+        if (applied == APPLY_NOT_SAVED)
             return RECORD_FAILED;
     }
 
@@ -472,6 +551,9 @@ KofiLedger::RecordResult KofiLedger::record(const Json::Value &payment, Json::Va
 
     if (status != "applied")
         kofi_notify(txn, entry, "needs an immortal");
+    // A stuck ledger write still credited the account (kofi_apply alerted it).
+    if (applied == APPLY_OK || applied == APPLY_STUCK)
+        kofi_landed(txn, entry, "webhook", DLString::emptyString);
     return RECORD_OK;
 }
 
@@ -501,6 +583,7 @@ static KofiLedger::ClaimResult kofi_credit_entry(const DLString &txn, Json::Valu
     kofi_audit(event, txn, entry);
     LogStream::sendNotice() << "Ko-fi: txn " << txn << " credited by " << by
         << " to " << accountId << ", " << months << " months" << endl;
+    kofi_landed(txn, entry, match, by);
     return KofiLedger::CLAIM_OK;
 }
 

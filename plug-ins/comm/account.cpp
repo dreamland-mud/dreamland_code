@@ -1283,7 +1283,7 @@ static void account_kofi(PCharacter *ch, DLString &args)
 
     DLString id = AccountManager::accountOf(ch->getName());
     if (id.empty()) {
-        ch->pecho(_("Сначала привяжи персонажа к аккаунту: {yаккаунт связать{x."));
+        ch->pecho(_("Сначала привяжи персонажа к аккаунту: {y{hcаккаунт связать{x."));
         return;
     }
 
