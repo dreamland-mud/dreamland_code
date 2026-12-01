@@ -89,6 +89,12 @@ static bool can_log_input(InterpretArguments &iargs)
     return false;
 }
 
+/** Current value as a whole percent of max, 0 when max is not positive. */
+static int bar_percent(int cur, int max)
+{
+    return max > 0 ? cur * 100 / max : 0;
+}
+
 /** Append one entry to the common log file, for matched or missing command. */
 static bool create_log_entry(InterpretArguments &iargs)
 {
@@ -99,6 +105,16 @@ static bool create_log_entry(InterpretArguments &iargs)
     log["ch"]["lvl"] = iargs.ch->getLevel();
     log["ch"]["remort"] = (int)iargs.ch->getPC()->getRemorts().size();
     log["ch"]["room"] = iargs.ch->in_room->vnum;
+
+    // Bar state when the command was typed, for the skill cost census
+    // (scripts/skill-cost/usage-census.py): mana and moves as a whole percent
+    // of the current max, and whether the character is in a fight.
+    // FastWriter sorts keys. These names sort after "id", which stays the
+    // first key of "ch": alts-watch and cmdOverlap grep for "id":<N>, with
+    // the trailing comma.
+    log["ch"]["mana_pct"] = bar_percent(iargs.ch->mana, iargs.ch->max_mana);
+    log["ch"]["move_pct"] = bar_percent(iargs.ch->move, iargs.ch->max_move);
+    log["ch"]["in_fight"] = iargs.ch->fighting != 0;
 
     // The stock prompt exists in three languages; comparing against the Russian
     // one alone logged every English and Ukrainian player as having customized it.
