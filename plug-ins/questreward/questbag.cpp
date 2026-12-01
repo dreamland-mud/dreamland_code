@@ -37,6 +37,41 @@ bool QuestBag::canLock( Character *ch )
     return obj->hasOwner( ch );
 }
 
+static bool is_lost_and_found_room( Room *room )
+{
+    return room->vnum == ROOM_VNUM_BUREAU_1
+        || room->vnum == ROOM_VNUM_BUREAU_2
+        || room->vnum == ROOM_VNUM_BUREAU_3;
+}
+
+/*
+ * A bag waiting in the Lost and Found -- swept there from the floor, left by a
+ * remort, cleared out of a global quest arena -- is closed and locked on the
+ * next tick, so nobody else can rummage through it. The owner unlocks it with
+ * no key (canLock). Left alone while the owner stands in the room, so sorting
+ * an open bag on the bureau floor is not undone under their hands.
+ */
+bool QuestBag::area( )
+{
+    if (!obj->in_room || !is_lost_and_found_room( obj->in_room ))
+        return false;
+
+    if (obj->item_type != ITEM_CONTAINER || obj->getOwner( ).empty( ))
+        return false;
+
+    int flags = obj->value1( );
+    if (!IS_SET(flags, CONT_CLOSEABLE) || IS_SET(flags, CONT_LOCKED))
+        return false;
+
+    for (Character *rch = obj->in_room->people; rch; rch = rch->next_in_room)
+        if (obj->hasOwner( rch ))
+            return false;
+
+    obj->value1( flags | CONT_CLOSED | CONT_LOCKED );
+    save_items( obj->in_room );
+    return false;
+}
+
 /*
  * Takeable personal items are swept to the Lost and Found by the global
  * lost_and_found_sweep(); what is left here is the old non-takeable chests of
@@ -50,9 +85,7 @@ bool QuestBag::hourly()
     if (IS_SET(obj->in_room->room_flags, ROOM_MANSION|ROOM_GODS_ONLY))
         return false;
 
-    if (obj->in_room->vnum == ROOM_VNUM_BUREAU_1 || 
-        obj->in_room->vnum == ROOM_VNUM_BUREAU_2 || 
-        obj->in_room->vnum == ROOM_VNUM_BUREAU_3)
+    if (is_lost_and_found_room( obj->in_room ))
         return false;
 
     if (obj->can_wear(ITEM_TAKE))
