@@ -115,9 +115,11 @@
 #include "tohit.h"
 
 GSN(area_attack);
+GSN(berserk);
 GSN(fifth_attack);
 GSN(forest_fighting);
 GSN(fourth_attack);
+GSN(frenzy);
 GSN(paralysis);
 GSN(second_attack);
 GSN(second_weapon);
@@ -619,7 +621,12 @@ void violence_update()
 
                 if (ch->adrenaline_pending && !ch->is_adrenalined())
                 {
-                    ch->pecho(_("Адреналин в твоей крови улегся, и ты успокаиваешься."));
+                    // Rage (berserk, frenzy) outlasts the fight: the line still
+                    // marks the end of adrenaline, without claiming calm.
+                    if (ch->isAffected(gsn_berserk) || ch->isAffected(gsn_frenzy))
+                        ch->pecho(_("Адреналин в твоей крови улегся, но боевая ярость все еще кипит."));
+                    else
+                        ch->pecho(_("Адреналин в твоей крови улегся, и ты успокаиваешься."));
                     ch->adrenaline_pending = false;
 
                     // Once the fight is over a mob gets back whatever its race
