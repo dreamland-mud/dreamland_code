@@ -67,6 +67,7 @@ private:
     static bool expired(const Entry &e, long nowT);
     static void purgeExpired();
     static long now();
+    static void screamGlobalCap(long nowT);
 
     // Rate-limit bookkeeping: timestamps of recent sends, per address, per key, and
     // one global list that mirrors the single shared resource (the outbound mail

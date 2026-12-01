@@ -3,9 +3,11 @@
  * See ACCOUNTS_NANNY_ROADMAP.md (Phase 5.2a) / Trello 2zFpQBoW.
  */
 #include <ctime>
+#include <sstream>
 
 #include "emailcode.h"
 #include "math_utils.h"
+#include "messengers.h"
 
 using namespace std;
 
@@ -113,6 +115,23 @@ int EmailCode::countRecent(std::map<DLString, std::vector<long> > &hist,
     return countRecentVec(i->second, nowT, window);
 }
 
+// A drained global quota locks out every player whose only way to an account is
+// mail (the account wall's email door included), so tell the immortals, once an
+// hour at most.
+void EmailCode::screamGlobalCap(long nowT)
+{
+    static long lastScream = 0;
+
+    if (lastScream != 0 && nowT - lastScream < 3600)
+        return;
+    lastScream = nowT;
+
+    std::ostringstream buf;
+    buf << "Account email codes: the global cap (" << GLOBAL_MAX_PER_WINDOW
+        << " a day) is spent, no code mails go out until the window rolls.";
+    send_discord_wiznet(buf.str());
+}
+
 DLString EmailCode::issue(const DLString &key, const DLString &email, bool enforceLimits)
 {
     purgeExpired();
@@ -122,8 +141,10 @@ DLString EmailCode::issue(const DLString &key, const DLString &email, bool enfor
         purgeSends(t);
         // Global cap first -- it is the one that mirrors the shared mail quota and
         // bounds a caller who re-keys past the per-address and per-key caps.
-        if (countRecentVec(sendsGlobal, t, GLOBAL_WINDOW_SECONDS) >= GLOBAL_MAX_PER_WINDOW)
+        if (countRecentVec(sendsGlobal, t, GLOBAL_WINDOW_SECONDS) >= GLOBAL_MAX_PER_WINDOW) {
+            screamGlobalCap(t);
             return DLString::emptyString;
+        }
         if (countRecent(sendsByEmail, email, t, ADDR_WINDOW_SECONDS) >= ADDR_MAX_PER_WINDOW)
             return DLString::emptyString;
         if (countRecent(sendsByKey, key, t, KEY_WINDOW_SECONDS) >= KEY_MAX_PER_WINDOW)

@@ -13,6 +13,7 @@
 // MOC_SKIP_END
 #include "fenia/handler.h"
 #include "pluginnativeimpl.h"
+#include "xmlstring.h"
 
 class Character;
 class PCharacter;
@@ -48,6 +49,11 @@ public:
     void doInterpret( Descriptor *, char * );
 
     static void extractNewbie(Character *ch);
+
+    /* The saved character whose password this login proved (checkPassword),
+     * for the account wall's doors. Saved with the handler, so it survives an
+     * iomanager reload, and gone with it at link or close. */
+    XML_VARIABLE XMLString provenName;
 
 private:
     static PCharacter * getPlayer( const Scripting::RegisterList & );

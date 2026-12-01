@@ -38,7 +38,8 @@ netlists.cpp \
 banflags.cpp \
 ban.cpp \
 impl.cpp \
-mssp.cpp
+mssp.cpp \
+accountwall.cpp
 
 libiomanager_la_MOC = \
 pagerhandler.h \

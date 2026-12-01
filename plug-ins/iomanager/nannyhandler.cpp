@@ -28,6 +28,8 @@
 #include "accountmanager.h"
 #include "accountaudit.h"
 #include "linkingcode.h"
+#include "accountwall.h"
+#include "emailcode.h"
 #include "room.h"
 #include "object.h"
 #include "configurable.h"
@@ -58,6 +60,41 @@ bool password_check( PCMemoryInterface *pci, const DLString &input );
 
 using namespace std;
 
+/*
+ * This descriptor's nanny handler, the keeper of the password proof.
+ */
+static NannyHandler::Pointer nanny_of( Descriptor *d )
+{
+    if (!d)
+        return NannyHandler::Pointer( );
+
+    for (handle_input_t::iterator i = d->handle_input.begin( ); i != d->handle_input.end( ); i++) {
+        NannyHandler::Pointer nh = i->getDynamicPointer<NannyHandler>( );
+        if (nh)
+            return nh;
+    }
+    return NannyHandler::Pointer( );
+}
+
+/*
+ * Did this login prove the password of the saved character it now carries?
+ * Before the password the nanny's login shell already carries whatever name
+ * was typed, so the name alone proves nothing.
+ */
+static bool password_proven( PCharacter *ch )
+{
+    Descriptor *d = ch->desc;
+
+    if (!d || d->connected != CON_NANNY)
+        return false;
+
+    NannyHandler::Pointer nh = nanny_of( d );
+    if (!nh || nh->provenName.getValue( ).empty( ) || nh->provenName.getValue( ) != ch->getName( ))
+        return false;
+
+    return PCharacterManager::find( ch->getName( ) ) != 0;
+}
+
 void NannyHandler::extractNewbie(Character *ch)
 {
     ::Object *obj, *obj_next;
@@ -68,8 +105,12 @@ void NannyHandler::extractNewbie(Character *ch)
     // freed name. Every abandon path funnels here.
     // getName lives on the PC interface (Character has only getNameC/getNameP), and
     // getPC() is valid here -- quit() below dereferences it too.
+    // A saved character keeps its codes: a code minted at the account wall must
+    // outlive a dropped phone socket, and a stranger who only typed the name must
+    // not be able to cancel it.
     AccountManager::clearPendingAttach( ch->getPC( )->getName( ) );
-    LinkingCode::dropFor( ch->getPC( )->getName( ) );
+    if (PCharacterManager::find( ch->getPC( )->getName( ) ) == 0)
+        LinkingCode::dropFor( ch->getPC( )->getName( ) );
 
     if (ch->in_room)
         char_from_room( ch );
@@ -364,7 +405,14 @@ NMI_INVOKE( NannyHandler, checkPassword, "" )
 
     ch = getPlayer( args );
     passwd = args.back( ).toString( );
-    return Register( password_check( ch, passwd ) );
+
+    if (!password_check( ch, passwd ))
+        return Register( false );
+
+    NannyHandler::Pointer nh = nanny_of( ch->desc );
+    if (nh)
+        nh->provenName.setValue( ch->getName( ) );
+    return Register( true );
 }
 
 NMI_INVOKE( NannyHandler, link, "" )
@@ -558,6 +606,83 @@ NMI_INVOKE( NannyHandler, accountConflict, "" )
     }
 
     return conflict;
+}
+
+/*
+ * The account wall (accountwall.h): true when this login must link an account
+ * before it enters the world. The Fenia nanny asks it right after the password
+ * and walks the player through the link. A new character is not asked: its first
+ * session is free, the wall meets it at the next login.
+ */
+NMI_INVOKE( NannyHandler, accountWall, "(ch): true, если персонаж ch не войдет в мир без аккаунта (стена аккаунтов, config/accounts.json)" )
+{
+    PCharacter *ch = getPlayer( args );
+    return Register( account_wall_applies( ch->getName( ) ) );
+}
+
+/*
+ * Midnight of the account wall deadline in server time (unix seconds), or 0 when
+ * no deadline is set. accountnag reads it to tell a player the date ahead.
+ */
+NMI_INVOKE( NannyHandler, accountWallDeadline, "(): дата стены аккаунтов (unix-время, полночь по серверу) или 0, если не задана" )
+{
+    return Register( (int)account_wall_deadline( ) );
+}
+
+/*
+ * The account wall's three doors, for the Fenia nanny after the password:
+ * "link" (a code for the bots), "email" with one address word (a code by mail),
+ * "code" with one code word (the digits from the letter). The `account` command
+ * is not a nanny command, and must not become one: at the name prompt the login
+ * shell already carries the typed name, password or not. So the wall runs the
+ * command's own functions (comm registers them, accountwall.h), in these three
+ * shapes only, for a walled character whose password this login proved.
+ * Returns "" when nothing ran (no proof, not walled, a bad shape, or comm not
+ * loaded: the wall tells the player to log in again), "sent" when a code was
+ * mailed, "ok" otherwise.
+ */
+NMI_INVOKE( NannyHandler, accountWallRun, "(ch, action, arg): стена аккаунтов после пароля: аккаунт связать (link), аккаунт почта arg (email), аккаунт код arg (code); \"\" -- не выполнено, \"sent\" -- код отправлен на почту, \"ok\" -- выполнено" )
+{
+    PCharacter *ch = getPlayer( args );
+    RegisterList::const_iterator i = args.begin( );
+    DLString action, arg;
+
+    if (++i == args.end( ))
+        throw Scripting::NotEnoughArgumentsException( );
+    action = i->toString( );
+    if (++i != args.end( ))
+        arg = i->toString( );
+
+    if (!password_proven( ch ) || !account_wall_applies( ch->getName( ) ))
+        return DLString::emptyString;
+
+    if (action != "link") {
+        if (action != "email" && action != "code")
+            return DLString::emptyString;
+        if (arg.empty( ) || arg.find_first_of( " \t" ) != DLString::npos)
+            return DLString::emptyString;
+    }
+
+    AccountWallRunner runner = account_wall_runner( );
+    if (!runner)
+        return DLString::emptyString;
+
+    return runner( ch, action, arg );
+}
+
+/*
+ * True while a mailed code is waiting for this walled character (the wall says
+ * "when the letter arrives" only then). Same password proof as accountWallRun.
+ */
+NMI_INVOKE( NannyHandler, accountWallMailPending, "(ch): стена аккаунтов: true, если для ch ждет код, отправленный на почту" )
+{
+    PCharacter *ch = getPlayer( args );
+    DLString email;
+
+    if (!password_proven( ch ))
+        return Register( false );
+
+    return Register( EmailCode::pending( ch->getName( ), email ) );
 }
 
 /*

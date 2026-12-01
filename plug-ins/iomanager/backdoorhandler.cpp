@@ -24,6 +24,7 @@
 #include "wiznet.h"
 #include "accountmanager.h"
 #include "accountaudit.h"
+#include "accountwall.h"
 
 #include "jsoncpp/json/json.h"
 #include "merc.h"
@@ -70,6 +71,21 @@ int BackdoorHandler::handle(Descriptor *d, char *arg)
 
     if (!pwd || !password_check( pcm, pwd )) {
         d->send( "Wrong password.\r\n" );
+        d->close( );
+        return -1;
+    }
+
+    /* The account wall: past the deadline a mortal without an account enters
+     * only through the main port, where the nanny links one first. Refused
+     * before anything below touches a body, an in-world one included. */
+    if (account_wall_applies( pcm->getName( ) )) {
+        Json::Value fields;
+        fields["char"] = pcm->getName( );
+        fields["channel"] = "backdoor";
+        AccountAudit::record( "login_block_wall", fields );
+
+        d->send( "This character needs an account now. Log in through the main port "
+                 "(dreamland.rocks 9000) or the website, and link one there.\r\n" );
         d->close( );
         return -1;
     }
