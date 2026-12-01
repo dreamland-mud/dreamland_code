@@ -58,7 +58,8 @@ namespace KofiLedger {
     // caller answers 5xx so Ko-fi retries.
     RecordResult record(const Json::Value &payment, Json::Value &entry);
 
-    enum ClaimResult { CLAIM_OK, CLAIM_NOT_FOUND, CLAIM_TAKEN, CLAIM_FAILED, CLAIM_BAD_AMOUNT };
+    enum ClaimResult { CLAIM_OK, CLAIM_NOT_FOUND, CLAIM_TAKEN, CLAIM_FAILED, CLAIM_BAD_AMOUNT,
+                       CLAIM_CREDITED };
     // Credit an UNMATCHED entry to accountId on a player's receipt claim.
     // CLAIM_NOT_FOUND = no such txn, CLAIM_TAKEN = not in the unmatched state.
     ClaimResult claim(const DLString &txn, const DLString &accountId,
@@ -66,11 +67,17 @@ namespace KofiLedger {
 
     // Immortal: credit an unmatched, manual or pending entry to accountId.
     // months < 0 = from a USD amount (CLAIM_BAD_AMOUNT when it is malformed or not USD).
+    // CLAIM_CREDITED = a pending entry this boot already credited (see isStuck).
     ClaimResult credit(const DLString &txn, const DLString &accountId, int months,
                        const DLString &actor, Json::Value &entry);
 
     // Immortal: mark a manual or pending entry resolved (handled by hand).
     ClaimResult resolve(const DLString &txn, const DLString &actor, Json::Value &entry);
+
+    // This boot credited txn but could not record it applied: the entry reads
+    // pending, yet the time is on the account. Resolve it, never credit it.
+    // RAM only: a reboot forgets it, resolve clears it.
+    bool isStuck(const DLString &txn);
 
     // The newest `limit` entries in the unmatched, manual or pending state, newest first.
     std::list<Json::Value> recentOpen(int limit);
