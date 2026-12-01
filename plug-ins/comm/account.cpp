@@ -1221,7 +1221,7 @@ static const char *kofi_result_text(KofiLedger::ClaimResult r)
     case KofiLedger::CLAIM_TAKEN:       return "the entry is not in a state this command handles";
     case KofiLedger::CLAIM_FAILED:      return "the write failed, see the log";
     case KofiLedger::CLAIM_BAD_AMOUNT:  return "amount is malformed or not USD -- give the months";
-    case KofiLedger::CLAIM_CREDITED:    return "already credited this boot, only the ledger write failed -- resolve it instead";
+    case KofiLedger::CLAIM_CREDITED:    return "already credited this boot, only the ledger write failed -- resolve it instead (wrong account? resolve, then extend the right one by hand)";
     default:                            return "done";
     }
 }

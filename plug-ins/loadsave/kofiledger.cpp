@@ -203,15 +203,16 @@ static bool kofi_older(const Json::Value &a, const Json::Value &b)
     return kofi_received(a) < kofi_received(b);
 }
 
+// Txns credited since this plugin loaded whose "applied" write failed
+// (KofiLedger::isStuck).
+static set<DLString> kofiStuck;
+
 // Payer email -> account, learnt from applied subscription entries. Ko-fi renewals
 // arrive without the message the first payment carried, so a subscriber matched
 // once by code or claim keeps matching by the email Ko-fi sends with every payment.
 // One-off payments teach nothing: a one-off gift carries the friend's code, and
 // learning from it would send the giver's own later payments to the friend.
 // Built from the ledger on first use, then kept current by kofi_remember_email.
-// Txns credited this boot whose "applied" write failed (KofiLedger::isStuck).
-static set<DLString> kofiStuck;
-
 static map<DLString, DLString> kofiEmails;
 static bool kofiEmailsLoaded = false;
 

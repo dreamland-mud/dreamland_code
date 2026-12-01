@@ -76,7 +76,9 @@ namespace KofiLedger {
 
     // This boot credited txn but could not record it applied: the entry reads
     // pending, yet the time is on the account. Resolve it, never credit it.
-    // RAM only: a reboot forgets it, resolve clears it.
+    // RAM only: a reboot or a loadsave reload forgets it, resolve clears it.
+    // A stuck entry matched to the wrong account: resolve it, then extend
+    // the right account by hand (credit would refuse it).
     bool isStuck(const DLString &txn);
 
     // The newest `limit` entries in the unmatched, manual or pending state, newest first.
