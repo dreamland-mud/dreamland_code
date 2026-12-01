@@ -1118,14 +1118,22 @@ CONFIGURABLE_LOADED(fight, skill_cost)
     costCurve = SkillCostCurve( );
 
     const Json::Value &c = static_cast<const Json::Value &>( value )["level_curve"];
-    if (!c.isObject( ))
-        return;
+    bool found = c.isObject( );
+    if (found) {
+        costCurve.refLevel = curve_int( c, "ref_level", costCurve.refLevel );
+        costCurve.manaAdd = curve_int( c, "mana_add", costCurve.manaAdd );
+        costCurve.moveAdd = curve_int( c, "move_add", costCurve.moveAdd );
+        if (c.isMember( "open_above_ref" ) && c["open_above_ref"].isBool( ))
+            costCurve.openAboveRef = c["open_above_ref"].asBool( );
+    }
 
-    costCurve.refLevel = curve_int( c, "ref_level", costCurve.refLevel );
-    costCurve.manaAdd = curve_int( c, "mana_add", costCurve.manaAdd );
-    costCurve.moveAdd = curve_int( c, "move_add", costCurve.moveAdd );
-    if (c.isMember( "open_above_ref" ) && c["open_above_ref"].isBool( ))
-        costCurve.openAboveRef = c["open_above_ref"].asBool( );
+    // A misspelled key falls back to its default without an error: this line is
+    // how a config reload is confirmed.
+    LogStream::sendNotice( ) << "skill_cost level_curve" << (found ? "" : " (missing, defaults)")
+        << ": ref_level " << costCurve.refLevel
+        << " mana_add " << costCurve.manaAdd
+        << " move_add " << costCurve.moveAdd
+        << " open_above_ref " << (costCurve.openAboveRef ? "true" : "false") << endl;
 }
 
 // cost x (level + add) / (ref + add). open: also raise it above the reference level.
