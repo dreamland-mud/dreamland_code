@@ -12,33 +12,13 @@
 #include "xmlattribute.h"
 
 #include "playerattributes.h"
-#include "commandplugin.h"
 
-class PCharacter;
-
-class HomeRecall : public CommandPlugin {
-XML_OBJECT
-public:
-        typedef ::Pointer<HomeRecall> Pointer;
-    
-        HomeRecall( );
-
-        virtual void run( Character *, const DLString & );
-        
-private:
-        void doRecall( PCharacter *, const DLString & );
-        void doSet( PCharacter *, DLString & );
-        void doShow( PCharacter *, DLString & );
-        void doRemove( PCharacter *, DLString & );
-        void doList( PCharacter * );
-        void doListMortal( PCharacter * );
-        void doUsage( PCharacter * );
-
-        static const DLString COMMAND_NAME;
-                
-};
-
-
+/*
+ * The home recall points the gods gave a player by hand: a main room and
+ * rooms under labels. Data only: the 'homerecall' command is Fenia
+ * (dreamland_fenia command/homerecall, utils/homes), which reads this
+ * through ch.attribute("homerecall").
+ */
 class XMLAttributeHomeRecall : public RemortAttribute, public XMLVariableContainer
 {
 XML_OBJECT
@@ -49,10 +29,9 @@ public:
         XMLAttributeHomeRecall( );
         virtual ~XMLAttributeHomeRecall( );
 
-        int getLabeledPoint( const DLString & ) const;
-        int getPoint( ) const;
-        void setPoint( int, const DLString & );
-        const LabeledPoints & getLabeled( ) const;
+        /** A Map: point (the main room vnum, 0 for none) and labeled (an
+         *  Array of label -> room vnum). */
+        virtual Scripting::Register toRegister( ) const;
 
 private:
         XML_VARIABLE XMLInteger point;
@@ -60,4 +39,3 @@ private:
 };
 
 #endif
-

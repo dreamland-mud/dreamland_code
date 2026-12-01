@@ -17,7 +17,6 @@ extern "C"
         SO::PluginList ppl;
         
         Plugin::registerPlugin<MKey>( ppl );
-        Plugin::registerPlugin<HomeRecall>( ppl );
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeHomeRecall> >( ppl );
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeMansionKey> >( ppl );
             
