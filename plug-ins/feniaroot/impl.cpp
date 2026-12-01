@@ -39,6 +39,7 @@ extern "C"
         Plugin::registerPlugin<FeniaCroaker>(ppl);
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeCodeSource> >( ppl );
         Plugin::registerPlugin<CommandTableLoader>(ppl);
+        Plugin::registerPlugin<FeniaCommandBindingCheck>(ppl);
         Plugin::registerPlugin<XMLVariableRegistrator<BehaviorHelp> >( ppl );
         Plugin::registerPlugin<MocRegistrator<DefaultBehavior> >(ppl);
         Plugin::registerPlugin<MocRegistrator<SetBehavior> >(ppl);
