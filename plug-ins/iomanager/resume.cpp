@@ -1,9 +1,16 @@
 /* Session resume for web clients -- see resume.h for what this is for. */
 #include <stdio.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <map>
+#include <fstream>
+#include <jsoncpp/json/json.h>
 
 #include "resume.h"
+#include "entrytoken.h"
+#include "dreamland.h"
+#include "dlfile.h"
 #include "interprethandler.h"
 #include "defaultbufferhandler.h"
 #include "descriptorstatemanager.h"
@@ -260,4 +267,114 @@ ResumeResult resume_attach(Descriptor *d, const DLString &token)
     LogStream::sendNotice() << "Resume: " << d->host << " resumed the session of "
                             << name << endl;
     return RESUME_OK;
+}
+
+void resume_tokens_dump(Json::Value &out)
+{
+    resume_purge();
+
+    for (TokenMap::const_iterator t = tokens.begin(); t != tokens.end(); t++) {
+        Json::Value e;
+        e["token"] = t->first;
+        e["name"] = t->second.name;
+        e["expires"] = (Json::Int64)t->second.expires;
+        out.append(e);
+    }
+}
+
+void resume_tokens_restore(const Json::Value &in)
+{
+    if (!in.isArray())
+        return;
+
+    time_t now = time(0);
+
+    for (Json::Value::ArrayIndex i = 0; i < in.size(); i++) {
+        const Json::Value &e = in[i];
+        if (!e.isObject())
+            continue;
+
+        DLString token = e.get("token", "").asString();
+        ResumeEntry entry;
+        entry.name = e.get("name", "").asString();
+        entry.expires = (time_t)e.get("expires", 0).asInt64();
+
+        if (token.empty() || entry.name.empty() || entry.expires <= now)
+            continue;
+
+        resume_forget(entry.name);
+        tokens[token] = entry;
+        byName[entry.name] = token;
+    }
+}
+
+/*--------------------------------------------------------------------------
+ * SessionTokenKeeper
+ *-------------------------------------------------------------------------*/
+static const char *TOKEN_KEEP_FILE = "session_tokens.json";
+
+static DLString token_keep_path( )
+{
+    return DLFile( dreamland->getDbDir( ), TOKEN_KEEP_FILE ).getPath( );
+}
+
+void SessionTokenKeeper::destruction( )
+{
+    Json::Value root;
+    root["pid"] = (Json::Int64)getpid( );
+    root["resume"] = Json::Value( Json::arrayValue );
+    root["entry"] = Json::Value( Json::arrayValue );
+    resume_tokens_dump( root["resume"] );
+    entry_tokens_dump( root["entry"] );
+
+    if (root["resume"].empty( ) && root["entry"].empty( ))
+        return;
+
+    DLString path = token_keep_path( );
+    // Credentials: owner-only from the first byte.
+    mode_t old = umask( 077 );
+    std::ofstream f( path.c_str( ), std::ios::out | std::ios::trunc );
+    umask( old );
+
+    if (!f) {
+        LogStream::sendError( ) << "Resume: cannot write " << path << endl;
+        return;
+    }
+
+    Json::FastWriter writer;
+    f << writer.write( root );
+    f.close( );
+
+    LogStream::sendNotice( ) << "Resume: kept " << root["resume"].size( ) << " resume and "
+                             << root["entry"].size( ) << " entry token(s) across the reload" << endl;
+}
+
+void SessionTokenKeeper::initialization( )
+{
+    DLString path = token_keep_path( );
+    std::ifstream f( path.c_str( ) );
+
+    if (!f)
+        return;
+
+    Json::Value root;
+    Json::Reader reader;
+    bool parsed = reader.parse( f, root );
+    f.close( );
+    // Single use: whatever happens next, the file must not be read again.
+    ::unlink( path.c_str( ) );
+
+    if (!parsed || !root.isObject( )) {
+        LogStream::sendError( ) << "Resume: unreadable " << path << ", tokens dropped" << endl;
+        return;
+    }
+
+    // Written by a previous process: every character it held has left the world.
+    if (root.get( "pid", 0 ).asInt64( ) != (Json::Int64)getpid( ))
+        return;
+
+    resume_tokens_restore( root["resume"] );
+    entry_tokens_restore( root["entry"] );
+
+    LogStream::sendNotice( ) << "Resume: restored tokens after the reload" << endl;
 }

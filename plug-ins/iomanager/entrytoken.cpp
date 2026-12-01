@@ -83,6 +83,45 @@ static void entry_purge()
     }
 }
 
+void entry_tokens_dump(Json::Value &out)
+{
+    entry_purge();
+
+    for (TokenMap::const_iterator t = tokens.begin(); t != tokens.end(); t++) {
+        Json::Value e;
+        e["token"] = t->first;
+        e["account"] = t->second.account;
+        e["name"] = t->second.name;
+        e["expires"] = (Json::Int64)t->second.expires;
+        out.append(e);
+    }
+}
+
+void entry_tokens_restore(const Json::Value &in)
+{
+    if (!in.isArray())
+        return;
+
+    time_t now = time(0);
+
+    for (Json::Value::ArrayIndex i = 0; i < in.size(); i++) {
+        const Json::Value &e = in[i];
+        if (!e.isObject())
+            continue;
+
+        DLString token = e.get("token", "").asString();
+        EntryEntry entry;
+        entry.account = e.get("account", "").asString();
+        entry.name = e.get("name", "").asString();
+        entry.expires = (time_t)e.get("expires", 0).asInt64();
+
+        if (token.empty() || entry.account.empty() || entry.name.empty() || entry.expires <= now)
+            continue;
+
+        tokens[token] = entry;
+    }
+}
+
 /* 128 bits out of the kernel, the same reasoning as resume_random: number_range()
  * is a seeded game die reused for loot and has no business minting something that
  * stands in for a password. */
