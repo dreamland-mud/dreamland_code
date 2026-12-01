@@ -3,7 +3,6 @@
 #include <time.h>
 #include <map>
 
-#include "accountwall.h"
 #include "resume.h"
 #include "interprethandler.h"
 #include "defaultbufferhandler.h"
@@ -217,15 +216,6 @@ ResumeResult resume_attach(Descriptor *d, const DLString &token)
     if (!twin) {
         LogStream::sendNotice() << "Resume: " << d->host << " has a token for "
                                 << name << ", who is no longer in the world" << endl;
-        return RESUME_FINAL;
-    }
-
-    /* The account wall: a dropped link ends the session of a walled character
-     * (its first one, or one begun before the deadline), so the way back in is
-     * the login, where the wall stands before the reconnect. */
-    if (account_wall_applies(name)) {
-        LogStream::sendNotice() << "Resume: " << d->host << " has a token for "
-                                << name << ", who is behind the account wall -- sent to the login" << endl;
         return RESUME_FINAL;
     }
 

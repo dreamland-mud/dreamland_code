@@ -30,7 +30,6 @@
 #include "linkingcode.h"
 #include "accountwall.h"
 #include "emailcode.h"
-#include "commandmanager.h"
 #include "room.h"
 #include "object.h"
 #include "configurable.h"
@@ -62,21 +61,26 @@ bool password_check( PCMemoryInterface *pci, const DLString &input );
 using namespace std;
 
 /*
- * Login sessions that proved the password of a saved character (checkPassword),
- * keyed by descriptor, valued by that character's name. The account wall's NMIs
- * act only for a descriptor listed here under the same name: before the password
- * the nanny's login shell already carries whatever name was typed, so the name
- * alone proves nothing. Dropped when the descriptor starts, closes or enters the
- * world.
+ * This descriptor's nanny handler, the keeper of the password proof.
  */
-static map<Descriptor *, DLString> passwordProven;
-
-static void password_proven_drop( Descriptor *d )
+static NannyHandler::Pointer nanny_of( Descriptor *d )
 {
-    if (d)
-        passwordProven.erase( d );
+    if (!d)
+        return NannyHandler::Pointer( );
+
+    for (handle_input_t::iterator i = d->handle_input.begin( ); i != d->handle_input.end( ); i++) {
+        NannyHandler::Pointer nh = i->getDynamicPointer<NannyHandler>( );
+        if (nh)
+            return nh;
+    }
+    return NannyHandler::Pointer( );
 }
 
+/*
+ * Did this login prove the password of the saved character it now carries?
+ * Before the password the nanny's login shell already carries whatever name
+ * was typed, so the name alone proves nothing.
+ */
 static bool password_proven( PCharacter *ch )
 {
     Descriptor *d = ch->desc;
@@ -84,8 +88,8 @@ static bool password_proven( PCharacter *ch )
     if (!d || d->connected != CON_NANNY)
         return false;
 
-    map<Descriptor *, DLString>::const_iterator i = passwordProven.find( d );
-    if (i == passwordProven.end( ) || i->second != ch->getName( ))
+    NannyHandler::Pointer nh = nanny_of( d );
+    if (!nh || nh->provenName.getValue( ).empty( ) || nh->provenName.getValue( ) != ch->getName( ))
         return false;
 
     return PCharacterManager::find( ch->getName( ) ) != 0;
@@ -132,8 +136,6 @@ void NannyHandler::close( Descriptor *d )
 {
     Character *ch = d->character;
 
-    password_proven_drop( d );
-
     if (ch) {
         LogStream::sendWarning( ) << "Closing nanny link to " << ch->getPC()->getName( ) << '.' << endl;
         extractNewbie(ch);
@@ -145,7 +147,6 @@ void NannyHandler::init( Descriptor *d )
 {
     NannyHandler *nanny = new NannyHandler;
     
-    password_proven_drop( d );
     d->handle_input.clear( );
     d->handle_input.push_front( nanny );
 
@@ -408,8 +409,9 @@ NMI_INVOKE( NannyHandler, checkPassword, "" )
     if (!password_check( ch, passwd ))
         return Register( false );
 
-    if (ch->desc)
-        passwordProven[ch->desc] = ch->getName( );
+    NannyHandler::Pointer nh = nanny_of( ch->desc );
+    if (nh)
+        nh->provenName.setValue( ch->getName( ) );
     return Register( true );
 }
 
@@ -423,7 +425,6 @@ NMI_INVOKE( NannyHandler, link, "" )
     char_from_list( ch, &newbie_list );
     char_to_list( ch, &char_list );
 
-    password_proven_drop( ch->desc );
     InterpretHandler::init( ch->desc );
     return Register( );
 }
@@ -633,15 +634,18 @@ NMI_INVOKE( NannyHandler, accountWallDeadline, "(): дата стены акка
  * "link" (a code for the bots), "email" with one address word (a code by mail),
  * "code" with one code word (the digits from the letter). The `account` command
  * is not a nanny command, and must not become one: at the name prompt the login
- * shell already carries the typed name, password or not. So the wall runs it
- * here, in these three shapes only, for a walled character whose password this
- * descriptor proved. Returns true when the command ran.
+ * shell already carries the typed name, password or not. So the wall runs the
+ * command's own functions (comm registers them, accountwall.h), in these three
+ * shapes only, for a walled character whose password this login proved.
+ * Returns "" when nothing ran (no proof, not walled, a bad shape, or comm not
+ * loaded: the wall tells the player to log in again), "sent" when a code was
+ * mailed, "ok" otherwise.
  */
-NMI_INVOKE( NannyHandler, accountWallRun, "(ch, action, arg): стена аккаунтов после пароля: аккаунт связать (link), аккаунт почта arg (email), аккаунт код arg (code); true, если команда выполнена" )
+NMI_INVOKE( NannyHandler, accountWallRun, "(ch, action, arg): стена аккаунтов после пароля: аккаунт связать (link), аккаунт почта arg (email), аккаунт код arg (code); \"\" -- не выполнено, \"sent\" -- код отправлен на почту, \"ok\" -- выполнено" )
 {
     PCharacter *ch = getPlayer( args );
     RegisterList::const_iterator i = args.begin( );
-    DLString action, arg, line;
+    DLString action, arg;
 
     if (++i == args.end( ))
         throw Scripting::NotEnoughArgumentsException( );
@@ -650,22 +654,20 @@ NMI_INVOKE( NannyHandler, accountWallRun, "(ch, action, arg): стена акк�
         arg = i->toString( );
 
     if (!password_proven( ch ) || !account_wall_applies( ch->getName( ) ))
-        return Register( false );
+        return DLString::emptyString;
 
-    if (action == "link")
-        line = "link";
-    else if ((action == "email" || action == "code")
-             && !arg.empty( ) && arg.find_first_of( " \t" ) == DLString::npos)
-        line = action + " " + arg;
-    else
-        return Register( false );
+    if (action != "link") {
+        if (action != "email" && action != "code")
+            return DLString::emptyString;
+        if (arg.empty( ) || arg.find_first_of( " \t" ) != DLString::npos)
+            return DLString::emptyString;
+    }
 
-    Command::Pointer cmd = commandManager->findExact( "account" );
-    if (!cmd)
-        return Register( false );
+    AccountWallRunner runner = account_wall_runner( );
+    if (!runner)
+        return DLString::emptyString;
 
-    cmd->entryPoint( ch, line );
-    return Register( true );
+    return runner( ch, action, arg );
 }
 
 /*

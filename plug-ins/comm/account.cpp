@@ -23,6 +23,8 @@
 #include "rpccommandmanager.h"
 #include "resume.h"
 #include "entrytoken.h"
+#include "accountwall.h"
+#include "plugininitializer.h"
 #include "fight_extract.h"
 #include "clanreference.h"
 #include "skillreference.h"
@@ -859,23 +861,23 @@ static void account_email_attach(PCharacter *ch, const DLString &email)
 // `account email <addr>`: mint a 6-digit code, mail it, and wait for `account code`.
 // Gated dark like `account link` (immortals bypass) so it ships without offering a
 // flow the playerbase cannot finish yet.
-static void account_email_request(PCharacter *ch, const DLString &rawAddr)
+static bool account_email_request(PCharacter *ch, const DLString &rawAddr)
 {
     if (!LinkingCode::mintingEnabled() && !ch->is_immortal()) {
         ch->pecho(_("Привязка аккаунтов скоро откроется. Немного терпения."));
-        return;
+        return false;
     }
 
     if (rawAddr.empty()) {
         ch->pecho(_("Укажи адрес почты, например: {yаккаунт почта name@example.com{x."));
-        return;
+        return false;
     }
 
     DLString email = rawAddr;
     email.toLower();
     if (!account_is_ascii_email(email)) {
         ch->pecho(_("Это не похоже на адрес почты. Только латиницей, например: {Wname@example.com{x."));
-        return;
+        return false;
     }
 
     // Each request queues a real email; slow a mortal down so the command can't be
@@ -897,7 +899,7 @@ static void account_email_request(PCharacter *ch, const DLString &rawAddr)
         // this address already owns: point at the mail-free path.
         if (!AccountManager::findByIdentity("email", email).empty())
             ch->pecho(_("Добавляешь персонажа к своему аккаунту? Почта не нужна: набери {yаккаунт связать{x этим персонажем и введи код персонажем, который уже на аккаунте: {yаккаунт код{x <код>."));
-        return;
+        return false;
     }
 
     // send_email does not strip markup (N2), so keep subject and body plain -- no
@@ -922,6 +924,7 @@ static void account_email_request(PCharacter *ch, const DLString &rawAddr)
 
     ch->pecho(_("Код подтверждения отправлен на {W%1$s{x. Он живет 10 минут -- введи {yаккаунт код{x <шесть цифр>."),
               email.c_str());
+    return true;
 }
 
 // `account code DL-XXXXX`, typed by a char already on an account: the linking code
@@ -1049,6 +1052,42 @@ static void account_email_verify_cmd(PCharacter *ch, const DLString &rawCode)
 
     account_email_attach(ch, email);
 }
+
+// The account wall's doors (iomanager accountwall.h): the nanny runs link, email
+// and code through here after the password, for a character still in the login
+// shell. Returns "sent" when a code was mailed, "ok" otherwise.
+static DLString account_wall_run(PCharacter *ch, const DLString &action, const DLString &arg)
+{
+    if (action == "link") {
+        account_link(ch);
+        return "ok";
+    }
+    if (action == "email")
+        return account_email_request(ch, arg) ? "sent" : "ok";
+    if (action == "code") {
+        account_email_verify_cmd(ch, arg);
+        return "ok";
+    }
+    return DLString::emptyString;
+}
+
+class AccountWallDoors : public Plugin {
+public:
+    typedef ::Pointer<AccountWallDoors> Pointer;
+
+protected:
+    virtual void initialization()
+    {
+        account_wall_set_runner(account_wall_run);
+    }
+
+    virtual void destruction()
+    {
+        account_wall_set_runner(0);
+    }
+};
+
+PluginInitializer<AccountWallDoors> initAccountWallDoors;
 
 // `account profile` -- the public web page at dreamland.rocks/player/<id>:
 // status, on|off for the whole account, hide|show for one character.

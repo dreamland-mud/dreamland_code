@@ -63,6 +63,18 @@ CONFIGURABLE_LOADED(config, accounts)
                             << " (" << wallDeadline << ")" << endl;
 }
 
+static AccountWallRunner wallRunner = 0;
+
+void account_wall_set_runner(AccountWallRunner runner)
+{
+    wallRunner = runner;
+}
+
+AccountWallRunner account_wall_runner()
+{
+    return wallRunner;
+}
+
 time_t account_wall_deadline()
 {
     return wallDeadline;
