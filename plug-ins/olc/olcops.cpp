@@ -1666,7 +1666,7 @@ static DLString home_owner_refusal(DLString &owner)
  *  dry run only, to preview the first build: a dry run writes nothing. The
  *  first room (its vnum is the plot) and a key copied from a build catalog
  *  key are made, then the door on both sides, straight on the prototypes:
- *  nothing between the creates and the door can fail. Nobody owns two homes.
+ *  nothing between the creates and the door can fail. No account owns two homes.
  *  The key attribute (mkey) is the caller's next step. */
 static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                        DLString &error)
@@ -1725,15 +1725,29 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
         return false;
     }
 
+    // One home per account, as 'home transfer' holds it: the build service
+    // checks the account before it claims, a hand-run claim for an alt must
+    // not slip past that.
+    DLString account = AccountManager::accountOf(owner);
     bool planned = false;
     for (auto &p: ctx.plannedPlotOwner)
-        if (p.second ^ owner)
+        if ((p.second ^ owner) || (!account.empty() && AccountManager::accountOf(p.second) == account))
             planned = true;
 
     if (planned || home_plot_of(owner) > 0) {
         error = owner + " already has a home";
         return false;
     }
+
+    std::list<std::pair<PCMemoryInterface *, int> > chars;
+    home_account_plots(account, chars);
+
+    for (auto &c: chars)
+        if (c.second > 0) {
+            error = "the account of " + owner + " already has a home: plot " + DLString(c.second)
+                    + " of " + c.first->getName();
+            return false;
+        }
 
     OBJ_INDEX_DATA *pKey = get_obj_index(key);
     error = template_refusal(pKey, key);
