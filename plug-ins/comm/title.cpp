@@ -11,29 +11,128 @@
 #include "commonattributes.h"
 #include "dreamland.h"
 
-static bool fix_title( PCharacter *ch, DLString &title )
+// Other players read titles in who, look, score and whois, so a title must not
+// carry a link ({h) or text only some clients show ({I). The tag parser
+// (mudtags.cpp, VisibilityTags::run) pairs a brace with the very next
+// character and no tag ever swallows a following brace, so walking brace
+// pairs over the text the parser receives finds every tag exactly.
+//
+// Inputs that must be refused (each one passed an earlier version):
+//   {{/hcquit{x    {{*hcquit{x    {{+hcquit{x    {{/Iw
+//     (the {/ {* {+ deletes glue a new {h or {I together)
+//   {%hcquit{x     {%Iw<r onmouseover=...>{%Ix
+//     (Player::title drops the % and the brace meets the h or I)
+//   {%chcquit{x
+//     (%c prints nothing for a player with no clan)
+// Inputs that must still pass: colours, {{, {1 {2, {l {n {s {S {A {T {F, %c %C %a.
+
+// Stands in for a %c, %C or %a expansion in the shown text.
+static const char TITLE_EXPANSION = '\001';
+
+// True when the last brace of the title has no partner: it would pair with
+// whatever the caller prints next.
+static bool title_ends_with_lone_brace( const DLString &title )
 {
-    // {h makes a clickable link and {I text only the web client shows: other
-    // players read titles in who and whois, so neither may come from a player.
-    // {{ is a literal brace.
-    for (DLString::size_type i = 0; i + 1 < title.size( ); i++)
-        if (title[i] == '{') {
-            if (title[i + 1] == 'h' || title[i + 1] == 'I') {
-                ch->pecho( _("В титуле нельзя использовать ссылки и скрытый текст.") );
-                return false;
-            }
+    DLString::size_type i = 0;
+
+    while (i < title.size( )) {
+        if (title[i] != '{') {
             i++;
+            continue;
         }
 
-    if (DLString( "{" ).strSuffix( title )
-        && !DLString( "{{" ).strSuffix( title ))
-    {
-        title = String::truncate(title, title.length( ) - 1 );
+        if (i + 1 == title.size( ))
+            return true;
+
+        i += 2;
     }
 
-    title.replaces( "{/", "" );
-    title.replaces( "{*", "" );
-    title.replaces( "{+", "" );
+    return false;
+}
+
+// The text Player::title (player_utils.cpp) emits for a stored title: a %
+// followed by any other character prints that character, a trailing % prints
+// nothing. The %c/%C/%a expansions are game data and become one marker byte.
+static DLString title_shown_form( const DLString &title )
+{
+    DLString shown;
+
+    for (DLString::size_type i = 0; i < title.size( ); i++) {
+        if (title[i] != '%') {
+            shown += title[i];
+            continue;
+        }
+
+        if (++i >= title.size( ))
+            break;
+
+        switch (title[i]) {
+        case 'c':
+        case 'C':
+        case 'a':
+            shown += TITLE_EXPANSION;
+            break;
+        default:
+            shown += title[i];
+            break;
+        }
+    }
+
+    return shown;
+}
+
+// Walk brace pairs over the shown text. Refused: a link, hidden text, the
+// line break, bell and blink codes (deleted from the stored text, so they can
+// only come back through a dropped %), and a brace left open in front of an
+// expansion or at the end, since what it pairs with is not known here.
+static bool title_tags_allowed( const DLString &shown )
+{
+    for (DLString::size_type i = 0; i < shown.size( ); i++) {
+        if (shown[i] != '{')
+            continue;
+
+        if (i + 1 >= shown.size( ))
+            return false;
+
+        switch (shown[i + 1]) {
+        case 'h':
+        case 'I':
+        case '/':
+        case '*':
+        case '+':
+        case TITLE_EXPANSION:
+            return false;
+        }
+
+        i++;
+    }
+
+    return true;
+}
+
+static bool fix_title( PCharacter *ch, DLString &title )
+{
+    // Rewrite first and check last: each delete can glue a new tag together
+    // ({{/h becomes {h). Every pass that changes the title makes it shorter,
+    // so the loop ends.
+    while (true) {
+        DLString before = title;
+
+        if (title_ends_with_lone_brace( title ))
+            title.erase( title.size( ) - 1 );
+
+        title.replaces( "{/", "" );
+        title.replaces( "{*", "" );
+        title.replaces( "{+", "" );
+
+        if (title == before)
+            break;
+    }
+
+    if (!title_tags_allowed( title_shown_form( title ) )) {
+        ch->pecho( _("В титуле нельзя использовать ссылки и скрытый текст.") );
+        return false;
+    }
 
     if (title.colourStrip().size() > 50) {
         ch->pecho( _("Слишком длинный титул.") );
