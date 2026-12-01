@@ -21,7 +21,9 @@
  *     "label": {"en", "ru", "ua"},       the date as players read it (Fenia)
  *     "drill": ["Name", ...]             test characters walled before the date
  *   }
- * A missing or broken file means no wall: it must never lock everyone out.
+ * At boot a missing or broken file means no wall: it must never lock everyone
+ * out. A reload of a broken file keeps the last good value, so the kill switch is
+ * an empty deadline plus a reload, never deleting the file.
  */
 static Json::Value accountsConfig;
 static time_t wallDeadline = 0;

@@ -619,13 +619,6 @@ void AccountManager::clearPendingAttach(const DLString &charName)
     pendingAttach.erase(name);
 }
 
-bool AccountManager::hasPendingAttach(const DLString &charName)
-{
-    DLString name = charName;
-    name.capitalize();
-    return pendingAttach.find(name) != pendingAttach.end();
-}
-
 DLString AccountManager::accountOf(const DLString &charName)
 {
     DLString name = charName;

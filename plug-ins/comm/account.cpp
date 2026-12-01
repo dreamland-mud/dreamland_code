@@ -156,9 +156,18 @@ static const char *DISCORD_BOT_ID = "659914892941328423";    // discord.com/user
 // so a non-empty id here is trustworthy -- the in-game adopt can create/attach an
 // account from it with no linking code. Probe with findAttr (NOT get_json_attribute)
 // so an unlinked char never gets an empty `discord` attr churned into its pfile.
+// At the account wall (CON_NANNY, nannyhandler accountWallRun) ch is the login shell,
+// which carries no attributes: read the saved profile of that name instead.
 static bool char_verified_discord(PCharacter *ch, DLString &discordId, DLString &username)
 {
-    XMLStringAttribute::Pointer attr = ch->getAttributes().findAttr<XMLStringAttribute>("discord");
+    PCMemoryInterface *pci = ch;
+    if (ch->desc && ch->desc->connected == CON_NANNY) {
+        pci = PCharacterManager::find(ch->getName());
+        if (!pci)
+            return false;
+    }
+
+    XMLStringAttribute::Pointer attr = pci->getAttributes().findAttr<XMLStringAttribute>("discord");
     if (!attr)
         return false;
 
@@ -779,27 +788,6 @@ bool account_is_ascii_email(const DLString &s)
 // `config` mirror (unlike telegram/discord), so there is no auto-bind step.
 static void account_email_attach(PCharacter *ch, const DLString &email)
 {
-    // A character still being created in the nanny (its account step) is not on
-    // disk, so attachChar cannot link it yet and create() below would leave an
-    // orphan account. Park the proven address against the creating name, as a bot
-    // redeem does for a pendingCreation code: the nanny commits it on save, and an
-    // abandoned creation drops it (extractNewbie).
-    if (ch->desc && ch->desc->connected == CON_NANNY
-        && PCharacterManager::find(ch->getName()) == 0)
-    {
-        AccountManager::recordPendingAttach(ch->getName(), "email", email, "");
-
-        Json::Value f;
-        f["char"] = ch->getName();
-        f["identity"] = DLString("email:") + email;
-        f["pending"] = true;
-        AccountAudit::record("email_verify", f);
-
-        ch->pecho(_("Почта {W%1$s{x подтверждена. Персонаж войдет в аккаунт, как только будет создан."),
-                  email.c_str());
-        return;
-    }
-
     DLString current = AccountManager::accountOf(ch->getName());
     DLString id = AccountManager::findByIdentity("email", email);
 

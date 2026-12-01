@@ -5,6 +5,8 @@ plugin_INCLUDES = \
 $(INCLUDES_SRC) \
 -I/usr/include/jsoncpp \
 -I$(top_srcdir)/plug-ins/interpret \
+-I$(top_srcdir)/plug-ins/command \
+-I$(top_srcdir)/plug-ins/help \
 -I$(top_srcdir)/plug-ins/loadsave \
 -I$(top_srcdir)/plug-ins/system \
 -I$(top_srcdir)/plug-ins/descriptor \
@@ -63,6 +65,7 @@ libiomanager_la_LIBADD = \
 ../descriptor/libdescriptor.la \
 ../output/liboutput.la \
 ../interpret/libinterpret.la \
+../command/libcommand.la \
 -lcrypto \
 -ljsoncpp
 

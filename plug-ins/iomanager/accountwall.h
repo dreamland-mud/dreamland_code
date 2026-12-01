@@ -7,8 +7,10 @@
 /*
  * The account wall (accounts roadmap Phase 7.2). From the deadline in
  * config/accounts.json on, a mortal character without an account does not
- * enter the world until it links one: the nanny walks it through the link,
- * the backdoor refuses it. Login is blocked, a character is never deleted.
+ * enter the world until it links one: the nanny walks it through the link
+ * after the password, the backdoor refuses it. A brand-new character plays its
+ * first session (creation to quit or droplink) and meets the wall at the next
+ * login. Login is blocked, a character is never deleted.
  */
 
 // Midnight (server time) of wall.deadline, or 0 when none is set.
