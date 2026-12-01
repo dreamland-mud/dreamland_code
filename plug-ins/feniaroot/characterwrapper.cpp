@@ -3538,17 +3538,10 @@ NMI_INVOKE( CharacterWrapper, armorReduction, "(): permille (0..1000) of melee d
 {
     checkTarget();
 
-    if (to_hit_model( ) != 1)
-        return Register(0);
-
-    static const int columns[] = { AC_PIERCE, AC_BASH, AC_SLASH };
-    int level = target->getModifyLevel( );
-    double sum = 0;
-
-    for (int type: columns)
-        sum += to_hit_reduction( GET_DEFENSE(target, type), level, ac_ref_hitroll_eff( level ) );
-
-    return Register((int)lround( sum / 3 * 1000 ));
+    return Register(to_hit_ref_permille( target->getModifyLevel( ),
+                                         GET_DEFENSE(target, AC_PIERCE),
+                                         GET_DEFENSE(target, AC_BASH),
+                                         GET_DEFENSE(target, AC_SLASH) ));
 }
 
 NMI_INVOKE(CharacterWrapper, quaff, "(obj): получить эффекты от пилюли или зелья")

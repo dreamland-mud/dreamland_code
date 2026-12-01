@@ -15,6 +15,8 @@
 #include "magic.h"
 #include "mudtags.h"
 #include "loadsave.h"
+#include "tohit.h"
+#include "stats_apply.h"
 #include "act.h"
 #include "def.h"
 #include "l10n.h"
@@ -166,12 +168,33 @@ static DLString save_apply_line( Affect *paf, Character *subject, lang_t lang )
     return fmt( 0, _("ухудшает {mшанс устоять перед заклинаниями{y на {m%1$s%%{y").getMessage( lang ).c_str( ), num.c_str( ) ) + raw;
 }
 
+/** Armor reads as the change in the share of melee damage it stops against a mob of
+ *  one's own level (Kit 2026-11-07), the raw points in brackets like the save line.
+ *  The affect is already counted in the subject's armor, so the change is with it vs
+ *  without it. APPLY_AC hits every column and is negative-is-good in armor[]. */
+static DLString armor_apply_line( Affect *paf, Character *subject, lang_t lang )
+{
+    int lvl = subject->getModifyLevel( );
+    int p = GET_DEFENSE(subject, AC_PIERCE), b = GET_DEFENSE(subject, AC_BASH), s = GET_DEFENSE(subject, AC_SLASH);
+    int m = paf->modifier;
+    int delta = to_hit_ref_permille( lvl, p, b, s ) - to_hit_ref_permille( lvl, p + m, b + m, s + m );
+    DLString num = saves_permille_text( delta );
+    DLString raw = fmt( 0, " {D[%1$d]{y", -m );
+
+    if (m < 0)
+        return fmt( 0, _("улучшает {mброню{y: гасит на {m%1$s%%{y больше урона").getMessage( lang ).c_str( ), num.c_str( ) ) + raw;
+    return fmt( 0, _("ухудшает {mброню{y: гасит на {m%1$s%%{y меньше урона").getMessage( lang ).c_str( ), num.c_str( ) ) + raw;
+}
+
 DLString AffectOutput::format_affect_location( Affect *paf )
 {
     DLString buf;
 
     if (is_save_apply( paf->location ) && paf->modifier != 0 && subject && saves_model( ) == 1)
         return save_apply_line( paf, subject, lang );
+
+    if (paf->location == APPLY_AC && paf->modifier != 0 && subject && to_hit_model( ) == 1)
+        return armor_apply_line( paf, subject, lang );
     
     if (paf->location != APPLY_NONE) 
         switch (paf->location) {
