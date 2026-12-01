@@ -50,6 +50,7 @@
 #include "loadsave.h"
 #include "pcharactermanager.h"
 #include "pcmemoryinterface.h"
+#include "accountmanager.h"
 #include "merc.h"
 #include "vnum.h"
 #include "def.h"
@@ -1919,6 +1920,18 @@ static bool home_transfer_op(OlcOpContext &ctx, const Json::Value &op, Json::Val
         error = owner + " already has a home: plot " + DLString(own);
         return false;
     }
+
+    // One home per account: a home frozen, a new one built on another
+    // character of the account, then the first undeleted, would give it two.
+    std::list<std::pair<PCMemoryInterface *, int> > chars;
+    home_account_plots(AccountManager::accountOf(owner), chars);
+
+    for (auto &c: chars)
+        if (c.second > 0 && c.second != plot) {
+            error = "the account of " + owner + " already has a home: plot " + DLString(c.second)
+                    + " of " + c.first->getName();
+            return false;
+        }
 
     DLString from = home_owner(pPlot->props);
     // Owned or open is live; anything else (held) the transfer revives.

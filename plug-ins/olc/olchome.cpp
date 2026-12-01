@@ -273,16 +273,28 @@ void home_grant_keys(const std::set<int> &plots, const DLString &owner)
     }
 }
 
-DLString home_heir(const DLString &account)
+void home_account_plots(const DLString &account, std::list<std::pair<PCMemoryInterface *, int> > &chars)
 {
-    PCMemoryInterface *heir = 0;
-
     if (account.empty())
-        return DLString::emptyString;
+        return;
 
     for (auto &name: AccountManager::charsOf(account)) {
         PCMemoryInterface *pci = PCharacterManager::find(name);
-        if (!pci || home_plot_of(pci->getName()) > 0)
+        if (pci)
+            chars.push_back(std::make_pair(pci, home_plot_of(pci->getName())));
+    }
+}
+
+DLString home_heir(const DLString &account)
+{
+    PCMemoryInterface *heir = 0;
+    std::list<std::pair<PCMemoryInterface *, int> > chars;
+
+    home_account_plots(account, chars);
+
+    for (auto &c: chars) {
+        PCMemoryInterface *pci = c.first;
+        if (c.second > 0)
             continue;
 
         if (!heir || pci->getCreated() < heir->getCreated()

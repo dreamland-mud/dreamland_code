@@ -12,10 +12,14 @@
 #define __OLCHOME_H__
 
 #include <set>
+#include <list>
+#include <utility>
 #include "jsoncpp/json/json.h"
 #include "dlstring.h"
 #include "plugin.h"
 #include "eventbus.h"
+
+class PCMemoryInterface;
 
 struct RoomIndexData;
 struct obj_index_data;
@@ -92,6 +96,10 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
 /** The key right (mkey) to every door key of these plots, for the character
  *  named owner. Nothing when there is no such character. */
 void home_grant_keys(const std::set<int> &plots, const DLString &owner);
+
+/** Every character of account (an id, empty = none) with the plot of the
+ *  home it owns, 0 for none. */
+void home_account_plots(const DLString &account, std::list<std::pair<PCMemoryInterface *, int> > &chars);
 
 /** The character of account who inherits a home whose owner was deleted: the
  *  oldest (created first, an unknown date counting as oldest, then by name)
