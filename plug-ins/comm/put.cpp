@@ -17,6 +17,7 @@
 #include "def.h"
 #include "l10n.h"
 #include "item_progs.h"
+#include "dl_ctype.h"
 
 DLString get_pocket_argument( char *arg );
 
@@ -28,6 +29,27 @@ DLString get_pocket_argument( char *arg );
 #define PUT_OBJ_STOP        -1
 #define PUT_OBJ_ERR        0
 #define PUT_OBJ_OK        1
+
+/* Pocket names are shown to everyone who looks into the container, and the
+ * web client carries them inside item menu commands (look.cpp, webitemmanip).
+ * Plain words only: no braces, markup, quotes, commas or $ to break out of
+ * the text or the command list. */
+static const DLString::size_type POCKET_NAME_MAX = 30;
+
+static bool pocket_name_valid( const DLString &pocket )
+{
+    if (pocket.size( ) > POCKET_NAME_MAX)
+        return false;
+
+    for (DLString::size_type i = 0; i < pocket.size( ); i++) {
+        char c = pocket[i];
+
+        if (!dl_isalnum( c ) && c != ' ' && c != '_' && c != '-')
+            return false;
+    }
+
+    return true;
+}
 
 static bool oprog_cant_put( Character *ch, Object *obj, Object *container,
                             const char *pocket, bool verbose )
@@ -404,6 +426,12 @@ CMDRUNP( put )
     
     if (!can_put_into( ch, container, pocket ))
         return;
+
+    if (!pocket.empty( ) && !pocket_name_valid( pocket )) {
+        ch->pecho( _("В названии кармана могут быть только буквы, цифры, пробелы, знаки _ и -, не больше %1$d символов."),
+                   (int)POCKET_NAME_MAX );
+        return;
+    }
 
     if (!arg_is_alldot( arg1 ))
     {

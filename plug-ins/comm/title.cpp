@@ -24,6 +24,9 @@
 //     (Player::title drops the % and the brace meets the h or I)
 //   {%chcquit{x
 //     (%c prints nothing for a player with no clan)
+//   x{% %
+//     (shown as "x{ ": the compact who strips the space and the brace
+//      pairs with its {x; a typed "x{ " loses the space and the brace)
 // Inputs that must still pass: colours, {{, {1 {2, {l {n {s {S {A {T {F, %c %C %a.
 
 // Stands in for a %c, %C or %a expansion in the shown text.
@@ -115,8 +118,15 @@ static bool fix_title( PCharacter *ch, DLString &title )
     // Rewrite first and check last: each delete can glue a new tag together
     // ({{/h becomes {h). Every pass that changes the title makes it shorter,
     // so the loop ends.
+    //
+    // Trailing spaces go too: the compact (screen reader) who strips them
+    // from the shown title, and a brace they leave at the end pairs with the
+    // {x printed after it. A delete can expose a new trailing space, so the
+    // strip runs on every pass.
     while (true) {
         DLString before = title;
+
+        title.stripRightWhiteSpace( );
 
         if (title_ends_with_lone_brace( title ))
             title.erase( title.size( ) - 1 );
@@ -129,7 +139,12 @@ static bool fix_title( PCharacter *ch, DLString &title )
             break;
     }
 
-    if (!title_tags_allowed( title_shown_form( title ) )) {
+    // A dropped % can still leave a space at the end of the shown text
+    // ({% % shows as "{ "): check it the way the compact who prints it.
+    DLString shown = title_shown_form( title );
+    shown.stripRightWhiteSpace( );
+
+    if (!title_tags_allowed( shown )) {
         ch->pecho( _("В титуле нельзя использовать ссылки и скрытый текст.") );
         return false;
     }
