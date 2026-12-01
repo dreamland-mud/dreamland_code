@@ -7,6 +7,28 @@
 #include "def.h"
 
 /**
+ * The web client refuses a link whose command holds '[', ']' or ',' or whose
+ * label holds '[' or ']': such a part could swallow another link's opener.
+ * Brackets are dropped from a label. A command that holds one is never
+ * changed (it would send something else): the link becomes its plain label.
+ */
+static DLString web_cmd_label(const DLString &see)
+{
+    DLString out;
+    DLString plain = see.colourStrip();
+
+    for (DLString::size_type i = 0; i < plain.size(); i++)
+        if (plain[i] != '[' && plain[i] != ']')
+            out += plain[i];
+    return out;
+}
+
+static bool web_cmd_ok(const DLString &cmd)
+{
+    return cmd.find_first_of("[],") == DLString::npos;
+}
+
+/**
  * Create command tag in the form of [cmd=...,see=...,nonce=...],
  * which is going to become a clickable action link in webcilent.
  * The client will compare nonce with the one communicated to it in
@@ -20,7 +42,11 @@ DLString web_cmd(Descriptor *d, const DLString &cmd, const DLString &seeFmt)
     if (!is_websock(d))
         return seeFmt;
 
-    buf << "[cmd=" << cmd.colourStrip() << ",see=" << seeFmt.colourStrip() << ",nonce=" << d->websock.nonce << "]";
+    DLString plainCmd = cmd.colourStrip();
+    if (!web_cmd_ok(plainCmd))
+        return seeFmt;
+
+    buf << "[cmd=" << plainCmd << ",see=" << web_cmd_label(seeFmt) << ",nonce=" << d->websock.nonce << "]";
     return buf.str();
 }
 
@@ -34,7 +60,10 @@ DLString web_cmd_placeholder(const DLString &_cmd, const DLString &_seeFmt, cons
 {
     ostringstream buf;
     DLString cmd = _cmd.colourStrip();
-    DLString seeFmt = _seeFmt.colourStrip();
+    DLString seeFmt = web_cmd_label(_seeFmt);
+
+    if (!web_cmd_ok(cmd))
+        return _seeFmt;
     
     buf << "{Iw[cmd=" << cmd << ",see=" << seeFmt << ",nonce=" << placeholder << "]"
         << "{IW" << seeFmt << "{Ix";
