@@ -26,6 +26,8 @@
 #include "pcharactermemory.h"
 #include "pcharacter.h"
 #include "commonattributes.h"
+#include "accountmanager.h"
+#include "charevents.h"
 
 #include "fread_utils.h"
 #include "dreamland.h"
@@ -385,6 +387,10 @@ void PCharacterManager::rename( const DLString& oldName, const DLString& newName
 
             web_char_files_move( oldNameLower, newNameLower, DLString::emptyString );
 
+            // C++ records keyed on the name (player homes) follow it.
+            if (eventBus)
+                eventBus->publish( CharRenamedEvent( oldName, newName ) );
+
             // Let scripts move their own name-keyed records along.
             gprog( "onCharRename", "ss", oldNameLower.c_str( ), newNameLower.c_str( ) );
         }
@@ -543,6 +549,9 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
         pfRememberDeleted( name, nonce, lastAccess );
     }
 
+    // Read while the playerbase still knows the name: the account link rides the pfile.
+    DLString account = AccountManager::accountOf( name );
+
     PCharacterManager::remove( name );
 
     // Drop the object-bank cell tree too, so a freed name can't inherit the
@@ -554,10 +563,32 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
     // Retired with the same nonce as the pfile, never loaded again.
     web_char_files_move( name, name, ".delete." + nonce );
 
+    // C++ records keyed on the name (player homes) go to the account or freeze.
+    if (eventBus)
+        eventBus->publish( CharDeletedEvent( name, account ) );
+
     // Same for name-keyed records in scripts: a freed name starts clean.
     gprog( "onCharDelete", "s", name.c_str( ) );
 
     return true;
+}
+
+CharDeletedEvent::CharDeletedEvent( const DLString &name, const DLString &account )
+    : name( name ), account( account )
+{
+}
+
+CharDeletedEvent::~CharDeletedEvent( )
+{
+}
+
+CharRenamedEvent::CharRenamedEvent( const DLString &oldName, const DLString &newName )
+    : oldName( oldName ), newName( newName )
+{
+}
+
+CharRenamedEvent::~CharRenamedEvent( )
+{
 }
 
 bool PCharacterManager::pfRemort ( PCharacter* pch )

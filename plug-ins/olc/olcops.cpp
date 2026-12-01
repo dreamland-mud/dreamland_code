@@ -486,11 +486,19 @@ static bool run_on_state(::Pointer<State> state, OlcOpContext &ctx, OlcOpLine &l
     std::string::size_type mark = capture_mark(ctx);
 
     DLString refusal;
+    // The interpreter runs the room's, the objects' and the characters'
+    // command triggers before the editor: one may have taken the line or
+    // moved the actor off the fenced room. Nothing was edited then, and a
+    // player batch must not read as built.
+    bool lost = false;
 
     state->OLCState::attach(ctx.ch);
     try {
         state->handle(ctx.ch->desc, &buf[0]);
-        if (name != "show" && (commitAlways || state->lastChanged)) {
+        // The next op points the actor at another room, the end deletes it.
+        olc_servlet_unplace_char(ctx.ch);
+        lost = ctx.policy == OLC_POLICY_PLAYER && !state->reached;
+        if (!lost && name != "show" && (commitAlways || state->lastChanged)) {
             if (commitRefusal)
                 refusal = commitRefusal();
             if (refusal.empty())
@@ -510,6 +518,11 @@ static bool run_on_state(::Pointer<State> state, OlcOpContext &ctx, OlcOpLine &l
     // The state is a copy: dropping it uncommitted changes nothing.
     if (!refusal.empty()) {
         error = refusal;
+        return false;
+    }
+
+    if (lost) {
+        error = name + " did not reach the editor: a command trigger took it or moved the actor";
         return false;
     }
 
@@ -2118,6 +2131,11 @@ static DLString player_refusal(OlcOpContext &ctx, const DLString &kind, int vnum
         return DLString::emptyString;
 
     if (base == "ed") {
+        // The key leaves the house in a pocket, and an extra description on
+        // a carried item answers 'look <word>' before the holder's own items.
+        if (kind == "obj" && obj_type(ctx, vnum) == ITEM_KEY)
+            return "The key of the home takes no extra descriptions";
+
         if ((first != "paste" && first != "delete") || rest.empty())
             return cmd + " takes paste or delete and a keyword";
 
@@ -2734,6 +2752,8 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
         // No original room: a throwing subcommand's detach returns early
         // instead of moving the actor.
         sr->originalRoom.setValue(0);
+        if (ctx.policy == OLC_POLICY_PLAYER)
+            sr->fenceRoom = vnum;
         if (!run_on_state(sr, ctx, line, pRoom->behaviors, res, error))
             return false;
 

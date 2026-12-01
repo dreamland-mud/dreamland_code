@@ -1,7 +1,10 @@
+#include <ctype.h>
+
 #include "olcservlet.h"
 #include "capturebufferhandler.h"
 #include "pcharacter.h"
 #include "descriptor.h"
+#include "loadsave.h"
 #include "merc.h"
 #include "sedit.h"
 #include "arg_utils.h"
@@ -31,8 +34,26 @@ PCharacter * olc_servlet_setup_char(Room *room, CaptureBufferHandler *&capture)
     return ch;
 }
 
+void olc_servlet_unplace_char(PCharacter *ch)
+{
+    Room *room = ch->in_room;
+    if (!room)
+        return;
+
+    for (Character *rch = room->people; rch; rch = rch->next_in_room)
+        if (rch == ch) {
+            char_from_room(ch);
+            // The interpreter of the next op reads the actor's room.
+            ch->in_room = room;
+            return;
+        }
+}
+
 void olc_servlet_cleanup_char(PCharacter *ch)
 {
+    // Deleted next: a room list must not keep it.
+    olc_servlet_unplace_char(ch);
+
     Descriptor *d = ch->desc;
     ch->desc = 0;
     ch->in_room = 0;
@@ -135,6 +156,8 @@ DLString olc_room_to_xml(RoomIndexData *pRoom)
  *       profile (immortal|agent|player, default agent; player = the home
  *       builder's fence, olcops.cpp player_refusal, and needs actor),
  *       actor (name for the journal; for player, the home owner's name)
+ *       A dryRun that is no boolean, a dry run flag under another spelling
+ *       (dry_run) or a profile that is no string is refused with 400.
  *
  * Example: Russian room name and an object short description in one batch
  *   curl -s 'http://localhost:1235/olc' -d '{"token":"<secret>","bottype":"telegram","args":{"ops":[
@@ -163,8 +186,13 @@ static void olc_ops_servlet(HttpRequest &request, HttpResponse &response)
         return;
     }
 
+    // Fail closed: a profile that is no string, or a dry run flag that is
+    // misspelt or no boolean, would run the batch as agent or for real.
     DLString profile = "agent";
-    servlet_get_arg(params, "profile", profile);
+    if (args.isMember("profile") && (!args["profile"].isString() || !servlet_get_arg(params, "profile", profile))) {
+        servlet_response_400(response, "args.profile must be immortal, agent or player");
+        return;
+    }
 
     OlcPolicy policy;
     if (!OlcOps::policyLookup(profile, policy)) {
@@ -172,7 +200,24 @@ static void olc_ops_servlet(HttpRequest &request, HttpResponse &response)
         return;
     }
 
-    bool dryRun = args.isMember("dryRun") && args["dryRun"].isBool() && args["dryRun"].asBool();
+    for (auto &key: args.getMemberNames()) {
+        DLString folded;
+        for (char c: key)
+            if (c != '_' && c != '-')
+                folded += (char)tolower((unsigned char)c);
+
+        if (folded == "dryrun" && key != "dryRun") {
+            servlet_response_400(response, "args." + key + ": the dry run flag is args.dryRun");
+            return;
+        }
+    }
+
+    if (args.isMember("dryRun") && !args["dryRun"].isBool()) {
+        servlet_response_400(response, "args.dryRun must be true or false");
+        return;
+    }
+
+    bool dryRun = args.isMember("dryRun") && args["dryRun"].asBool();
     bool verbose = args.isMember("verbose") && args["verbose"].isBool() && args["verbose"].asBool();
     bool save = args.isMember("save") && args["save"].isBool() && args["save"].asBool();
     bool strict = args.isMember("strict") && args["strict"].isBool() && args["strict"].asBool();

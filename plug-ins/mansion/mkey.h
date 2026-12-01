@@ -15,6 +15,13 @@
 
 #include "commandplugin.h"
 
+class PCMemoryInterface;
+
+/** Let a character buy copies of the key with this vnum at the key maker
+ *  (the mkey attribute) and save the profile, online or not. False when the
+ *  character already had that key. */
+bool mansion_key_grant( PCMemoryInterface *pci, int vnum );
+
 class MKey : public CommandPlugin {
 XML_OBJECT
 public:

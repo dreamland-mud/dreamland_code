@@ -2,12 +2,21 @@
  * Player homes (OLC phase 5): see olchome.h.
  */
 #include "olchome.h"
+#include "olcops.h"
 #include "redit.h"
 #include "room.h"
 #include "area.h"
 #include "objectfactory.h"
+#include "pcharactermanager.h"
+#include "pcmemoryinterface.h"
+#include "accountmanager.h"
+#include "charevents.h"
+#include "mkey.h"
+#include "logstream.h"
 #include "merc.h"
 #include "def.h"
+
+bool save_xmlarea(struct area_file *af, Character *ch);
 
 /** A prop value as a string: OLC writes strings, a Fenia write may leave a number. */
 static DLString prop_string(const Json::Value &v)
@@ -162,4 +171,147 @@ DLString home_doorstep_refusal(RoomIndexData *pRoom)
         return "room " + DLString(pRoom->vnum) + " is a home, not a street";
 
     return DLString::emptyString;
+}
+
+void home_plots_of(const DLString &owner, std::set<int> &plots)
+{
+    if (owner.empty())
+        return;
+
+    for (auto &r: roomIndexMap) {
+        int plot = home_any_plot(r.second->props);
+        if (plot > 0 && (home_owner(r.second->props) ^ owner))
+            plots.insert(plot);
+    }
+}
+
+/** A stamped prototype's owner rewritten; an empty one freezes the home. */
+static void home_restamp(Json::Value &props, const DLString &owner)
+{
+    Json::Value &m = props["mansion"];
+
+    m["owner"] = owner;
+    if (owner.empty())
+        m["state"] = "held";
+}
+
+void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to,
+                   const DLString &source)
+{
+    DLString what = to.empty() ? DLString("held, owner " + from + " gone")
+                               : DLString("owner " + from + " -> " + to);
+    std::set<AreaIndexData *> areas;
+
+    for (int plot: plots) {
+        std::set<int> rooms, objs;
+        home_plot_rooms(plot, rooms);
+        home_plot_objs(plot, objs, true);
+
+        for (int vnum: rooms) {
+            RoomIndexData *pRoom = get_room_index(vnum);
+            home_restamp(pRoom->props, to);
+            areas.insert(pRoom->areaIndex);
+            olc_journal("engine", "engine", source, "room", vnum, "home", what);
+        }
+
+        for (int vnum: objs) {
+            OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
+            home_restamp(pObj->props, to);
+            if (pObj->area)
+                areas.insert(pObj->area);
+            olc_journal("engine", "engine", source, "obj", vnum, "home", what);
+        }
+
+        LogStream::sendNotice() << "homes: plot " << plot << " " << what << " (" << source << ")" << endl;
+    }
+
+    // Saved now, not at the next autosave: a crash in between would hand the
+    // home back to the old name at boot. A failed save stays marked changed,
+    // so the minute autosave tries again.
+    for (auto pArea: areas) {
+        pArea->changed = true;
+        if (!save_xmlarea(pArea->area_file, 0))
+            LogStream::sendError() << "homes: cannot save " << pArea->area_file->file_name << endl;
+    }
+}
+
+DLString home_heir(const DLString &account)
+{
+    PCMemoryInterface *heir = 0;
+
+    if (account.empty())
+        return DLString::emptyString;
+
+    for (auto &name: AccountManager::charsOf(account)) {
+        PCMemoryInterface *pci = PCharacterManager::find(name);
+        if (!pci || home_plot_of(pci->getName()) > 0)
+            continue;
+
+        if (!heir || pci->getCreated() < heir->getCreated()
+            || (pci->getCreated() == heir->getCreated() && pci->getName() < heir->getName()))
+            heir = pci;
+    }
+
+    return heir ? heir->getName() : DLString::emptyString;
+}
+
+/** The homes of a deleted character go to its account's heir, with the key
+ *  right of each door, or freeze. */
+static void home_owner_deleted(const DLString &name, const DLString &account)
+{
+    std::set<int> plots;
+    home_plots_of(name, plots);
+    if (plots.empty())
+        return;
+
+    DLString heir = home_heir(account);
+    home_transfer(plots, name, heir, "delete");
+
+    PCMemoryInterface *pci = heir.empty() ? 0 : PCharacterManager::find(heir);
+    if (!pci)
+        return;
+
+    for (int plot: plots) {
+        std::set<int> objs;
+        home_plot_objs(plot, objs);
+
+        for (int vnum: objs)
+            if (get_obj_index(vnum)->item_type == ITEM_KEY)
+                mansion_key_grant(pci, vnum);
+    }
+}
+
+void HomeOwnerFollower::initialization()
+{
+    eventBus->subscribe(typeid(CharRenamedEvent), Pointer(this));
+    eventBus->subscribe(typeid(CharDeletedEvent), Pointer(this));
+}
+
+void HomeOwnerFollower::destruction()
+{
+    eventBus->unsubscribe(typeid(CharRenamedEvent), Pointer(this));
+    eventBus->unsubscribe(typeid(CharDeletedEvent), Pointer(this));
+}
+
+void HomeOwnerFollower::handleEvent(const type_index &eventType, const Event &event) const
+{
+    // Runs inside the delete or the rename: whatever goes wrong here must
+    // not stop the rest of it.
+    try {
+        if (eventType == typeid(CharRenamedEvent)) {
+            const CharRenamedEvent &e = static_cast<const CharRenamedEvent &>(event);
+            std::set<int> plots;
+
+            // The profile keeps its attributes, the key right among them.
+            home_plots_of(e.oldName, plots);
+            if (!plots.empty())
+                home_transfer(plots, e.oldName, e.newName, "rename");
+        }
+        else if (eventType == typeid(CharDeletedEvent)) {
+            const CharDeletedEvent &e = static_cast<const CharDeletedEvent &>(event);
+            home_owner_deleted(e.name, e.account);
+        }
+    } catch (const std::exception &ex) {
+        LogStream::sendError() << "homes: owner change failed: " << ex.what() << endl;
+    }
 }

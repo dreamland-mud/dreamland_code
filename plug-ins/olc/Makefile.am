@@ -71,6 +71,7 @@ $(INCLUDES_FIGHT) \
 -I$(top_srcdir)/plug-ins/ed \
 -I$(top_srcdir)/plug-ins/ed/lib \
 -I$(top_srcdir)/plug-ins/servlets \
+-I$(top_srcdir)/plug-ins/mansion \
 $(INCLUDES_SRC) 
 
 
@@ -85,6 +86,7 @@ $(LIBADD_FIGHT) \
 ../updates/libupdates.la \
 ../social/libsocial.la \
 ../servlets/libservlets.la \
+../mansion/libmansion.la \
 -ljsoncpp
 
 olcflags.cpp: olcflags.conf $(top_builddir)/src/olcflags.h

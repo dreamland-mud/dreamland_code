@@ -109,12 +109,15 @@ static DLString lowered(const DLString &text)
     return s;
 }
 
-/** Visible characters: every '{' with the character after it is markup. */
+/** Visible characters: every '{' with the character after it is markup,
+ *  but '{{' prints one brace. */
 static int visible_length(const DLString &text)
 {
     int len = 0;
     for (size_t i = 0; i < text.size(); i++) {
         if (text[i] == '{' && i + 1 < text.size()) {
+            if (text[i + 1] == '{')
+                len++;
             i++;
             continue;
         }

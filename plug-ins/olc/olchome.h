@@ -14,6 +14,8 @@
 #include <set>
 #include "jsoncpp/json/json.h"
 #include "dlstring.h"
+#include "plugin.h"
+#include "eventbus.h"
 
 struct RoomIndexData;
 struct obj_index_data;
@@ -73,5 +75,36 @@ bool home_is_catalog(obj_index_data *pObj);
 /** Why no street door may lead from this room, or an empty string: it must
  *  be in a mansion suburb and not a home room itself. */
 DLString home_doorstep_refusal(RoomIndexData *pRoom);
+
+/** Every phase 5 plot whose rooms name this owner (case does not matter),
+ *  held ones included. A legacy home does not count. */
+void home_plots_of(const DLString &owner, std::set<int> &plots);
+
+/** The plots pass from one owner to another: the owner in every room and
+ *  object prototype of each plot is rewritten, the state kept. An empty to
+ *  freezes them instead: state held, no owner, so the fence and the street
+ *  door answer to nobody. Each prototype is journaled under source and its
+ *  area saved at once. */
+void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to,
+                   const DLString &source);
+
+/** The character of account who inherits a home whose owner was deleted: the
+ *  oldest (created first, an unknown date counting as oldest, then by name)
+ *  that owns no home yet. Empty when there is none. */
+DLString home_heir(const DLString &account);
+
+/** A home is the account's, but its stamp is a character name and the game
+ *  hands names out again. A rename restamps the homes to the new name. A
+ *  delete hands them to the account's heir, who gets the key right (mkey),
+ *  or freezes them when the account has nobody left. Legacy homes are left
+ *  alone. Listens to CharRenamedEvent and CharDeletedEvent (loadsave). */
+class HomeOwnerFollower : public Plugin, public EventHandler {
+public:
+    typedef ::Pointer<HomeOwnerFollower> Pointer;
+
+    virtual void initialization();
+    virtual void destruction();
+    virtual void handleEvent(const type_index &eventType, const Event &event) const;
+};
 
 #endif
