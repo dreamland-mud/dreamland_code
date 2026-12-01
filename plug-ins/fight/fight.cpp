@@ -1168,7 +1168,9 @@ int skill_cost_ref_level( )
 
 int skill_cost_curve( Character *ch, int cost, int bar )
 {
-    if (ch == 0 || ch->is_npc( ))
+    // NPCs ride the curve too: the combat AI pays these costs, and a low mob
+    // paying the level-50 price runs dry after a few casts.
+    if (ch == 0)
         return cost;
 
     return skill_cost_at_level( cost, ch->getRealLevel( ), bar );
