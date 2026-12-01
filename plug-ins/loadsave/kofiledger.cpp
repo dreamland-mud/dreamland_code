@@ -203,6 +203,10 @@ static bool kofi_older(const Json::Value &a, const Json::Value &b)
     return kofi_received(a) < kofi_received(b);
 }
 
+// Txns credited since this plugin loaded whose "applied" write failed
+// (KofiLedger::isStuck).
+static set<DLString> kofiStuck;
+
 // Payer email -> account, learnt from applied subscription entries. Ko-fi renewals
 // arrive without the message the first payment carried, so a subscriber matched
 // once by code or claim keeps matching by the email Ko-fi sends with every payment.
@@ -472,6 +476,7 @@ static ApplyResult kofi_apply(const DLString &txn, Json::Value &entry, const DLS
         if (months == 0)
             return APPLY_NOT_SAVED;
         entry["status"] = "pending";
+        kofiStuck.insert(txn);
         kofi_notify(txn, entry, "credited but the ledger kept it pending");
         return APPLY_STUCK;
     }
@@ -609,6 +614,8 @@ KofiLedger::ClaimResult KofiLedger::credit(const DLString &txn, const DLString &
     DLString status = kofi_str(entry, "status");
     if (status != "unmatched" && status != "manual" && status != "pending")
         return CLAIM_TAKEN;
+    if (status == "pending" && isStuck(txn))
+        return CLAIM_CREDITED;
 
     if (months < 0) {
         // Derive months only from a USD amount; anything else needs them spelled out.
@@ -640,8 +647,14 @@ KofiLedger::ClaimResult KofiLedger::resolve(const DLString &txn, const DLString 
         entry = before;
         return CLAIM_FAILED;
     }
+    kofiStuck.erase(txn);
     kofi_audit("kofi_resolve", txn, entry);
     return CLAIM_OK;
+}
+
+bool KofiLedger::isStuck(const DLString &txn)
+{
+    return kofiStuck.count(txn) > 0;
 }
 
 list<Json::Value> KofiLedger::recentOpen(int limit)

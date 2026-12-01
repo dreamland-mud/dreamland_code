@@ -1197,7 +1197,8 @@ static void account_kofi_list(PCharacter *ch)
         Json::Value acc = e.get("account", Json::Value());
         // from_name is payer-typed: escape it before the mudtag renderer. The
         // email is a match key only and is never shown.
-        ch->pecho("  %1$s {W%2$s%3$s{x %4$s %5$s %6$s from '%7$s'%8$s, txn %9$s",
+        DLString txn = e.get("txn", "").asString();
+        ch->pecho("  %1$s {W%2$s%3$s{x %4$s %5$s %6$s from '%7$s'%8$s, txn %9$s%10$s",
                   Date::getTimeAsString(when, "%Y-%m-%d %H:%M").c_str(),
                   e.get("status", "").asString().c_str(),
                   note.isString() ? ("/" + note.asString()).c_str() : "",
@@ -1206,7 +1207,8 @@ static void account_kofi_list(PCharacter *ch)
                   p.get("currency", "").asString().c_str(),
                   AccountManager::echoSafe(p.get("from_name", "").asString()).c_str(),
                   acc.isString() ? (", account " + acc.asString()).c_str() : "",
-                  e.get("txn", "").asString().c_str());
+                  txn.c_str(),
+                  KofiLedger::isStuck(txn) ? " {R(credited this boot, resolve it){x" : "");
     }
     ch->pecho("Pending = a credit was in flight: check the account before you credit or resolve it.");
     ch->pecho("account kofi credit <txn> <account id> [months] | account kofi resolve <txn>");
@@ -1219,6 +1221,7 @@ static const char *kofi_result_text(KofiLedger::ClaimResult r)
     case KofiLedger::CLAIM_TAKEN:       return "the entry is not in a state this command handles";
     case KofiLedger::CLAIM_FAILED:      return "the write failed, see the log";
     case KofiLedger::CLAIM_BAD_AMOUNT:  return "amount is malformed or not USD -- give the months";
+    case KofiLedger::CLAIM_CREDITED:    return "already credited this boot, only the ledger write failed -- resolve it instead (wrong account? resolve, then extend the right one by hand)";
     default:                            return "done";
     }
 }
