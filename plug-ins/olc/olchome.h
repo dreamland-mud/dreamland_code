@@ -101,6 +101,12 @@ void home_grant_keys(const std::set<int> &plots, const DLString &owner);
  *  home it owns, 0 for none. */
 void home_account_plots(const DLString &account, std::list<std::pair<PCMemoryInterface *, int> > &chars);
 
+/** One home per account: why owner may not take a home, or empty. A home of
+ *  owner or of any character of its account refuses, except one on plot
+ *  exceptPlot (0 = none), the plot a transfer hands over. Every refusal holds
+ *  "already has a home", which the AI worker reads. */
+DLString home_account_refusal(const DLString &owner, int exceptPlot);
+
 /** The character of account who inherits a home whose owner was deleted: the
  *  oldest (created first, an unknown date counting as oldest, then by name)
  *  that owns no home yet. Empty when there is none. */

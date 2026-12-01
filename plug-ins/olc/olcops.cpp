@@ -1727,27 +1727,25 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
 
     // One home per account, as 'home transfer' holds it: the build service
     // checks the account before it claims, a hand-run claim for an alt must
-    // not slip past that.
+    // not slip past that. A dry run has claimed nothing yet, so a claim
+    // planned earlier in the batch counts too.
     DLString account = AccountManager::accountOf(owner);
-    bool planned = false;
-    for (auto &p: ctx.plannedPlotOwner)
-        if ((p.second ^ owner) || (!account.empty() && AccountManager::accountOf(p.second) == account))
-            planned = true;
-
-    if (planned || home_plot_of(owner) > 0) {
-        error = owner + " already has a home";
-        return false;
-    }
-
-    std::list<std::pair<PCMemoryInterface *, int> > chars;
-    home_account_plots(account, chars);
-
-    for (auto &c: chars)
-        if (c.second > 0) {
-            error = "the account of " + owner + " already has a home: plot " + DLString(c.second)
-                    + " of " + c.first->getName();
+    for (auto &p: ctx.plannedPlotOwner) {
+        if (p.second ^ owner) {
+            error = owner + " already has a home planned in this batch: plot " + DLString(p.first);
             return false;
         }
+
+        if (!account.empty() && AccountManager::accountOf(p.second) == account) {
+            error = "the account of " + owner + " already has a home planned in this batch: plot "
+                    + DLString(p.first) + " of " + p.second;
+            return false;
+        }
+    }
+
+    error = home_account_refusal(owner, 0);
+    if (!error.empty())
+        return false;
 
     OBJ_INDEX_DATA *pKey = get_obj_index(key);
     error = template_refusal(pKey, key);
@@ -1929,23 +1927,11 @@ static bool home_transfer_op(OlcOpContext &ctx, const Json::Value &op, Json::Val
     if (!error.empty())
         return false;
 
-    int own = home_plot_of(owner);
-    if (own > 0 && own != plot) {
-        error = owner + " already has a home: plot " + DLString(own);
-        return false;
-    }
-
     // One home per account: a home frozen, a new one built on another
     // character of the account, then the first undeleted, would give it two.
-    std::list<std::pair<PCMemoryInterface *, int> > chars;
-    home_account_plots(AccountManager::accountOf(owner), chars);
-
-    for (auto &c: chars)
-        if (c.second > 0 && c.second != plot) {
-            error = "the account of " + owner + " already has a home: plot " + DLString(c.second)
-                    + " of " + c.first->getName();
-            return false;
-        }
+    error = home_account_refusal(owner, plot);
+    if (!error.empty())
+        return false;
 
     DLString from = home_owner(pPlot->props);
     // Owned or open is live; anything else (held) the transfer revives.
