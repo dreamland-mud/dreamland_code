@@ -57,8 +57,8 @@ int        move_dec( Character *ch );
  * unless open_above_ref is set. bar: SKILL_COST_MANA or SKILL_COST_MOVES. */
 enum { SKILL_COST_MANA, SKILL_COST_MOVES };
 int        skill_cost_at_level( int cost, int level, int bar );
-/* The same for a character: a player by real level. NPCs, charmed pets included,
- * and a null ch pay the configured cost. */
+/* The same for a character, by real level: players, NPCs and charmed pets alike.
+ * A null ch pays the configured cost. */
 int        skill_cost_curve( Character *ch, int cost, int bar );
 /* The level the configured costs are priced at. */
 int        skill_cost_ref_level( );
