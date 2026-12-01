@@ -3976,6 +3976,10 @@ NMI_INVOKE(CharacterWrapper, get_obj_carry_vnum, "(vnum): поиск по вну
 // unworn -- the sage says "put it on" instead of pointing at a route.
 enum { GA_KILL = 0, GA_BUY = 1, GA_PICKUP = 2, GA_QUEST = 3, GA_UNKNOWN = 4, GA_INPACK = 5, GA_REQUEST = 6 };
 
+// A 'suave moose' mob (Masquerade, satyrs) hands what it carries to anyone who
+// says "give, please" and names the item (dreamland_fenia behaviors/suave moose).
+static BehaviorReference bhv_suave_moose( "suave moose" );
+
 // Mobs that make a room "guarded": aggressive, or any kind of assist.
 #define GA_ASSIST_MASK (ASSIST_ALL|ASSIST_ALIGN|ASSIST_RACE|ASSIST_PLAYERS|ASSIST_GUARD|ASSIST_VNUM)
 
@@ -7115,7 +7119,11 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
                         // regression (F2).
                         && !IS_SET( pRoom->room_flags, ROOM_SAFE|ROOM_NO_DAMAGE )
                         && !IS_SET( lastMob->act, ACT_SAFE );
-                    if (canRequest) {
+                    // A suave moose asks no alignment or level, only the magic word. It
+                    // removes a worn item before handing it over, so a noremove one stays.
+                    bool suave = lastMob->behaviors.isSet( bhv_suave_moose )
+                        && !( cmd == 'E' && rpo && IS_SET( rpo->extra_flags, ITEM_NOREMOVE ) );
+                    if (canRequest || suave) {
                         ga_record( acq, a1, GA_REQUEST, lastMob->vnum, roomVnum, 0, roomMax, roomTier );
                         ga_record( acqByHolder[lastMob->vnum], a1, GA_REQUEST, lastMob->vnum, roomVnum, 0, roomMax, roomTier );
                     } else {
