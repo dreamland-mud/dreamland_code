@@ -24,6 +24,27 @@ DLString Manip::toString( lang_t lang ) const
     return cmd->getNameFor( lang ) + " " + args;
 }
 
+// Menu commands carry pocket names and item keywords inside a double-quoted
+// attribute. The mudtags pass turns < and > into entities but leaves & and "
+// alone: a " would end the attribute and add new ones, and a typed &lt;
+// would reach the client as a real <. A brace becomes an entity too: as a
+// brace the tag pass reads a tag ({h, or {x ending the {Iw), and a doubled
+// one prints as a stray brace for telnet readers.
+static DLString attr_escape( const DLString &value )
+{
+    DLString out;
+
+    for (DLString::size_type i = 0; i < value.size( ); i++)
+        switch (value[i]) {
+        case '&': out << "&amp;"; break;
+        case '"': out << "&quot;"; break;
+        case '{': out << "&#123;"; break;
+        default: out << value[i]; break;
+        }
+
+    return out;
+}
+
 const DLString ManipList::TAG = "m";
 const DLString ManipList::ATTR_CMD = "c";
 const DLString ManipList::ATTR_LOCAL = "l";
@@ -45,7 +66,7 @@ DLString ManipList::toString( ) const
              m != manips.end( );
              m++)
         {
-            buf << m->toString( lang ) << ",";
+            buf << attr_escape( m->toString( lang ) ) << ",";
         }
 
         buf << "\" ";
@@ -57,7 +78,7 @@ DLString ManipList::toString( ) const
              m != locals.end( );
              m++)
         {
-            buf << m->toString( lang ) << ",";
+            buf << attr_escape( m->toString( lang ) ) << ",";
         }
         buf << "\" ";
     }

@@ -24,6 +24,10 @@
 //     (Player::title drops the % and the brace meets the h or I)
 //   {%chcquit{x
 //     (%c prints nothing for a player with no clan)
+//   x{% %          {Sn{ %c
+//     (shown as "x{ " and, with no clan, "{Sn{ ": the compact who strips
+//      the space and the brace pairs with its {x; a typed "x{ " loses the
+//      space and the brace instead)
 // Inputs that must still pass: colours, {{, {1 {2, {l {n {s {S {A {T {F, %c %C %a.
 
 // Stands in for a %c, %C or %a expansion in the shown text.
@@ -84,7 +88,10 @@ static DLString title_shown_form( const DLString &title )
 // Walk brace pairs over the shown text. Refused: a link, hidden text, the
 // line break, bell and blink codes (deleted from the stored text, so they can
 // only come back through a dropped %), and a brace left open in front of an
-// expansion or at the end, since what it pairs with is not known here.
+// expansion or at the end, since what it pairs with is not known here. A
+// brace before a space is no tag either: the compact who strips trailing
+// spaces from the shown title, and an expansion after the space can print
+// nothing, so the brace would pair with the {x printed after the title.
 static bool title_tags_allowed( const DLString &shown )
 {
     for (DLString::size_type i = 0; i < shown.size( ); i++) {
@@ -100,6 +107,7 @@ static bool title_tags_allowed( const DLString &shown )
         case '/':
         case '*':
         case '+':
+        case ' ':
         case TITLE_EXPANSION:
             return false;
         }
@@ -115,8 +123,14 @@ static bool fix_title( PCharacter *ch, DLString &title )
     // Rewrite first and check last: each delete can glue a new tag together
     // ({{/h becomes {h). Every pass that changes the title makes it shorter,
     // so the loop ends.
+    //
+    // Trailing spaces go too, so a title typed with a trailing "{ " loses
+    // the brace here instead of being refused below. A delete can expose a
+    // new trailing space, so the strip runs on every pass.
     while (true) {
         DLString before = title;
+
+        title.stripRightWhiteSpace( );
 
         if (title_ends_with_lone_brace( title ))
             title.erase( title.size( ) - 1 );
