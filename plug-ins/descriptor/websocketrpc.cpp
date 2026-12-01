@@ -7,6 +7,29 @@
 #include "def.h"
 
 /**
+ * The web client never matches a link whose command holds '[', ']' or ','
+ * or whose label holds '[' or ']'. Such text in a link is player text riding
+ * in it (an item name, a note) shaped to borrow the link's nonce for a forged
+ * one, or a link nested in another link's label. A label drops the brackets,
+ * a command that holds one makes no link.
+ */
+static bool web_cmd_safe(const DLString &cmd)
+{
+    return cmd.find_first_of("[],") == DLString::npos;
+}
+
+static DLString web_label(const DLString &see)
+{
+    DLString label;
+
+    for (char c: see)
+        if (c != '[' && c != ']')
+            label += c;
+
+    return label;
+}
+
+/**
  * Create command tag in the form of [cmd=...,see=...,nonce=...],
  * which is going to become a clickable action link in webcilent.
  * The client will compare nonce with the one communicated to it in
@@ -20,7 +43,11 @@ DLString web_cmd(Descriptor *d, const DLString &cmd, const DLString &seeFmt)
     if (!is_websock(d))
         return seeFmt;
 
-    buf << "[cmd=" << cmd.colourStrip() << ",see=" << seeFmt.colourStrip() << ",nonce=" << d->websock.nonce << "]";
+    DLString command = cmd.colourStrip();
+    if (!web_cmd_safe(command))
+        return seeFmt;
+
+    buf << "[cmd=" << command << ",see=" << web_label(seeFmt.colourStrip()) << ",nonce=" << d->websock.nonce << "]";
     return buf.str();
 }
 
@@ -35,8 +62,11 @@ DLString web_cmd_placeholder(const DLString &_cmd, const DLString &_seeFmt, cons
     ostringstream buf;
     DLString cmd = _cmd.colourStrip();
     DLString seeFmt = _seeFmt.colourStrip();
-    
-    buf << "{Iw[cmd=" << cmd << ",see=" << seeFmt << ",nonce=" << placeholder << "]"
+
+    if (!web_cmd_safe(cmd))
+        return _seeFmt;
+
+    buf << "{Iw[cmd=" << cmd << ",see=" << web_label(seeFmt) << ",nonce=" << placeholder << "]"
         << "{IW" << seeFmt << "{Ix";
 
     return buf.str();
@@ -55,8 +85,12 @@ DLString web_edit_button(Character *ch, const DLString &editor, const DLString &
     if (ch->is_npc() || ch->getPC()->getSecurity() <= 0)
         return DLString::emptyString;
 
+    DLString command = editor + " " + args;
+    if (!web_cmd_safe(command))
+        return DLString::emptyString;
+
     ostringstream buf;
-    buf << "[cmd=" << editor << " " << args << ",see=edit,nonce=" << ch->desc->websock.nonce << "]";
+    buf << "[cmd=" << command << ",see=edit,nonce=" << ch->desc->websock.nonce << "]";
     return buf.str();
 }
 
