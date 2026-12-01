@@ -118,6 +118,9 @@ static PCharacter * exec_setup_char(Room *room, ExecCaptureBuffer *&capture, Des
     ch->getAttributes().getAttr<XMLAttributeCoder>("coder");
     // PCharacter::save() skips a char carrying 'nosave': no ExecBot pfile ever.
     ch->getAttributes().getAttr<XMLEmptyAttribute>("nosave");
+    // Holylight: an immortal tool must reach invisible and hidden players
+    // (get_char_world skips whom ch cannot see), e.g. the case file's freeze.
+    SET_BIT(ch->act, PLR_HOLYLIGHT);
     d->associate(ch);                  // ch->desc = d; d->character = ch
 
     // Register for real so commands that move/scan the actor behave and, above all,
