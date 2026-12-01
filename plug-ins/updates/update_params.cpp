@@ -90,6 +90,32 @@ static bool afprog_updatehit(Character *ch)
 }
 
 /*------------------------------------------------------------------------
+ * Room rate and furniture bonus, percent each
+ *------------------------------------------------------------------------*/
+// A home (mansion room) gives no regeneration edge, so both count as 100
+// there: legacy home rooms and furniture carry rates up to 400, and some
+// home furniture carries 0, which would stop regeneration altogether.
+static int gain_place_rate( Character *ch, int gain, bool mana )
+{
+    if (IS_SET(ch->in_room->room_flags, ROOM_MANSION))
+        return gain;
+
+    bool furniture = ch->on != 0 && ch->on->item_type == ITEM_FURNITURE;
+
+    if (mana) {
+        gain = gain * min(400, ch->in_room->getManaRate()) / 100;
+        if (furniture)
+            gain = gain * min(400, ch->on->value4()) / 100;
+    } else {
+        gain = gain * ch->in_room->getHealRate() / 100;
+        if (furniture)
+            gain = gain * ch->on->value3() / 100;
+    }
+
+    return gain;
+}
+
+/*------------------------------------------------------------------------
  * Hit point update
  *------------------------------------------------------------------------*/
 void CharacterParamsUpdateTask::gainHitPoint( Character *ch )
@@ -147,10 +173,7 @@ void CharacterParamsUpdateTask::gainHitPoint( Character *ch )
              gain = 0;
         }
     
-    gain = gain * ch->in_room->getHealRate() / 100;
-
-    if ( ch->on != 0 && ch->on->item_type == ITEM_FURNITURE )
-        gain = gain * ch->on->value3() / 100;
+    gain = gain_place_rate( ch, gain, false );
 
     if ( IS_AFFECTED(ch, AFF_POISON) )
         gain /= 4;
@@ -240,10 +263,7 @@ void CharacterParamsUpdateTask::gainMana( Character *ch )
              gain = 0;
         }
 
-    gain = gain * min(400, ch->in_room->getManaRate()) / 100;
-
-    if ( ch->on != 0 && ch->on->item_type == ITEM_FURNITURE )
-        gain = gain * min(400, ch->on->value4()) / 100;
+    gain = gain_place_rate( ch, gain, true );
 
     if ( IS_AFFECTED( ch, AFF_POISON ) )
         gain /= 4;
@@ -304,10 +324,7 @@ void CharacterParamsUpdateTask::gainMove( Character *ch )
         }
     }
 
-    gain = gain * ch->in_room->getHealRate() / 100;
-
-    if ( ch->on != 0 && ch->on->item_type == ITEM_FURNITURE )
-        gain = gain * ch->on->value3() / 100;
+    gain = gain_place_rate( ch, gain, false );
 
     if ( IS_AFFECTED(ch, AFF_POISON) )
         gain /= 4;
