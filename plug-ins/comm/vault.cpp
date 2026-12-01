@@ -675,6 +675,31 @@ static const char *WORDS_GET[]    = { "get", "take", "withdraw", "взять", "
 static const char *WORDS_FIND[]   = { "find", "search", "найти", "искать", "знайти", "шукати", 0 };
 static const char *WORDS_FILTER[] = { "filter", "type", "фильтр", "фільтр", "тип", 0 };
 static const char *WORDS_LIST[]   = { "list", "all", "список", "все", "усе", 0 };
+static const char *WORDS_LEVEL[]  = { "level", "lvl", "уровень", "рівень", 0 };
+
+// 'vault level' range: "30" is up to 30, "30-50" a range, either end of a
+// range may be left out ("30-", "-50"). False on anything else.
+static bool vault_level_range( const DLString &arg, int &lo, int &hi )
+{
+    DLString::size_type dash = arg.find( '-' );
+    DLString loStr, hiStr = arg;
+    if ( dash != DLString::npos ) {
+        loStr = arg.substr( 0, dash );
+        hiStr = arg.substr( dash + 1 );
+    }
+    if ( loStr.empty( ) && hiStr.empty( ) )
+        return false;
+    // Plain digits only: isNumber() takes a leading '-', which "30--5" would sneak in.
+    if ( loStr.size( ) > 4 || hiStr.size( ) > 4
+         || loStr.find_first_not_of( "0123456789" ) != DLString::npos
+         || hiStr.find_first_not_of( "0123456789" ) != DLString::npos )
+        return false;
+    lo = loStr.empty( ) ? 0 : atoi( loStr.c_str( ) );
+    hi = hiStr.empty( ) ? 9999 : atoi( hiStr.c_str( ) );
+    if ( lo > hi )
+        std::swap( lo, hi );
+    return true;
+}
 
 // Print the entries at the given ORIGINAL full-list indices (so the row numbers
 // match what 'vault get <n>' expects), then the get hint. Used by find, filter
@@ -961,6 +986,58 @@ static void vault_run_ops( Character *ch, const DLString &kind, const DLString &
             "Vault entries of type %s:",
             "Записи хранилища типа %s:",
             "Записи сховища типу %s:" ), vault_type_label( ft, lang ).c_str( ) );
+        vault_show_rows( ch, entries, hitIdx, lang, cmdPrefix, pg, true );
+        return;
+    }
+
+    /*---- vault level <n|lo-hi> [<page>] ----------------------------------*/
+    if ( vault_word_in( sub, WORDS_LEVEL ) ) {
+        DLString rangeArg = args.getOneArgument( );
+        int lo, hi;
+        if ( rangeArg.empty( ) || !vault_level_range( rangeArg, lo, hi ) ) {
+            ch->pecho( lmsg( lang,
+                "Which levels? {y'%1$s level 30'{x shows level 30 and below, {y'%1$s level 30-50'{x a range.",
+                "Какие уровни? {y'%1$s уровень 30'{x покажет 30 уровень и ниже, {y'%1$s уровень 30-50'{x -- промежуток.",
+                "Які рівні? {y'%1$s рівень 30'{x покаже 30 рівень і нижче, {y'%1$s рівень 30-50'{x -- проміжок." ),
+                vault_say_prefix( cmdPrefix, lang ).c_str( ) );
+            return;
+        }
+
+        std::vector<BankEntry> entries;
+        vault_browse_sorted( kind, key, entries, lang );
+
+        std::vector<int> hitIdx;
+        for ( size_t i = 0; i < entries.size( ); i++ ) {
+            OBJ_INDEX_DATA *proto = get_obj_index( entries[i].vnum );
+            int lvl = vault_entry_level( entries[i], proto );
+            if ( lvl >= lo && lvl <= hi )
+                hitIdx.push_back( (int)i );
+        }
+
+        if ( hitIdx.empty( ) ) {
+            ch->pecho( lmsg( lang,
+                "Nothing in the vault of level %s.",
+                "В хранилище нет ничего %s уровня.",
+                "У сховищі нема нічого %s рівня." ), rangeArg.c_str( ) );
+            return;
+        }
+
+        VaultPager pg = vault_pager( cmdPrefix, lang, "level",
+                                     lmsg( lang, "level", "уровень", "рівень" ), rangeArg, rangeArg );
+        vault_pager_arg( pg, args );
+        if ( !vault_page_valid( ch, (int)hitIdx.size( ), pg, lang, false ) )
+            return;
+
+        if ( lo == 0 )
+            ch->pecho( lmsg( lang,
+                "Vault entries of level %d and below:",
+                "Записи хранилища %d уровня и ниже:",
+                "Записи сховища %d рівня і нижче:" ), hi );
+        else
+            ch->pecho( lmsg( lang,
+                "Vault entries of level %d to %d:",
+                "Записи хранилища с %d по %d уровень:",
+                "Записи сховища з %d по %d рівень:" ), lo, hi );
         vault_show_rows( ch, entries, hitIdx, lang, cmdPrefix, pg, true );
         return;
     }
