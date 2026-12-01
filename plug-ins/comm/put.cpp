@@ -32,8 +32,10 @@ DLString get_pocket_argument( char *arg );
 
 /* Pocket names are shown to everyone who looks into the container, and the
  * web client carries them inside item menu commands (look.cpp, webitemmanip).
- * Plain words only: no braces, markup, quotes, commas or $ to break out of
- * the text or the command list. */
+ * A new name is one plain word: no braces, markup, quotes, commas or $ to
+ * break out of the text or the command list, and no spaces, which the menu
+ * cannot send back. A pocket that already holds something keeps working
+ * whatever its name: it is stored and shown already. */
 static const DLString::size_type POCKET_NAME_MAX = 30;
 
 static bool pocket_name_valid( const DLString &pocket )
@@ -44,11 +46,45 @@ static bool pocket_name_valid( const DLString &pocket )
     for (DLString::size_type i = 0; i < pocket.size( ); i++) {
         char c = pocket[i];
 
-        if (!dl_isalnum( c ) && c != ' ' && c != '_' && c != '-')
+        // dl_isalnum misses capital hard sign, the last koi8 byte.
+        if (dl_isalnum( c ) || c == 'Ъ')
+            continue;
+
+        if (!strchr( "_-+()=*", c ))
             return false;
     }
 
     return true;
+}
+
+static bool pocket_exists( Object *container, const DLString &pocket )
+{
+    for (Object *obj = container->contains; obj; obj = obj->next_content)
+        if (obj->pocket == pocket)
+            return true;
+
+    return false;
+}
+
+/* Same three words look.cpp uses for the list: compartments, shelves, pockets. */
+static bool can_name_pocket( Character *ch, Object *container, const DLString &pocket )
+{
+    if (pocket.empty( )
+        || container->item_type == ITEM_KEYRING
+        || pocket_exists( container, pocket )
+        || pocket_name_valid( pocket ))
+        return true;
+
+    int max = POCKET_NAME_MAX;
+
+    if (IS_SET(container->value1(), CONT_PUT_ON|CONT_PUT_ON2))
+        ch->pecho( _("Новое отделение можно назвать только буквами, цифрами и знаками _ - + ( ) = *, без пробелов, не длиннее %1$d символов."), max );
+    else if (!container->can_wear( ITEM_TAKE ))
+        ch->pecho( _("Новую полку можно назвать только буквами, цифрами и знаками _ - + ( ) = *, без пробелов, не длиннее %1$d символов."), max );
+    else
+        ch->pecho( _("Новый карман можно назвать только буквами, цифрами и знаками _ - + ( ) = *, без пробелов, не длиннее %1$d символов."), max );
+
+    return false;
 }
 
 static bool oprog_cant_put( Character *ch, Object *obj, Object *container,
@@ -427,11 +463,8 @@ CMDRUNP( put )
     if (!can_put_into( ch, container, pocket ))
         return;
 
-    if (!pocket.empty( ) && !pocket_name_valid( pocket )) {
-        ch->pecho( _("В названии кармана могут быть только буквы, цифры, пробелы, знаки _ и -, не больше %1$d символов."),
-                   (int)POCKET_NAME_MAX );
+    if (!can_name_pocket( ch, container, pocket ))
         return;
-    }
 
     if (!arg_is_alldot( arg1 ))
     {
