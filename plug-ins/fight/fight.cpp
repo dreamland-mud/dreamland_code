@@ -115,6 +115,7 @@
 #include "tohit.h"
 
 GSN(area_attack);
+GSN(berserk);
 GSN(fifth_attack);
 GSN(forest_fighting);
 GSN(fourth_attack);
@@ -617,7 +618,10 @@ void violence_update()
                     REMOVE_BIT(ch->affected_by, AFF_WEAK_STUN);
                 }
 
-                if (ch->adrenaline_pending && !ch->is_adrenalined())
+                // Berserk rage outlasts the fight: no "you calm down" while it
+                // is on, the line waits for the rage to wear off.
+                if (ch->adrenaline_pending && !ch->is_adrenalined()
+                    && !ch->isAffected(gsn_berserk))
                 {
                     ch->pecho(_("Адреналин в твоей крови улегся, и ты успокаиваешься."));
                     ch->adrenaline_pending = false;
