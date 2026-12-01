@@ -285,6 +285,23 @@ void home_account_plots(const DLString &account, std::list<std::pair<PCMemoryInt
     }
 }
 
+DLString home_account_refusal(const DLString &owner, int exceptPlot)
+{
+    int own = home_plot_of(owner);
+    if (own > 0 && own != exceptPlot)
+        return owner + " already has a home: plot " + DLString(own);
+
+    std::list<std::pair<PCMemoryInterface *, int> > chars;
+    home_account_plots(AccountManager::accountOf(owner), chars);
+
+    for (auto &c: chars)
+        if (c.second > 0 && c.second != exceptPlot)
+            return "the account of " + owner + " already has a home: plot " + DLString(c.second)
+                   + " of " + c.first->getName();
+
+    return DLString::emptyString;
+}
+
 DLString home_heir(const DLString &account)
 {
     PCMemoryInterface *heir = 0;
