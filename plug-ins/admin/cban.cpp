@@ -63,6 +63,9 @@ void CBan::doBan( const DLString & constArguments, ostringstream &buf )
         }
         
         it = bm->begin() + n;
+        // Edits by index start from the stored ban, like edits by pattern:
+        // an empty rec would overwrite it with no pattern at all.
+        rec = *it;
     } else {
         for(it = bm->begin();it != bm->end(); it++)
             if(it->pattern.getValue() == patt) {
