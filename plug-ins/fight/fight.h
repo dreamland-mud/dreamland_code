@@ -51,7 +51,19 @@ void        fightspam_flush_between_rounds( Character *att, Character *victim );
  * summarized by the round itself, so callers must not flush it on their own. */
 extern int  fightspam_round_depth;
 int        move_dec( Character *ch );
-/* Below level 50 a player pays (level+15)/65 of a move cost, full price from 50 on.
+/* Skill cost level curve, fight/skill_cost.json "level_curve". A configured mana or
+ * move cost is the price at the reference level (50): below it the cost is
+ * cost x (level + add) / (ref + add), rounded up; above it the cost stays flat
+ * unless open_above_ref is set. bar: SKILL_COST_MANA or SKILL_COST_MOVES. */
+enum { SKILL_COST_MANA, SKILL_COST_MOVES };
+int        skill_cost_at_level( int cost, int level, int bar );
+/* The same for a character: a player by real level. NPCs, charmed pets included,
+ * and a null ch pay the configured cost. */
+int        skill_cost_curve( Character *ch, int cost, int bar );
+/* The level the configured costs are priced at. */
+int        skill_cost_ref_level( );
+/* The move curve for reflex costs that already scale with level by hand (per-hit
+ * moves, Fenia dodge, parry and blocks): never raised above the reference level.
  * roundUp: ceil (a shown, deterministic cost); otherwise the fraction is rolled. */
 int        move_cost_discount( Character *ch, int cost, bool roundUp );
 void damapply_class(Character *ch, int &dam);

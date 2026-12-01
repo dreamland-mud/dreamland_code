@@ -169,7 +169,7 @@ NMI_INVOKE(SkillWrapper, beats, "(ch): длина задержки в пульс
     return getTarget()->getBeats(ch);
 }
 
-NMI_INVOKE(SkillWrapper, mana, "(ch): цена этого умения в мане для персонажа ch")
+NMI_INVOKE(SkillWrapper, mana, "(ch): цена этого умения в мане для персонажа ch (игрокам до 50-го уровня со скидкой по уровню)")
 {
     Character *ch = args2character(args);
     return getTarget()->getMana(ch);

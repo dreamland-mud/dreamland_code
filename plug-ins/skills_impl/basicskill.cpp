@@ -450,6 +450,8 @@ int BasicSkill::getBeats(Character *ch) const
 
 int BasicSkill::getMana(Character *ch) const
 {
+    // The web help dump renders skills for a classless level-1 dummy, which must
+    // show the configured cost (the level-50 price), not a level-1 discount.
     if (!ch)
         return mana;
 
@@ -459,13 +461,14 @@ int BasicSkill::getMana(Character *ch) const
     if (mana <= 0)
         return 0;
 
-    // Exactly what the skill is configured with. A ROM-era formula used to raise
-    // this to 100/(2 + level - skillLevel) -- 50 right after learning, then 33,
-    // then 25 -- which silently overrode the configured cost of every skill
-    // cheaper than 50, and pinned an item-granted skill at 50 forever, since
-    // getLevel() returns the wearer's own level for those. Removed on purpose;
-    // the number in skedit and in the help article is the number charged.
-    int cost = mana.getValue();
+    // The configured cost is the price at level 50, scaled by the character's own
+    // level only (skill_cost_curve). A ROM-era formula used to raise this to
+    // 100/(2 + level - skillLevel) -- 50 right after learning, then 33, then 25 --
+    // which overrode the configured cost of every skill cheaper than 50, and pinned
+    // an item-granted skill at 50 forever, since getLevel() returns the wearer's own
+    // level for those. The curve multiplies the configured number and never reads
+    // the skill's level, so neither can come back. slook shows this same number.
+    int cost = skill_cost_curve(ch, mana.getValue(), SKILL_COST_MANA);
 
     if (!ch->is_npc() && bonus_mana->isActive(ch->getPC(), time_info))
         cost /= 2;
@@ -475,13 +478,12 @@ int BasicSkill::getMana(Character *ch) const
 
 int BasicSkill::getMoves(Character *ch) const
 {
-    // Same guard as getMana: the web help dump renders skills for a classless
-    // level-1 dummy, which must show the configured cost, not a level-1 discount.
+    // Same guard as getMana.
     if (!ch || !available(ch))
         return move;
 
-    // Level-discounted for players below 50; slook shows this same number.
-    int cost = move_cost_discount(ch, move.getValue(), true);
+    // The same level curve as mana; slook shows this same number.
+    int cost = skill_cost_curve(ch, move.getValue(), SKILL_COST_MOVES);
 
     // The altar mana blessing covers stamina too, so it also helps melee.
     if (!ch->is_npc() && bonus_mana->isActive(ch->getPC(), time_info))
@@ -694,6 +696,11 @@ DLString BasicSkill::printWaitAndMana(PCharacter *ch) const
 
         if (!cost.empty()) {
             buf << fmt(ch, _("Расход: %1$s. "), cost.join(", ").c_str());
+
+            // getMana/getMoves fall back to the configured price, the one at the
+            // reference level, for a reader without the skill and the web help dummy.
+            if (!ch || !available(ch))
+                buf << fmt(ch, _("Это расход на %1$d-м уровне, ниже он меньше. "), skill_cost_ref_level());
         }
 
         if (!penalty.empty()) {

@@ -55,8 +55,10 @@
 #include <cstring>
 #include <ctime>
 #include <math.h>
+#include <jsoncpp/json/json.h>
 
 #include "logstream.h"
+#include "configurable.h"
 #include "skill.h"
 #include "skillcommand.h"
 #include "skillmanager.h"
@@ -1091,28 +1093,87 @@ void damage_to_obj( Character *ch, Object *wield, Object *worn, int damage )
     }
 }
 
-// Max moves grow by only ~6 a level from a base of 100, so flat move costs let a
-// fresh character bash twice per full bar. Scaling the cost with level keeps the
-// number of uses per bar about level with what a level-50 character gets.
-static const int MOVE_DISCOUNT_ADD = 15;
-static const int MOVE_DISCOUNT_DIV = 65;
+// Bars grow with level and flat costs do not: max moves grow by ~6 a level from a
+// base of 100, max mana by 16-33. A flat cost let a fresh character bash twice per
+// full bar and cost a level-10 caster 9% of the bar per nuke. The configured cost is
+// the price at the reference level; (level + add) / (ref + add) keeps it about the
+// same share of the bar below that. Defaults match fight/skill_cost.json, so a
+// missing or broken file changes nothing.
+struct SkillCostCurve {
+    int refLevel = 50;
+    int manaAdd = 15;
+    int moveAdd = 15;
+    bool openAboveRef = false;
+};
 
-int move_cost_discount( Character *ch, int cost, bool roundUp )
+static SkillCostCurve costCurve;
+
+static int curve_int( const Json::Value &c, const char *key, int def )
 {
-    if (cost <= 0 || ch == 0 || ch->is_npc( ))
+    return c.isMember( key ) && c[key].isInt( ) ? c[key].asInt( ) : def;
+}
+
+CONFIGURABLE_LOADED(fight, skill_cost)
+{
+    costCurve = SkillCostCurve( );
+
+    const Json::Value &c = static_cast<const Json::Value &>( value )["level_curve"];
+    if (!c.isObject( ))
+        return;
+
+    costCurve.refLevel = curve_int( c, "ref_level", costCurve.refLevel );
+    costCurve.manaAdd = curve_int( c, "mana_add", costCurve.manaAdd );
+    costCurve.moveAdd = curve_int( c, "move_add", costCurve.moveAdd );
+    if (c.isMember( "open_above_ref" ) && c["open_above_ref"].isBool( ))
+        costCurve.openAboveRef = c["open_above_ref"].asBool( );
+}
+
+// cost x (level + add) / (ref + add). open: also raise it above the reference level.
+// roundUp: ceil (a shown, deterministic cost); otherwise the fraction is rolled.
+static int cost_curve( int cost, int level, int add, bool open, bool roundUp )
+{
+    int div = costCurve.refLevel + add;
+    int num = std::max( level + add, 1 );
+
+    if (cost <= 0 || div <= 0 || num == div || (num > div && !open))
         return cost;
 
-    int num = ch->getRealLevel( ) + MOVE_DISCOUNT_ADD;
-    if (num >= MOVE_DISCOUNT_DIV)
-        return cost;
+    int scaled = cost * num / div;
+    int rest = cost * num % div;
 
-    int scaled = cost * num / MOVE_DISCOUNT_DIV;
-    int rest = cost * num % MOVE_DISCOUNT_DIV;
-
-    if (rest > 0 && (roundUp || number_range( 0, MOVE_DISCOUNT_DIV - 1 ) < rest))
+    if (rest > 0 && (roundUp || number_range( 0, div - 1 ) < rest))
         scaled++;
 
     return scaled;
+}
+
+int skill_cost_at_level( int cost, int level, int bar )
+{
+    int add = bar == SKILL_COST_MANA ? costCurve.manaAdd : costCurve.moveAdd;
+    return cost_curve( cost, level, add, costCurve.openAboveRef, true );
+}
+
+int skill_cost_ref_level( )
+{
+    return costCurve.refLevel;
+}
+
+int skill_cost_curve( Character *ch, int cost, int bar )
+{
+    if (ch == 0 || ch->is_npc( ))
+        return cost;
+
+    return skill_cost_at_level( cost, ch->getRealLevel( ), bar );
+}
+
+int move_cost_discount( Character *ch, int cost, bool roundUp )
+{
+    if (ch == 0 || ch->is_npc( ))
+        return cost;
+
+    // These costs carry level / N inside them already: never raised past the
+    // reference level, even when the skill cost curve opens above it.
+    return cost_curve( cost, ch->getRealLevel( ), costCurve.moveAdd, false, roundUp );
 }
 
 int move_dec( Character *ch ) 
