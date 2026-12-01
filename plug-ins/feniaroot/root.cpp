@@ -2856,20 +2856,13 @@ NMI_INVOKE(Root, armorReductionAt, "(level, armor[, bash, slash]): permille (0..
     if (args.size() != 2 && args.size() != 4)
         throw Scripting::IllegalArgumentException();
 
-    if (to_hit_model() != 1)
-        return Register(0);
+    if (args.size() == 2) {
+        int armor = argnum2number(args, 2);
+        return Register(to_hit_ref_permille(level, armor, armor, armor));
+    }
 
-    // The reference attacker of ch.armorReduction(): hitroll = level at swing skill 120.
-    double hitrollEff = level * 1.2;
-
-    if (args.size() == 2)
-        return Register((int)lround(to_hit_reduction(argnum2number(args, 2), level, hitrollEff) * 1000));
-
-    double sum = 0;
-    for (int i = 2; i <= 4; i++)
-        sum += to_hit_reduction(argnum2number(args, i), level, hitrollEff);
-
-    return Register((int)lround(sum / 3 * 1000));
+    return Register(to_hit_ref_permille(level, argnum2number(args, 2),
+                                        argnum2number(args, 3), argnum2number(args, 4)));
 }
 
 NMI_INVOKE(Root, toHitModel, "([n]): модель попадания и брони: 0 старый d20, 1 модель брони, -1 снова как в fight/to_hit; без аргумента не меняет; возвращает действующую модель")

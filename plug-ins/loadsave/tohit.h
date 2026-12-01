@@ -64,6 +64,13 @@ double to_hit_reduction( double armor, int victimLevel, double hitrollEff );
 /** The same for an elemental hit: exotic column, spell factor, caster-level pierce. */
 double to_hit_reduction_spell( double armor, int victimLevel, int casterLevel );
 
+/** Permille (0..1000) of melee damage armor stops against the reference attacker
+ *  of a level: a normal mob of that level, hitroll = level at swing skill 120.
+ *  pierce, bash, slash on the model 1 scale (positive is better), reductions
+ *  averaged. What score, identify, affects and the gear sage show players.
+ *  0 off model 1. */
+int to_hit_ref_permille( int level, int pierce, int bash, int slash );
+
 /** Armor as the current model shows it: GET_DEFENSE under model 1, else GET_AC. */
 int to_hit_shown_armor( Character *ch, int type );
 

@@ -135,6 +135,20 @@ double to_hit_reduction_spell( double armor, int victimLevel, int casterLevel )
            * to_hit_reduction( armor, victimLevel, casterLevel * config.spell_pierce_level );
 }
 
+int to_hit_ref_permille( int level, int pierce, int bash, int slash )
+{
+    if (to_hit_model( ) != 1)
+        return 0;
+
+    // The reference swing: hitroll = level at weapon skill 100, swing skill 120.
+    double hitrollEff = level * 1.2;
+    double sum = to_hit_reduction( pierce, level, hitrollEff )
+               + to_hit_reduction( bash, level, hitrollEff )
+               + to_hit_reduction( slash, level, hitrollEff );
+
+    return (int)lround( sum / 3 * 1000 );
+}
+
 int to_hit_shown_armor( Character *ch, int type )
 {
     return to_hit_model( ) == 1 ? GET_DEFENSE( ch, type ) : GET_AC( ch, type );
