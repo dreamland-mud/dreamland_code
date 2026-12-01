@@ -128,9 +128,10 @@ void send_telegram(const DLString &content)
 }
 
 /**
- * Discord-style icon shortcodes that Fenia may put into a raw Telegram line,
- * turned into real emoji. Fenia strings are KOI8 and cannot carry an emoji,
- * and Telegram Markdown would read the underscores as italics.
+ * Discord-style icon shortcodes that Fenia may put into a raw Telegram line
+ * (death and penalty notices), turned into real emoji. Fenia strings are
+ * KOI8 and cannot carry an emoji, and Telegram Markdown would read the
+ * underscores as italics.
  */
 static DLString telegram_icons(DLString utf)
 {
@@ -139,6 +140,10 @@ static DLString telegram_icons(DLString utf)
         { ":skull_crossbones:", "\xE2\x98\xA0\xEF\xB8\x8F" },
         { ":dragon:",           "\xF0\x9F\x90\x89" },
         { ":japanese_ogre:",    "\xF0\x9F\x91\xB9" },
+        { ":no_entry:",         "\xE2\x9B\x94" },
+        { ":no_entry_sign:",    "\xF0\x9F\x9A\xAB" },
+        { ":mute:",             "\xF0\x9F\x94\x87" },
+        { ":ice_cube:",         "\xF0\x9F\xA7\x8A" },
     };
 
     for (auto &icon: icons)
