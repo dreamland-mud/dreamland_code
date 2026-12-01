@@ -48,6 +48,8 @@
 #include "logstream.h"
 #include "arg_utils.h"
 #include "loadsave.h"
+#include "pcharactermanager.h"
+#include "pcmemoryinterface.h"
 #include "merc.h"
 #include "vnum.h"
 #include "def.h"
@@ -1646,6 +1648,18 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
     return true;
 }
 
+/** Why a home can't be stamped to this name, or an empty string: some
+ *  character must hold it, and owner is rewritten in that character's case. */
+static DLString home_owner_refusal(DLString &owner)
+{
+    PCMemoryInterface *pci = PCharacterManager::find(owner);
+    if (!pci || !(pci->getName() ^ owner))
+        return "no character is named " + owner;
+
+    owner = pci->getName();
+    return DLString::emptyString;
+}
+
 /** 'home claim', for the build service (immortal and agent profiles): a new
  *  home behind a street door. The player profile may claim its own home in a
  *  dry run only, to preview the first build: a dry run writes nothing. The
@@ -1669,6 +1683,13 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
         error = "owner is required";
         return false;
     }
+
+    // The stamp is a name. One no character holds (deleted between the
+    // player's apply and this claim) would wait for whoever takes it next:
+    // the delete has passed and nothing would restamp it.
+    error = home_owner_refusal(owner);
+    if (!error.empty())
+        return false;
 
     if (ctx.policy == OLC_POLICY_PLAYER && (!ctx.dryRun || !(owner ^ ctx.ch->getName()))) {
         error = "A home is claimed by the build service: the player profile previews its own claim in a dry run only";
@@ -1858,6 +1879,72 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
     return true;
 }
 
+/** 'home transfer': a plot to another owner by hand, the way a rename or a
+ *  delete moves it (an undelete, a frozen home given back). A held plot is
+ *  owned again, the new owner gets the key right. Not for the player profile. */
+static bool home_transfer_op(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                             DLString &error)
+{
+    int plot;
+    DLString owner;
+
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        error = "The player profile can't transfer a home";
+        return false;
+    }
+
+    if (!op_number(ctx, op, "plot", plot, error) || !op_string(op, "owner", owner, error))
+        return false;
+
+    vnum = plot;
+    res["vnum"] = plot;
+
+    RoomIndexData *pPlot = get_room_index(plot);
+    if (!pPlot || home_any_plot(pPlot->props) != plot) {
+        error = "plot " + DLString(plot) + " is not a home";
+        return false;
+    }
+
+    if (owner.empty()) {
+        error = "owner is required";
+        return false;
+    }
+
+    error = home_owner_refusal(owner);
+    if (!error.empty())
+        return false;
+
+    int own = home_plot_of(owner);
+    if (own > 0 && own != plot) {
+        error = owner + " already has a home: plot " + DLString(own);
+        return false;
+    }
+
+    DLString from = home_owner(pPlot->props);
+    // Owned or open is live; anything else (held) the transfer revives.
+    bool held = home_plot(pPlot->props) != plot;
+
+    res["plot"] = plot;
+    res["owner"] = owner;
+    res["from"] = from;
+
+    if ((from ^ owner) && !held) {
+        res["changed"] = false;
+        return true;
+    }
+
+    if (ctx.dryRun)
+        return true;
+
+    std::set<int> plots;
+    plots.insert(plot);
+    home_transfer(plots, from, owner, true, ctx.ch->getName(), OlcOps::policyName(ctx.policy), "api");
+    home_grant_keys(plots, owner);
+
+    res["changed"] = true;
+    return true;
+}
+
 static bool home_op(OlcOpContext &ctx, const DLString &action, const Json::Value &op,
                     Json::Value &res, int &vnum, DLString &error)
 {
@@ -1867,7 +1954,10 @@ static bool home_op(OlcOpContext &ctx, const DLString &action, const Json::Value
     if (action == "get")
         return home_get(ctx, op, res, vnum, error);
 
-    error = "home action must be claim or get";
+    if (action == "transfer")
+        return home_transfer_op(ctx, op, res, vnum, error);
+
+    error = "home action must be claim, get or transfer";
     return false;
 }
 

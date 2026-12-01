@@ -81,12 +81,17 @@ DLString home_doorstep_refusal(RoomIndexData *pRoom);
 void home_plots_of(const DLString &owner, std::set<int> &plots);
 
 /** The plots pass from one owner to another: the owner in every room and
- *  object prototype of each plot is rewritten, the state kept. An empty to
- *  freezes them instead: state held, no owner, so the fence and the street
- *  door answer to nobody. Each prototype is journaled under source and its
- *  area saved at once. */
-void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to,
-                   const DLString &source);
+ *  object prototype of each plot is rewritten, and in any object editor open
+ *  on one. The state is kept, but revive makes a held plot owned again. An
+ *  empty to freezes them instead: state held, no owner, so the fence and the
+ *  street door answer to nobody. Each prototype is journaled under actor,
+ *  profile and source, and its area saved at once. */
+void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to, bool revive,
+                   const DLString &actor, const DLString &profile, const DLString &source);
+
+/** The key right (mkey) to every door key of these plots, for the character
+ *  named owner. Nothing when there is no such character. */
+void home_grant_keys(const std::set<int> &plots, const DLString &owner);
 
 /** The character of account who inherits a home whose owner was deleted: the
  *  oldest (created first, an unknown date counting as oldest, then by name)

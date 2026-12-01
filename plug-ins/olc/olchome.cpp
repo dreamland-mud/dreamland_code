@@ -4,6 +4,8 @@
 #include "olchome.h"
 #include "olcops.h"
 #include "redit.h"
+#include "oedit.h"
+#include "descriptor.h"
 #include "room.h"
 #include "area.h"
 #include "objectfactory.h"
@@ -185,21 +187,39 @@ void home_plots_of(const DLString &owner, std::set<int> &plots)
     }
 }
 
-/** A stamped prototype's owner rewritten; an empty one freezes the home. */
-static void home_restamp(Json::Value &props, const DLString &owner)
+/** A stamped prototype's owner rewritten. An empty one freezes the home;
+ *  revive makes a held one owned again (an open one stays open). */
+static void home_restamp(Json::Value &props, const DLString &owner, bool revive)
 {
     Json::Value &m = props["mansion"];
 
     m["owner"] = owner;
     if (owner.empty())
         m["state"] = "held";
+    else if (revive && prop_string(m["state"]) != "open")
+        m["state"] = "owned";
 }
 
-void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to,
-                   const DLString &source)
+/** An object editor commits its whole copy at 'done', props included: an
+ *  open copy of a plot object takes the new stamp too, or 'done' would write
+ *  the old one back. Rooms are edited in place and need nothing. */
+static void home_restamp_open_copies(int plot, const std::set<int> &objs, const DLString &owner,
+                                     bool revive)
 {
-    DLString what = to.empty() ? DLString("held, owner " + from + " gone")
-                               : DLString("owner " + from + " -> " + to);
+    for (Descriptor *d = descriptor_list; d; d = d->next)
+        for (auto &h: d->handle_input) {
+            OLCStateObject::Pointer state = h.getDynamicPointer<OLCStateObject>();
+            if (state && objs.count(state->obj.vnum) && home_any_plot(state->obj.props) == plot)
+                home_restamp(state->obj.props, owner, revive);
+        }
+}
+
+void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to, bool revive,
+                   const DLString &actor, const DLString &profile, const DLString &source)
+{
+    DLString fromName = from.empty() ? DLString("nobody") : from;
+    DLString what = to.empty() ? DLString("held, owner " + fromName + " gone")
+                               : DLString("owner " + fromName + " -> " + to);
     std::set<AreaIndexData *> areas;
 
     for (int plot: plots) {
@@ -209,18 +229,20 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
 
         for (int vnum: rooms) {
             RoomIndexData *pRoom = get_room_index(vnum);
-            home_restamp(pRoom->props, to);
+            home_restamp(pRoom->props, to, revive);
             areas.insert(pRoom->areaIndex);
-            olc_journal("engine", "engine", source, "room", vnum, "home", what);
+            olc_journal(actor, profile, source, "room", vnum, "home", what);
         }
 
         for (int vnum: objs) {
             OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
-            home_restamp(pObj->props, to);
+            home_restamp(pObj->props, to, revive);
             if (pObj->area)
                 areas.insert(pObj->area);
-            olc_journal("engine", "engine", source, "obj", vnum, "home", what);
+            olc_journal(actor, profile, source, "obj", vnum, "home", what);
         }
+
+        home_restamp_open_copies(plot, objs, to, revive);
 
         LogStream::sendNotice() << "homes: plot " << plot << " " << what << " (" << source << ")" << endl;
     }
@@ -232,6 +254,22 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
         pArea->changed = true;
         if (!save_xmlarea(pArea->area_file, 0))
             LogStream::sendError() << "homes: cannot save " << pArea->area_file->file_name << endl;
+    }
+}
+
+void home_grant_keys(const std::set<int> &plots, const DLString &owner)
+{
+    PCMemoryInterface *pci = owner.empty() ? 0 : PCharacterManager::find(owner);
+    if (!pci)
+        return;
+
+    for (int plot: plots) {
+        std::set<int> objs;
+        home_plot_objs(plot, objs);
+
+        for (int vnum: objs)
+            if (get_obj_index(vnum)->item_type == ITEM_KEY)
+                mansion_key_grant(pci, vnum);
     }
 }
 
@@ -265,20 +303,8 @@ static void home_owner_deleted(const DLString &name, const DLString &account)
         return;
 
     DLString heir = home_heir(account);
-    home_transfer(plots, name, heir, "delete");
-
-    PCMemoryInterface *pci = heir.empty() ? 0 : PCharacterManager::find(heir);
-    if (!pci)
-        return;
-
-    for (int plot: plots) {
-        std::set<int> objs;
-        home_plot_objs(plot, objs);
-
-        for (int vnum: objs)
-            if (get_obj_index(vnum)->item_type == ITEM_KEY)
-                mansion_key_grant(pci, vnum);
-    }
+    home_transfer(plots, name, heir, false, "engine", "engine", "delete");
+    home_grant_keys(plots, heir);
 }
 
 void HomeOwnerFollower::initialization()
@@ -305,7 +331,7 @@ void HomeOwnerFollower::handleEvent(const type_index &eventType, const Event &ev
             // The profile keeps its attributes, the key right among them.
             home_plots_of(e.oldName, plots);
             if (!plots.empty())
-                home_transfer(plots, e.oldName, e.newName, "rename");
+                home_transfer(plots, e.oldName, e.newName, false, "engine", "engine", "rename");
         }
         else if (eventType == typeid(CharDeletedEvent)) {
             const CharDeletedEvent &e = static_cast<const CharDeletedEvent &>(event);
