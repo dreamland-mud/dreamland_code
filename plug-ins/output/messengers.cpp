@@ -283,6 +283,10 @@ static DLString discord_string(const DLString &source)
 /** Save one file with Discord JSON markup to disk. Assume all strings are already trimmed and converted to UTF-8. */
 static void send_to_discord(Json::Value &body, const DLString &dirName)
 {
+    // The relays (runtime/bin/idiscord*) post the file to the webhook as it
+    // is. Player text rides in it (channels, login echoes, notes), so no
+    // @everyone, @here, role or user mention in it may ping anyone.
+    body["allowed_mentions"]["parse"] = Json::Value(Json::arrayValue);
     spool_json(dirName, body, "Send to discord");
 }
 
