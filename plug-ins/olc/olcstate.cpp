@@ -140,8 +140,13 @@ OLCInterpretLayer::process( InterpretArguments &iargs )
  * OLCState 
  *-------------------------------------------------------------------------*/
 OLCState::OLCState() : lastChanged(false), pendingDone(false), aiAsked(false), aiVnum(0), aiDeferred(false), journalProfile("immortal"), journalSource("editor"),
-                       owner(0), inSedit(false), strEditor(*this)
+                       fenceRoom(0), reached(false), owner(0), inSedit(false), strEditor(*this)
 {
+}
+
+bool OLCState::fenceHolds( PCharacter *ch ) const
+{
+    return fenceRoom <= 0 || (ch->in_room && ch->in_room->vnum == fenceRoom);
 }
 
 void OLCState::journal( PCharacter *ch, const DLString &cmd, const DLString &args )

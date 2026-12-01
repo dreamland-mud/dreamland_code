@@ -140,6 +140,16 @@ public:
     virtual void close( Descriptor *d );
     /** Journal profile and source: "immortal"/"editor" in game, OlcOps sets its own. */
     DLString journalProfile, journalSource;
+    /** OlcOps under the player profile: the room the fence checked. A room
+     *  subcommand edits the room its actor stands in, and the room, object
+     *  and character command triggers the interpreter runs first may have
+     *  moved the actor: then the subcommand does not run. 0: no fence. */
+    int fenceRoom;
+    /** Set when a subcommand reached its handler. A command trigger can take
+     *  the line before the editor ever sees it. */
+    bool reached;
+    /** No fence, or the actor still stands in the fenced room. */
+    bool fenceHolds( PCharacter *ch ) const;
 
 protected:
     virtual void statePrompt( Descriptor *d ) = 0;
@@ -237,6 +247,10 @@ public:
     private:
         virtual void run( PCharacter *pch, char *args )
         {
+            if (!state->fenceHolds( pch ))
+                return;
+
+            state->reached = true;
             state->lastCmd.setValue( getName( ) );
             state->lastArgs.setValue( args );
 

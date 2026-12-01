@@ -35,6 +35,7 @@
 #include "stringset.h"
 #include "wiznet.h"
 #include "olcops.h"
+#include "olchome.h"
 #include "olcservlet.h"
 #include "capturebufferhandler.h"
 #include "xmldocument.h"
@@ -304,6 +305,7 @@ extern "C"
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeOLC> >( ppl );
         Plugin::registerPlugin<SaveChangedAreasTask>( ppl );
         Plugin::registerPlugin<RoundTripSaveTask>( ppl );
+        Plugin::registerPlugin<HomeOwnerFollower>( ppl );
 
         return ppl;
     }

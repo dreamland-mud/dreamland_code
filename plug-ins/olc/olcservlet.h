@@ -12,6 +12,10 @@ struct RoomIndexData;
  *  re-attach their actor, so a detached char is enough. Output goes to capture. */
 PCharacter * olc_servlet_setup_char(Room *room, CaptureBufferHandler *&capture);
 void olc_servlet_cleanup_char(PCharacter *ch);
+/** The actor only points at its room, but a command trigger the editor's
+ *  interpreter ran may have moved it into one for real: take it off that
+ *  room's list, still pointing at the room. A no-op otherwise. */
+void olc_servlet_unplace_char(PCharacter *ch);
 
 /** Puts text into the actor's editor buffer, so that a following
  *  '<field> paste' / 'ed paste <keyword>' subcommand sets a multi-line field

@@ -131,19 +131,25 @@ void MKey::doGrant( Character *ch, DLString &arguments )
         return;
     }
     
-    XMLAttributes *attributes = &pci->getAttributes( );
-    XMLAttributeMansionKey::Pointer attr = attributes->getAttr<XMLAttributeMansionKey>( "mkey" );
-    XMLVectorBase<XMLInteger>::iterator i;
+    if (!mansion_key_grant( pci, vnum )) {
+        ch->pecho(_("Такой ключ у него уже есть."));
+        return;
+    }
 
-    for (i = attr->keys.begin( ); i != attr->keys.end( ); i++)
-        if (i->getValue( ) == vnum) {
-            ch->pecho(_("Такой ключ у него уже есть."));
-            return;
-        }
-    
+    ch->pecho("Ok.");
+}
+
+bool mansion_key_grant( PCMemoryInterface *pci, int vnum )
+{
+    XMLAttributeMansionKey::Pointer attr = pci->getAttributes( ).getAttr<XMLAttributeMansionKey>( "mkey" );
+
+    for (auto &k: attr->keys)
+        if (k.getValue( ) == vnum)
+            return false;
+
     attr->keys.push_back( vnum );
     PCharacterManager::saveMemory( pci );
-    ch->pecho("Ok.");
+    return true;
 }
 
 void MKey::doShow( Character *ch, DLString &arguments ) 
