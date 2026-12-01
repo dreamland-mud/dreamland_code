@@ -832,7 +832,7 @@ static void csv_add_unique(DLString &types, const DLString &type)
     types << type;
 }
 
-NMI_INVOKE(Root, notifyAccount, "(name, subject, text): личное уведомление игроку name на все подтвержденные адреса его аккаунта -- почта, Telegram, Discord (без аккаунта -- только Discord, подтвержденный ботом); обычный текст, теги и цвета убираются, {l -- английский; не больше 60 уведомлений в час на всех; строка с типами каналов через запятую ('email,telegram'), пустая если слать некуда")
+NMI_INVOKE(Root, notifyAccount, "(name, subject, text): личное уведомление игроку name на все подтвержденные адреса его аккаунта -- почта, Telegram, Discord (без аккаунта -- только Discord, подтвержденный ботом); обычный текст, теги и цвета убираются, {l -- английский; не больше 60 уведомлений в час на всех; строка с типами каналов через запятую ('email,telegram'), пустая если слать некуда, 'capped' если уперлись в часовой лимит")
 {
     static time_t windowStart = 0;
     static int sentInWindow = 0;
@@ -889,7 +889,7 @@ NMI_INVOKE(Root, notifyAccount, "(name, subject, text): личное уведо�
     if (sentInWindow >= NOTIFY_ACCOUNT_PER_HOUR) {
         LogStream::sendWarning() << "notifyAccount: dropped (hourly cap) for " << pci->getName()
                                  << ": " << logSubject << endl;
-        return Register(DLString::emptyString);
+        return Register(DLString("capped"));
     }
 
     sentInWindow++;
