@@ -2170,6 +2170,13 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
     }
 
     home_get_fixed(rooms, objs, res);
+
+    res["entrances"] = Json::Value(Json::arrayValue);
+    for (int r: rooms) {
+        RoomIndexData *pRoom = get_room_index(r);
+        if (pRoom && plot_entrance(ctx, pRoom, plot))
+            res["entrances"].append(r);
+    }
     return true;
 }
 

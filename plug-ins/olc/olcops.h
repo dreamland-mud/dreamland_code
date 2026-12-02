@@ -70,7 +70,9 @@ enum OlcPolicy {
  *              out[] (exits that leave the plot: room, dir or "named" with
  *              name, to), named[] (named exits inside it), fixtures[] (room,
  *              kind mob | obj, vnum: what its resets place that is not the
- *              plot's). None of those the player profile may change
+ *              plot's). None of those the player profile may change.
+ *              entrances[]: the rooms a room outside leads into, where the
+ *              reach check starts besides the plot room
  *     archive  "plot", "reason": orphan | idle, "owners": [{name, born, acct}],
  *              "dry": true answers without touching anything. Everybody inside
  *              goes out to the street (a vampire in a grave there is dug out
