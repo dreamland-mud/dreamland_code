@@ -26,6 +26,7 @@ public:
         void touchHost(const DLString &host, time_t now);
         bool hasHost(const DLString &host) const;
         const Hosts & getHosts() const { return hosts; }
+        const Dates & getSeen() const { return seen; }
 
         /** Undated rows get `seed`, rows last seen before `cutoff` go. True if anything
          *  changed; with apply false nothing is touched and it says what would change. */
