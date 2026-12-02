@@ -69,11 +69,11 @@ enum OlcPolicy {
  *              "dry": true answers without touching anything. Everybody inside
  *              goes out to the street (a vampire in a grave there is dug out
  *              first), what the plot's reset NPCs were handed goes to the
- *              floor, rooms and floor items go to homes-archive/<plot> and are
- *              read back, then the NPCs and the rooms leave the world; object
- *              prototypes stay. Its room and object vnums and street door stay
- *              reserved. Answers plot, rooms, items, people (moved out),
- *              street, dir
+ *              floor, rooms and floor items go to homes-archive/<plot> (the
+ *              item files read back), then the NPCs and the rooms leave the
+ *              world; object prototypes stay. Its room and object vnums and
+ *              street door stay reserved. Answers plot, rooms, items, people
+ *              (moved out), street, dir
  *     restore  "plot", "owner" (a character name, optional), "dry": the rooms
  *              on the same vnums, the street door, the floor items. A built
  *              home is stamped: owner given -> that owner (state owned, an
@@ -89,7 +89,8 @@ enum OlcPolicy {
  *     archives every archive: archives[{plot, owner, reason, at, rooms,
  *              items, state, street, dir}]
  *     forget   "plot", "dry", immortal profile only: the archive is moved
- *              aside and its vnums let go
+ *              aside, its vnums let go, drop files of its rooms not in the
+ *              world removed
  *     An archive keeps rooms.xml and the mansion props as they were: a room
  *     or mansion-prop schema migration must walk homes-archive/<plot>/
  *     rooms.xml and meta.json too.

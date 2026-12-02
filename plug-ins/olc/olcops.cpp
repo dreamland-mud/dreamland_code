@@ -58,7 +58,6 @@
 #include "save.h"
 #include "fight_extract.h"
 #include "move_utils.h"
-#include "messengers.h"
 #include "string_utils.h"
 #include "merc.h"
 #include "vnum.h"
@@ -2095,8 +2094,9 @@ static int drop_saved_count(Object *list)
     return n;
 }
 
-/** The objects a drop file holds, counted from its "#O" records; -1 when it
- *  can't be read. */
+/** The objects a drop file holds whole: its "#O" record heads and "End"
+ *  record tails, which fwrite_obj_0 writes first and last; -1 when it can't
+ *  be read, or a record was cut between the two. */
 static int drop_file_count(const DLString &path)
 {
     DLString text;
@@ -2104,13 +2104,15 @@ static int drop_file_count(const DLString &path)
         return -1;
 
     std::istringstream is(text);
-    int n = 0;
+    int heads = 0, tails = 0;
 
     for (std::string line; std::getline(is, line); )
         if (line == "#O")
-            n++;
+            heads++;
+        else if (line == "End")
+            tails++;
 
-    return n;
+    return heads == tails ? heads : -1;
 }
 
 /** An NPC one of the plot's own resets loaded: they load it again after a
@@ -2141,24 +2143,6 @@ static int npc_spare_count(Character *ch)
 
     return n;
 }
-
-/** Item saves off for a scope: every item into or out of a room rewrites its
- *  whole drop file, and a loaded item is saved before its behavior is read.
- *  The caller saves each room once afterwards. */
-struct NoItemSaves {
-    bool was;
-
-    NoItemSaves() : was(dreamland->hasOption(DL_SAVE_OBJS))
-    {
-        dreamland->removeOption(DL_SAVE_OBJS);
-    }
-
-    ~NoItemSaves()
-    {
-        if (was)
-            dreamland->resetOption(DL_SAVE_OBJS);
-    }
-};
 
 /** Where the plot meets the world: the one street exit into it, and
  *  whatever else leads in (exits, extra exits, resets that load into it). */
@@ -2250,13 +2234,6 @@ static DLString rooms_xml(const std::set<int> &rooms)
     return os.str();
 }
 
-/** An archive or restore that needs a god's hand: a scream and a mail. */
-static void home_archive_alarm(const DLString &subject, const DLString &text)
-{
-    send_discord_wiznet(subject + ": " + text);
-    send_admin_alert(subject, text);
-}
-
 /** The answer fields archive, restore and forget share. */
 static void archive_answer(Json::Value &res, int plot, int rooms, int items, int people,
                            int street, int door)
@@ -2273,8 +2250,8 @@ static void archive_answer(Json::Value &res, int plot, int rooms, int items, int
  *  dry}: everybody inside goes out to the street (a vampire in a grave dug
  *  there is dug out first), what the plot's own reset NPCs were handed goes
  *  to the floor, the rooms and floor items go to homes-archive/<plot>, and
- *  only once that is on disk and read back do the NPCs and the rooms leave
- *  the world. Object prototypes stay. Not for the player profile. */
+ *  only once that is on disk (the item files read back) do the NPCs and the
+ *  rooms leave the world. Object prototypes stay. Not for the player profile. */
 static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                          DLString &error)
 {
@@ -2480,8 +2457,8 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
         // fwrite_obj_0 logs a record it could not write and goes on.
         int got = drop_file_count(file);
         if (got != want) {
-            error = "write: room " + DLString(r) + ": " + DLString(got) + " of " + DLString(want)
-                    + " items on disk";
+            error = "write: room " + DLString(r) + ": " + (got < 0 ? DLString("a cut record or no file")
+                    : DLString(got) + " of " + DLString(want) + " items") + " on disk";
             return false;
         }
 
@@ -2635,11 +2612,12 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
 
     if (!left.empty()) {
         meta["partial"] = left.join("; ");
-        home_archive_meta_write(plot, meta);
-        home_archive_alarm("Home archive partial: plot " + DLString(plot),
-                           "the archive stopped half way: " + left.join("; ") + ". homes-archive/"
-                           + DLString(plot) + " is marked partial, restore refuses it until it is"
-                           " finished or forgotten by hand.");
+        bool marked = home_archive_meta_write(plot, meta);
+        home_alarm("Home archive partial: plot " + DLString(plot),
+                   "the archive stopped half way: " + left.join("; ") + ". homes-archive/"
+                   + DLString(plot) + " is marked partial"
+                   + (marked ? DLString() : DLString(" (from before the removals: this detail did not write)"))
+                   + ", restore refuses it until it is finished or forgotten by hand.");
         error = "partial: " + left.join("; ");
         return false;
     }
@@ -2647,9 +2625,9 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     meta["state"] = "archived";
     meta.removeMember("partial");
     if (!home_archive_meta_write(plot, meta)) {
-        home_archive_alarm("Home archive partial: plot " + DLString(plot),
-                           "every room left, but meta.json could not be marked archived: restore"
-                           " refuses it until meta.json says state archived.");
+        home_alarm("Home archive partial: plot " + DLString(plot),
+                   "every room left, but meta.json could not be marked archived: restore"
+                   " refuses it until meta.json says state archived.");
         op_warning(ctx, "meta.json still says partial: restore refuses it until a god fixes it");
     }
 
@@ -2903,9 +2881,21 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
 
     // Resets whose prototype went while the home was away would complain at
     // every area reset.
-    for (auto &x: xrooms)
+    // The G and E lines after a dropped M would give its gear to the mob
+    // before it, or to none.
+    for (auto &x: xrooms) {
+        bool mobDropped = false;
+
         for (auto it = x.second.resets.begin(); it != x.second.resets.end(); ) {
             DLString why = reset_proto_refusal(*it);
+
+            if (it->command == 'M')
+                mobDropped = !why.empty();
+            else if (it->command == 'O')
+                mobDropped = false;
+            else if ((it->command == 'G' || it->command == 'E') && mobDropped && why.empty())
+                why = "it equips the mob of a dropped reset";
+
             if (why.empty()) {
                 it++;
                 continue;
@@ -2914,6 +2904,7 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
             op_warning(ctx, "room " + DLString(x.first) + ": reset dropped: " + why);
             it = x.second.resets.erase(it);
         }
+    }
 
     int archivedItems = meta["items"].isInt() ? meta["items"].asInt() : 0;
 
@@ -2960,15 +2951,18 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
         DLString profile = OlcOps::policyName(ctx.policy);
 
         // A stamp held at the archive keeps its own held fields unless a
-        // delete was seen while it was away. The transfer op's rule otherwise:
-        // the same owner on a live stamp is no change.
+        // delete was seen while it was away.
         if (held) {
             if (!stampHeld || meta.isMember("heldFrom"))
                 home_transfer(plots, heldFrom, DLString::emptyString, false, actor, profile, "api",
                               heldBorn, heldAcct);
         }
-        else if (!(stamped ^ archivedOwner) || stampHeld) {
-            home_transfer(plots, archivedOwner, stamped, !owner.empty(), actor, profile, "api");
+        else {
+            // A delete seen while it was away leaves the stamp owned by the
+            // old name: a new character of that name is a transfer too.
+            if (!(stamped ^ archivedOwner) || stampHeld || meta.isMember("heldFrom"))
+                home_transfer(plots, archivedOwner, stamped, !owner.empty(), actor, profile, "api");
+
             if (!owner.empty())
                 home_grant_keys(plots, stamped);
         }
@@ -3045,11 +3039,14 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
         meta["state"] = "partial";
         meta["partial"] = "restore: the rooms are back in the world but " + failed
                           + " did not save; forget the archive once the area files hold them";
-        home_archive_meta_write(plot, meta);
-        home_archive_alarm("Home restore partial: plot " + DLString(plot),
-                           "the rooms and items are back in the world, but " + failed + " did not save."
-                           " The archive stays in " + dir + ", reserved and marked partial. Forget it once the"
-                           " autosave has written the area" + (lost.empty() ? DLString(".") : ". Items not back: " + lost.join("; ")));
+        bool marked = home_archive_meta_write(plot, meta);
+        home_alarm("Home restore partial: plot " + DLString(plot),
+                   "the rooms and items are back in the world, but " + failed + " did not save."
+                   " The archive stays in " + dir + ", reserved, "
+                   + (marked ? DLString("marked partial") : DLString("and meta.json could not be marked partial:"
+                      " it still says archived, a restore answers taken"))
+                   + ". Forget it once the autosave has written the area"
+                   + (lost.empty() ? DLString(".") : ". Items not back: " + lost.join("; ")));
         error = "partial: area save: " + failed;
         return false;
     }
@@ -3063,17 +3060,17 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
         home_sync_dir(home_archive_root());
     else {
         op_warning(ctx, "the archive stays in " + dir + ": move it away by hand or it is reserved again at the next load");
-        home_archive_alarm("Home restore: plot " + DLString(plot) + " archive not moved",
-                           "the home is back, but " + dir + " could not move to " + target
-                           + ". Move it by hand, or the next load reserves the plot's vnums again.");
+        home_alarm("Home restore: plot " + DLString(plot) + " archive not moved",
+                   "the home is back, but " + dir + " could not move to " + target
+                   + ". Move it by hand, or the next load reserves the plot's vnums again.");
     }
 
     if (!home_unreserve(plot))
         op_warning(ctx, "reserved.json not rewritten: plot " + DLString(plot) + " stays reserved until the next load");
 
     if (!lost.empty())
-        home_archive_alarm("Home restore: plot " + DLString(plot) + " items not all back",
-                           lost.join("; ") + ". The archived items are in " + (moved ? target : dir) + "/objects.");
+        home_alarm("Home restore: plot " + DLString(plot) + " items not all back",
+                   lost.join("; ") + ". The archived items are in " + (moved ? target : dir) + "/objects.");
 
     LogStream::sendNotice() << "homes: plot " << plot << " restored, "
                             << r.rooms.size() << " room(s), " << items << " item(s)" << endl;
@@ -3149,9 +3146,11 @@ static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
         return false;
     }
 
+    // The index first: it is what holds the vnums, meta.json may not parse.
     Json::Value meta;
     HomeReservation r;
-    if (home_archive_meta(plot, meta))
+    bool parsed = home_archive_meta(plot, meta);
+    if (!home_reservation(plot, r) && parsed)
         home_reservation_parse(meta, r);
 
     archive_answer(res, plot, r.rooms.size(), meta["items"].isInt() ? meta["items"].asInt() : 0, 0,
@@ -3173,7 +3172,16 @@ static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
     if (!home_unreserve(plot))
         op_warning(ctx, "reserved.json not rewritten: plot " + DLString(plot) + " stays reserved until the next load");
 
-    op_journal(ctx, "room", plot, "home", "forget archive");
+    // Drop files of a room not in the world (a restore that failed its area
+    // save, then a crash) would load into a new home on these vnums at boot.
+    for (int v: r.rooms)
+        if (!get_room_index(v))
+            unlink_room_saves(v);
+
+    // No OLC journal line: no area file changes, and a journal line no area
+    // save follows holds olc-push off that area.
+    LogStream::sendNotice() << "homes: plot " << plot << " archive forgotten by " << ctx.ch->getName()
+                            << ", moved to " << target << endl;
     res["changed"] = true;
     return true;
 }

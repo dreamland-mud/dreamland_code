@@ -183,8 +183,15 @@ bool home_archive_meta(int plot, Json::Value &meta);
 bool home_archive_meta_write(int plot, const Json::Value &meta);
 
 /** Every plot with an archive in homes-archive. False when the directory is
- *  there but can't be read: the list then proves nothing. */
+ *  there but can't be read, or an entry in it: the list then proves nothing. */
 bool home_archive_plots(std::set<int> &plots);
+
+/** A home archive or restore that needs a god's hand: a game log line, and
+ *  send_admin_alert (the subject screamed, the text mailed). */
+void home_alarm(const DLString &subject, const DLString &text);
+
+/** The reservation the index holds for a plot. */
+bool home_reservation(int plot, HomeReservation &r);
 
 /** text (KOI8, written as UTF-8 when utf8) to path through a temp file that
  *  is synced and renamed over the target, then the directory synced: on disk

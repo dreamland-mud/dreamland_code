@@ -71,6 +71,18 @@ bool save_room_objects_to( Room *room, const char *fname, bool sync );
  *  boot would skip them, logging a bug line for the mobiles every time. */
 void unlink_room_saves( int vnum );
 
+/** Item saves (DL_SAVE_OBJS) off for a scope, back as they were after it:
+ *  every item into or out of a room rewrites its whole drop file, and a
+ *  loaded item is saved before its behavior is read. The caller saves each
+ *  room once afterwards. */
+struct NoItemSaves {
+    NoItemSaves( );
+    ~NoItemSaves( );
+
+private:
+    bool was;
+};
+
 /*
  * One-shot economy migration of saved objects. fight_core (itemeconomy.cpp)
  * sets both from fight/item_weight.json "migration". obj_econ_rev is the

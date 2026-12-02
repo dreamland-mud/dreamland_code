@@ -403,7 +403,11 @@ static void home_archives_follow(const DLString &oldName, const DLString &newNam
                                  const DLString &account, long born)
 {
     std::set<int> plots;
-    home_archive_plots(plots);
+    if (!home_archive_plots(plots))
+        home_alarm("Home archive: " + oldName + " not followed",
+                   "homes-archive could not be read while " + oldName
+                   + (newName.empty() ? DLString(" was deleted") : " was renamed to " + newName)
+                   + ": an archive of theirs may still name the old owner in meta.json. Fix it by hand.");
 
     for (int plot: plots) {
         Json::Value meta;
@@ -440,11 +444,13 @@ static void home_archives_follow(const DLString &oldName, const DLString &newNam
             continue;
 
         if (!home_archive_meta_write(plot, meta)) {
-            LogStream::sendError() << "homes: plot " << plot << " " << what << ": meta.json not written" << endl;
+            home_alarm("Home archive: plot " + DLString(plot) + " owner not followed",
+                       what + ", but meta.json could not be written. Fix it by hand.");
             continue;
         }
 
-        olc_journal("engine", "engine", newName.empty() ? "delete" : "rename", "room", plot, "home", what);
+        // No OLC journal line: meta.json is no area file, and a journal line
+        // no area save follows holds olc-push off that area.
         LogStream::sendNotice() << "homes: plot " << plot << " " << what << endl;
     }
 }
@@ -699,16 +705,52 @@ bool home_archive_plots(std::set<int> &plots)
         return false;
     }
 
-    for (struct dirent *dp = readdir(dirp); dp; dp = readdir(dirp)) {
+    bool ok = true;
+
+    for (;;) {
+        // readdir answers 0 at the end and on an error alike: errno tells.
+        errno = 0;
+        struct dirent *dp = readdir(dirp);
+        if (!dp) {
+            if (errno != 0) {
+                LogStream::sendError() << "homes: cannot list " << home_archive_root() << ": " << strerror(errno) << endl;
+                ok = false;
+            }
+            break;
+        }
+
         DLString name(dp->d_name);
         if (!name.isNumber() || name.toInt() <= 0)
             continue;
 
-        if (DLFile(home_archive_dir(name.toInt()) + "/meta.json").exist())
+        DLString metaPath = home_archive_dir(name.toInt()) + "/meta.json";
+        struct stat st;
+
+        if (::stat(metaPath.c_str(), &st) == 0)
             plots.insert(name.toInt());
+        else if (errno != ENOENT) {
+            LogStream::sendError() << "homes: cannot stat " << metaPath << ": " << strerror(errno) << endl;
+            ok = false;
+        }
     }
 
     closedir(dirp);
+    return ok;
+}
+
+void home_alarm(const DLString &subject, const DLString &text)
+{
+    LogStream::sendError() << "homes: " << subject << ": " << text << endl;
+    send_admin_alert(subject, text);
+}
+
+bool home_reservation(int plot, HomeReservation &r)
+{
+    auto it = reservations.find(plot);
+    if (it == reservations.end())
+        return false;
+
+    r = it->second;
     return true;
 }
 
@@ -793,7 +835,8 @@ void HomeArchiveBootCheck::run()
     std::set<int> plots;
     StringList found;
 
-    home_archive_plots(plots);
+    if (!home_archive_plots(plots))
+        found.push_back(home_archive_root() + " can't be read in full, see the game log");
 
     for (int plot: plots) {
         Json::Value meta;
@@ -822,11 +865,9 @@ void HomeArchiveBootCheck::run()
     if (found.empty())
         return;
 
-    DLString text = "Archived homes that need a hand: " + found.join("; ")
-                    + ". Restore refuses a partial archive; forget drops it once the world is right.";
-    LogStream::sendError() << "homes: " << text << endl;
-    send_discord_wiznet("Home archive check: " + text);
-    send_admin_alert("Home archive check at boot", text);
+    home_alarm("Home archive check at boot",
+               "archived homes that need a hand: " + found.join("; ")
+               + ". Restore refuses a partial archive; forget drops it once the world is right.");
 }
 
 int HomeArchiveBootCheck::getPriority() const

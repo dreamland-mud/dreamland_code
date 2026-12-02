@@ -34,6 +34,17 @@ GSN(doppelganger);
 
 bool create_obj_dropped = false;
 
+NoItemSaves::NoItemSaves( ) : was( dreamland->hasOption( DL_SAVE_OBJS ) )
+{
+    dreamland->removeOption( DL_SAVE_OBJS );
+}
+
+NoItemSaves::~NoItemSaves( )
+{
+    if (was)
+        dreamland->resetOption( DL_SAVE_OBJS );
+}
+
 /*
  * dropped objects loading
  */
