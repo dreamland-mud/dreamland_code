@@ -25,6 +25,7 @@
 #include "descriptor.h"
 #include "servlet_utils.h"
 #include "accountmanager.h"
+#include "fenia_utils.h"
 #include "math_utils.h"
 #include "act.h"
 #include "arg_utils.h"
@@ -50,6 +51,7 @@ static void config_color(PCharacter *ch, const DLString &constArguments);
 static void config_color_print(PCharacter *ch);
 static void config_persist(PCharacter *ch, const DLString &key);
 static bool config_value_read(PCharacter *ch, const DLString &key, Json::Value &value);
+static void config_changed(PCharacter *ch, const DLString &key, bool on);
 
 /** One of the options the command handles by name: read what it is now, hand the
  *  argument to its own handler, and see whether anything actually moved.
@@ -371,6 +373,7 @@ COMMAND(ConfigCommand, "config")
                         // is: one setting must not be more durable for being
                         // clicked than for being typed.
                         config_persist(pch, (*c)->getName());
+                        config_changed(pch, (*c)->getName(), now);
                     }
                 }
 
@@ -1010,6 +1013,18 @@ static void config_persist(PCharacter *ch, const DLString &key)
     PCharacterManager::save(ch);
 }
 
+/** A switch that really moved, by either hand, goes to the global trigger
+ *  onConfigChange(ch, option name, on): Fenia acts on an opt-out the moment it
+ *  is made (the chronicle forgets the account), not at the next nightly read.
+ *  The option name is the EN one, the same key the account stores. */
+static void config_changed(PCharacter *ch, const DLString &key, bool on)
+{
+    if (!gprog_registered("onConfigChange"))
+        return;
+
+    gprog("onConfigChange", "Csi", static_cast<Character *>(ch), key.c_str(), (int)on);
+}
+
 void ConfigCommand::webValues( PCharacter *ch, Json::Value &values )
 {
     for (Groups::iterator g = groups.begin( ); g != groups.end( ); g++)
@@ -1068,8 +1083,10 @@ bool ConfigCommand::webApply( PCharacter *ch, const DLString &key, const DLStrin
 
             // Clicking a switch that is already where it was asked to be is not
             // a change, and a pfile write for it is a write for nothing.
-            if (now != was)
+            if (now != was) {
                 config_persist(ch, key);
+                config_changed(ch, key, now);
+            }
 
             return true;
         }
