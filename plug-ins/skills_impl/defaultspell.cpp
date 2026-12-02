@@ -35,6 +35,7 @@
 #include "move_utils.h"
 #include "doors.h"
 #include "profflags.h"
+#include "subclassrules.h"
 #include "commandflags.h"
 #include "objthrow.h"
 #include "merc.h"
@@ -482,14 +483,7 @@ DefaultSpell::getSpellLevel( Character *ch, int range )
     if (ch->is_npc( ))
         return mlevel;
 
-    if (ch->getProfession( )->getFlags( ).isSet(PROF_CASTER))
-        slevel = mlevel - max(0, mlevel / 20); // 0-5 levels penalty
-    else if (ch->getProfession( )->getFlags( ).isSet(PROF_HYBRID))
-        slevel = mlevel - max(2, mlevel / 16); // 2-6 levels penalty  
-    else if (ch->getProfession( )->getFlags( ).isSet(PROF_AGILE))
-        slevel = mlevel - max(3, mlevel / 13); // 3-8 levels penalty
-    else    
-        slevel = mlevel - max(5, mlevel / 10); // 5-10 levels penalty
+    slevel = mlevel - class_spell_penalty( ch, mlevel );
 
     // Too old to be a cleric-atheist.
     if (!canPray(ch, slevel))

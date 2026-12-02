@@ -10,12 +10,14 @@ $(INCLUDES_SRC) \
 
 
 libprofession_la_LIBADD = ../system/libsystem.la \
-../help/libhelp.la
+../help/libhelp.la \
+-ljsoncpp
 
 libprofession_la_SOURCES = \
 profflags.cpp \
 defaultprofession.cpp \
 mobileprofession.cpp \
+subclassrules.cpp \
 impl.cpp 
 
 libprofession_la_MOC = \
