@@ -64,20 +64,35 @@ enum OlcPolicy {
  *     one node of <helps>; replaced in place, a new id needs "area")
  *   home, player homes (olchome.h): claim, get, transfer, and the archive of
  *     a home nobody owns. An archive error starts with a code word: gone,
- *     archived, wired, busy, write, partial, none, taken, street.
+ *     archived, wired, busy, write, partial, none, taken, street, owner.
  *     archive  "plot", "reason": orphan | idle, "owners": [{name, born, acct}],
  *              "dry": true answers without touching anything. Everybody inside
- *              goes out to the street, the plot's own reset NPCs are
- *              extracted, rooms and floor items go to homes-archive/<plot>,
- *              then the rooms leave the world; object prototypes stay. Its
- *              room and object vnums and street door stay reserved. Answers
- *              plot, rooms, items, people (moved out), street, dir
- *     restore  "plot", "dry": the rooms on the same vnums, the street door,
- *              the floor items; same answer, people 0
+ *              goes out to the street (a vampire in a grave there is dug out
+ *              first), what the plot's reset NPCs were handed goes to the
+ *              floor, rooms and floor items go to homes-archive/<plot> and are
+ *              read back, then the NPCs and the rooms leave the world; object
+ *              prototypes stay. Its room and object vnums and street door stay
+ *              reserved. Answers plot, rooms, items, people (moved out),
+ *              street, dir
+ *     restore  "plot", "owner" (a character name, optional), "dry": the rooms
+ *              on the same vnums, the street door, the floor items. A built
+ *              home is stamped: owner given -> that owner (state owned, an
+ *              open one stays open, held fields cleared, key right granted);
+ *              no owner -> the owner in meta.json while that character still
+ *              exists (name and creation time), else held with heldFrom,
+ *              heldBorn, heldAcct from meta.json. A legacy home keeps its
+ *              stamp and ignores owner. Same answer, people 0, plus owner (as
+ *              stamped, "" when held), itemsArchived, lost (true when items
+ *              did not all come back: lostDetail says which, and Kit gets a
+ *              scream and a mail). A failed area save answers "partial: area
+ *              save" and keeps the archive and its reservation
  *     archives every archive: archives[{plot, owner, reason, at, rooms,
  *              items, state, street, dir}]
  *     forget   "plot", "dry", immortal profile only: the archive is moved
  *              aside and its vnums let go
+ *     An archive keeps rooms.xml and the mansion props as they were: a room
+ *     or mansion-prop schema migration must walk homes-archive/<plot>/
+ *     rooms.xml and meta.json too.
  *   Every put and delete is refused while a connected builder has that kind
  *   and vnum open in an editor ("<kind> <vnum> is open in <name>'s editor").
  *   Room puts may lead exits to any room another put of the same batch names.

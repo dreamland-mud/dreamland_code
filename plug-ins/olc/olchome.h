@@ -17,6 +17,7 @@
 #include "jsoncpp/json/json.h"
 #include "dlstring.h"
 #include "plugin.h"
+#include "schedulertaskroundplugin.h"
 #include "eventbus.h"
 
 class PCMemoryInterface;
@@ -103,8 +104,9 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
                    long born = 0, const DLString &account = DLString::emptyString);
 
 /** Save these areas now, not at the next autosave. A failed save stays
- *  marked changed, so the minute autosave tries again; false then. */
-bool home_save_areas(const std::set<AreaIndexData *> &areas);
+ *  marked changed, so the minute autosave tries again; false then, and the
+ *  file names that failed go to failed. */
+bool home_save_areas(const std::set<AreaIndexData *> &areas, DLString *failed = 0);
 
 /** The key right (mkey) to every door key of these plots, for the character
  *  named owner. Nothing when there is no such character. */
@@ -177,8 +179,12 @@ bool home_read_file(const DLString &path, DLString &text);
  *  or it does not parse. */
 bool home_archive_meta(int plot, Json::Value &meta);
 
-/** Every plot with an archive in homes-archive. */
-void home_archive_plots(std::set<int> &plots);
+/** meta.json of an archive written (strings KOI8) the durable way. */
+bool home_archive_meta_write(int plot, const Json::Value &meta);
+
+/** Every plot with an archive in homes-archive. False when the directory is
+ *  there but can't be read: the list then proves nothing. */
+bool home_archive_plots(std::set<int> &plots);
 
 /** text (KOI8, written as UTF-8 when utf8) to path through a temp file that
  *  is synced and renamed over the target, then the directory synced: on disk
@@ -198,6 +204,17 @@ public:
 
     virtual void initialization();
     virtual void destruction();
+};
+
+/** Once at boot, after the areas load: a scream and a mail for an archive
+ *  left partial, one that does not parse, and an archived plot whose rooms
+ *  are in the world again (a crash before the area save). */
+class HomeArchiveBootCheck : public SchedulerTaskRoundPlugin {
+public:
+    typedef ::Pointer<HomeArchiveBootCheck> Pointer;
+
+    virtual void run();
+    virtual int getPriority() const;
 };
 
 /** A home is the account's, but its stamp is a character name and the game

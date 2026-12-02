@@ -307,6 +307,7 @@ extern "C"
         Plugin::registerPlugin<RoundTripSaveTask>( ppl );
         Plugin::registerPlugin<HomeOwnerFollower>( ppl );
         Plugin::registerPlugin<HomeReservedIndex>( ppl );
+        Plugin::registerPlugin<HomeArchiveBootCheck>( ppl );
 
         return ppl;
     }

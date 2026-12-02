@@ -30,6 +30,9 @@
 #include "iconvmap.h"
 #include "dreamland.h"
 #include "dldirectory.h"
+#include "dlscheduler.h"
+#include "stringlist.h"
+#include "messengers.h"
 #include "logstream.h"
 #include "merc.h"
 #include "def.h"
@@ -295,7 +298,7 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
     home_save_areas(areas);
 }
 
-bool home_save_areas(const std::set<AreaIndexData *> &areas)
+bool home_save_areas(const std::set<AreaIndexData *> &areas, DLString *failed)
 {
     bool ok = true;
 
@@ -303,6 +306,8 @@ bool home_save_areas(const std::set<AreaIndexData *> &areas)
         pArea->changed = true;
         if (!save_xmlarea(pArea->area_file, 0)) {
             LogStream::sendError() << "homes: cannot save " << pArea->area_file->file_name << endl;
+            if (failed)
+                *failed += (failed->empty() ? "" : " ") + pArea->area_file->file_name;
             ok = false;
         }
     }
@@ -388,6 +393,60 @@ static void home_owner_deleted(const DLString &name, const DLString &account, lo
     DLString heir = home_heir(account);
     home_transfer(plots, name, heir, false, "engine", "engine", "delete", born, account);
     home_grant_keys(plots, heir);
+}
+
+/** An archived home keeps its stamp in rooms.xml until the restore, so the
+ *  owner changes go into meta.json and the restore applies them: a rename
+ *  rewrites the owner and the owners list, a delete of the owner leaves it
+ *  held, with whose it was (heldFrom, heldBorn, heldAcct). */
+static void home_archives_follow(const DLString &oldName, const DLString &newName,
+                                 const DLString &account, long born)
+{
+    std::set<int> plots;
+    home_archive_plots(plots);
+
+    for (int plot: plots) {
+        Json::Value meta;
+        DLString what;
+
+        if (!home_archive_meta(plot, meta))
+            continue;
+
+        bool isOwner = meta["owner"].isString() && (DLString(meta["owner"].asString()) ^ oldName);
+
+        if (!newName.empty()) {
+            if (isOwner) {
+                meta["owner"] = newName;
+                what = "archived, owner " + oldName + " -> " + newName;
+            }
+
+            if (meta["owners"].isArray())
+                for (auto &o: meta["owners"])
+                    if (o.isObject() && o["name"].isString() && (DLString(o["name"].asString()) ^ oldName)) {
+                        o["name"] = newName;
+                        what = "archived, owner " + oldName + " -> " + newName;
+                    }
+        }
+        else if (isOwner) {
+            // The delete event's name is the lower-case file name, as a held stamp's.
+            meta["owner"] = "";
+            meta["heldFrom"] = oldName;
+            meta["heldBorn"] = DLString(born);
+            meta["heldAcct"] = account;
+            what = "archived, held, owner " + oldName + " gone";
+        }
+
+        if (what.empty())
+            continue;
+
+        if (!home_archive_meta_write(plot, meta)) {
+            LogStream::sendError() << "homes: plot " << plot << " " << what << ": meta.json not written" << endl;
+            continue;
+        }
+
+        olc_journal("engine", "engine", newName.empty() ? "delete" : "rename", "room", plot, "home", what);
+        LogStream::sendNotice() << "homes: plot " << plot << " " << what << endl;
+    }
 }
 
 /*--------------------------------------------------------------------------
@@ -558,9 +617,10 @@ void home_reserved_load()
     // The archives on disk are the truth, reserved.json the index of them. An
     // archive the index lost (a broken file, a crash between the two writes)
     // is reserved again, or new homes would take its vnums; an entry whose
-    // archive was restored or forgotten is let go.
+    // archive was restored or forgotten is let go. A root that can't be read
+    // proves nothing gone: the index is then taken as it is.
     std::set<int> plots;
-    home_archive_plots(plots);
+    bool listed = home_archive_plots(plots);
 
     DLString text;
     Json::Value root;
@@ -573,7 +633,7 @@ void home_reserved_load()
             if (!plot.isNumber() || plot.toInt() <= 0)
                 continue;
 
-            if (plots.count(plot.toInt()))
+            if (!listed || plots.count(plot.toInt()))
                 home_reservation_parse(root[key], reservations[plot.toInt()]);
             else
                 dropped++;
@@ -583,15 +643,25 @@ void home_reserved_load()
         LogStream::sendError() << "homes: " << reserved_file() << " does not parse" << endl;
 
     for (int plot: plots) {
-        Json::Value meta;
-        if (reservations.count(plot) || !home_archive_meta(plot, meta))
+        // An entry with no rooms is no reservation: meta.json fills it.
+        if (reservations.count(plot) && !reservations[plot].rooms.empty())
             continue;
 
-        home_reservation_parse(meta, reservations[plot]);
+        Json::Value meta;
+        if (!home_archive_meta(plot, meta)) {
+            LogStream::sendError() << "homes: " << home_archive_dir(plot) << "/meta.json does not parse, plot "
+                                   << plot << (reservations.count(plot) ? " keeps an empty reservation" : " is not reserved")
+                                   << endl;
+            continue;
+        }
+
+        HomeReservation r;
+        home_reservation_parse(meta, r);
+        reservations[plot] = r;
         added++;
     }
 
-    if (added > 0 || dropped > 0) {
+    if (listed && (added > 0 || dropped > 0)) {
         LogStream::sendError() << "homes: " << reserved_file() << " had " << added << " archive(s) missing and "
                                << dropped << " gone, rewritten" << endl;
         reservations_write(reservations);
@@ -611,11 +681,23 @@ bool home_archive_meta(int plot, Json::Value &meta)
     return reader.parse(utf2koi(text), meta) && meta.isObject();
 }
 
-void home_archive_plots(std::set<int> &plots)
+bool home_archive_meta_write(int plot, const Json::Value &meta)
+{
+    Json::StyledWriter writer;
+    return home_write_durable(home_archive_dir(plot) + "/meta.json", writer.write(meta), true);
+}
+
+bool home_archive_plots(std::set<int> &plots)
 {
     DIR *dirp = opendir(home_archive_root().c_str());
-    if (!dirp)
-        return;
+    if (!dirp) {
+        // No root yet is no archive yet.
+        if (errno == ENOENT)
+            return true;
+
+        LogStream::sendError() << "homes: cannot read " << home_archive_root() << ": " << strerror(errno) << endl;
+        return false;
+    }
 
     for (struct dirent *dp = readdir(dirp); dp; dp = readdir(dirp)) {
         DLString name(dp->d_name);
@@ -627,6 +709,7 @@ void home_archive_plots(std::set<int> &plots)
     }
 
     closedir(dirp);
+    return true;
 }
 
 bool home_sync_dir(const DLString &path)
@@ -701,6 +784,57 @@ void HomeReservedIndex::destruction()
 {
 }
 
+void HomeArchiveBootCheck::run()
+{
+    // A round-trip run is a test boot: it shuts down this tick, nobody to tell.
+    if (DLScheduler::getThis()->getCurrentTick() != 0 || dreamland->hasOption(DL_ROUNDTRIP))
+        return;
+
+    std::set<int> plots;
+    StringList found;
+
+    home_archive_plots(plots);
+
+    for (int plot: plots) {
+        Json::Value meta;
+        if (!home_archive_meta(plot, meta)) {
+            found.push_back("plot " + DLString(plot) + ": meta.json does not parse");
+            continue;
+        }
+
+        DLString state = meta["state"].isString() ? DLString(meta["state"].asString()) : DLString("?");
+        if (state != "archived") {
+            found.push_back("plot " + DLString(plot) + " is " + state
+                            + (meta["partial"].isString() ? ": " + DLString(meta["partial"].asString()) : DLString()));
+            continue;
+        }
+
+        HomeReservation r;
+        home_reservation_parse(meta, r);
+        for (int vnum: r.rooms)
+            if (get_room_index(vnum)) {
+                found.push_back("plot " + DLString(plot) + " is archived but its room " + DLString(vnum)
+                                + " is in the world");
+                break;
+            }
+    }
+
+    if (found.empty())
+        return;
+
+    DLString text = "Archived homes that need a hand: " + found.join("; ")
+                    + ". Restore refuses a partial archive; forget drops it once the world is right.";
+    LogStream::sendError() << "homes: " << text << endl;
+    send_discord_wiznet("Home archive check: " + text);
+    send_admin_alert("Home archive check at boot", text);
+}
+
+int HomeArchiveBootCheck::getPriority() const
+{
+    // After the areas load (SCDP_BOOT + 5, + 6): the rooms must be there.
+    return SCDP_BOOT + 9;
+}
+
 void HomeOwnerFollower::initialization()
 {
     eventBus->subscribe(typeid(CharRenamedEvent), Pointer(this));
@@ -726,10 +860,13 @@ void HomeOwnerFollower::handleEvent(const type_index &eventType, const Event &ev
             home_plots_of(e.oldName, plots);
             if (!plots.empty())
                 home_transfer(plots, e.oldName, e.newName, false, "engine", "engine", "rename");
+
+            home_archives_follow(e.oldName, e.newName, DLString::emptyString, 0);
         }
         else if (eventType == typeid(CharDeletedEvent)) {
             const CharDeletedEvent &e = static_cast<const CharDeletedEvent &>(event);
             home_owner_deleted(e.name, e.account, e.born);
+            home_archives_follow(e.name, DLString::emptyString, e.account, e.born);
         }
     } catch (const std::exception &ex) {
         LogStream::sendError() << "homes: owner change failed: " << ex.what() << endl;
