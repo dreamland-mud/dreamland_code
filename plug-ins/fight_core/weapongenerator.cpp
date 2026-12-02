@@ -19,6 +19,7 @@
 #include "skillreference.h"
 #include "core/object.h"
 #include "pcharacter.h"
+#include "profflags.h"
 
 #include "damageflags.h"
 #include "morphology.h"
@@ -108,6 +109,24 @@ bool weapon_class_exists(const DLString &name)
     return !name.empty() && weapon_classes.isMember(name);
 }
 
+/** weapon_classes.json caster_skip: a class a caster gets only when it is named
+ *  or wins outright (staff: it costs the shield and its dice are no use to them). */
+static bool caster_skips(const DLString &wclass)
+{
+    return weapon_classes[wclass].get("caster_skip", false).asBool();
+}
+
+/** Drop the caster_skip classes from a list, unless that would empty it. */
+static void drop_caster_skips(vector<DLString> &classes)
+{
+    vector<DLString> kept;
+    for (auto const &c: classes)
+        if (!caster_skips(c))
+            kept.push_back(c);
+    if (!kept.empty())
+        classes = kept;
+}
+
 DLString best_weapon_class(PCharacter *pch)
 {
     if (!pch)
@@ -141,6 +160,10 @@ DLString best_weapon_class(PCharacter *pch)
 
     if (best.empty())
         return DLString::emptyString;
+
+    // A caster's tie avoids caster_skip classes: those only win outright.
+    if (pch->getProfession()->getFlags(pch).isSet(PROF_CASTER))
+        drop_caster_skips(best);
 
     // Ties are broken at random on purpose: a fresh character sits at 1% across
     // every available class, and there is no principled winner among them.
@@ -192,15 +215,10 @@ WeaponGenerator & WeaponGenerator::randomWeaponClass()
                 }), 
             allClasses.end());
 
-    // A caster's roll skips caster_skip classes (staff: it costs the shield and
-    // its dice are no use to them). A named class still can be one of them.
     if (isCaster) {
-        Json::Value::Members kept;
-        for (auto const &c: allClasses)
-            if (!weapon_classes[c].get("caster_skip", false).asBool())
-                kept.push_back(c);
-        if (!kept.empty())
-            allClasses = kept;
+        vector<DLString> classes(allClasses.begin(), allClasses.end());
+        drop_caster_skips(classes);
+        allClasses.assign(classes.begin(), classes.end());
     }
 
     if (allClasses.empty())
@@ -695,10 +713,12 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
     if (diceShare < 1)
         diceShare = 1;
 
-    // A caster gives up the shield for a two-hander and gets nothing from its
-    // bigger dice, so only the affix window grows for them: dagger + shield worth.
+    // A caster below large size gives up the shield for a two-hander and gets
+    // nothing from its bigger dice, so only the affix window grows for them:
+    // dagger + shield worth. Large and huge races wear both (ShieldWearloc).
     float share = diceShare;
-    if (twoHands && isCaster && config.isMember("two_hand_k_caster"))
+    bool keepsShield = pch && pch->getRace()->getSize() >= SIZE_LARGE;
+    if (twoHands && isCaster && !keepsShield && config.isMember("two_hand_k_caster"))
         share = max(diceShare, config["two_hand_k_caster"].asFloat());
 
     WeaponAffixRoller roller(obj, pch, valTier, share);
