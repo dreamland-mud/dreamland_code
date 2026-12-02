@@ -113,7 +113,8 @@ bool weapon_class_exists(const DLString &name)
  *  or wins outright (staff: it costs the shield and its dice are no use to them). */
 static bool caster_skips(const DLString &wclass)
 {
-    return weapon_classes[wclass].get("caster_skip", false).asBool();
+    return weapon_classes.isMember(wclass)
+        && weapon_classes[wclass].get("caster_skip", false).asBool();
 }
 
 /** Drop the caster_skip classes from a list, unless that would empty it. */
