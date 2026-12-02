@@ -445,6 +445,30 @@ void NoteCommand::doRead( PCharacter *ch, DLString &arguments ) const
     }
 }
 
+/** The web client refuses a link label with brackets or over 120 characters
+ *  once HTML-escaped, and a refused link can break the next one: print those plain. */
+static bool web_label_ok( const DLString &label )
+{
+    DLString plain = label.colourStrip( );
+    size_t len = 0;
+
+    for (char c: plain)
+        switch (c) {
+        case '[': case ']': case '<': case '>':
+            return false;
+        case '&': case '\'':
+            len += 5;
+            break;
+        case '"':
+            len += 6;
+            break;
+        default:
+            len++;
+        }
+
+    return len > 0 && len <= 120;
+}
+
 void NoteCommand::doList( PCharacter *ch, DLString &argument ) const
 {
     ostringstream buf;
@@ -465,9 +489,12 @@ void NoteCommand::doList( PCharacter *ch, DLString &argument ) const
             DLString from = thread->getNoteFrom( *i, ch );
 
             if (listfilter_parse( ch, cnt, last, *i, from, thread->getNoteText( *i, ch ), hidden, argument.c_str( ) )) {
-                buf << "[" << cnt 
-                    << (hidden ? " " : "N") << "] " 
-                    << from << ": " << (*i)->getSubject( ) << "{x";
+                DLString label = from + ": " + (*i)->getSubject( );
+                DLString readCmd = getName( ) + " read " + DLString( cnt );
+
+                buf << "[" << cnt
+                    << (hidden ? " " : "N") << "] "
+                    << (web_label_ok( label ) ? web_cmd( ch, readCmd, label ) : label) << "{x";
                 if (ch->isCoder() && (*i)->getFlags().getValue() != 0)
                     buf << "  {D[" << (*i)->getFlags().names() << "]{x";
                 buf << endl;
