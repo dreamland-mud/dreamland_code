@@ -5,8 +5,10 @@
  * A home's rooms and objects carry {"mansion": {owner, plot, blueprint,
  * state}} in the prototype's props, all strings. plot is the vnum of the room
  * behind the street door. blueprint "legacy" marks a home built by hand before
- * phase 5: the player profile never touches those. state is owned, open or
- * held; a held home is frozen.
+ * phase 5: it never counts as anybody's built home and the engine never
+ * rewrites its owner field (a comma list of names, Fenia follows renames),
+ * but the player profile may change it like a built one, minus new rooms.
+ * state is owned, open or held; a held home is frozen.
  */
 #ifndef __OLCHOME_H__
 #define __OLCHOME_H__
@@ -42,9 +44,18 @@ struct AreaIndexData;
 /** The "mansion" block of a prototype's props, or 0. */
 const Json::Value *home_props(const Json::Value &props);
 
-/** The plot of a phase 5 room or object the player profile may edit, 0 for
+/** The plot of a phase 5 room or object in state owned or open, 0 for
  *  anything else: no prop, a legacy home, a held one. */
 int home_plot(const Json::Value &props);
+
+/** The plot of a room or object the player profile may edit: any stamp,
+ *  a legacy home's too, in state owned or open. 0 for no stamp or a held
+ *  home. */
+int home_edit_plot(const Json::Value &props);
+
+/** True when name is one of the names in an owner field: one name for a
+ *  built home, a comma list for a legacy one. Case does not matter. */
+bool home_owner_is(const DLString &field, const DLString &name);
 
 /** The plot of a phase 5 stamp in any state (held too), 0 for no stamp or a
  *  legacy home. */

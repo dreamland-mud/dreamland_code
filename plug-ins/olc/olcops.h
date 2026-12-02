@@ -65,6 +65,12 @@ enum OlcPolicy {
  *   home, player homes (olchome.h): claim, get, transfer, and the archive of
  *     a home nobody owns. An archive error starts with a code word: gone,
  *     archived, wired, busy, write, partial, none, taken, street, owner.
+ *     get      "plot", or "owner" (a built home only): owner, blueprint,
+ *              state, legacy, area, rooms, objs, door {dir, doorstep, key},
+ *              out[] (exits that leave the plot: room, dir or "named" with
+ *              name, to), named[] (named exits inside it), fixtures[] (room,
+ *              kind mob | obj, vnum: what its resets place that is not the
+ *              plot's). None of those the player profile may change
  *     archive  "plot", "reason": orphan | idle, "owners": [{name, born, acct}],
  *              "dry": true answers without touching anything. Everybody inside
  *              goes out to the street (a vampire in a grave there is dug out
