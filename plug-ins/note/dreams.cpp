@@ -9,6 +9,8 @@
 #include "pcharacter.h"
 #include "pcharactermanager.h"
 #include "dreamland.h"
+#include "commonattributes.h"
+#include "fenia_utils.h"
 #include "merc.h"
 
 #include "act.h"
@@ -88,7 +90,18 @@ bool DreamThread::canWrite( const PCharacter *ch ) const
 /*-----------------------------------------------------------------------
  * XMLAttributeDream
  *----------------------------------------------------------------------*/
-XMLAttributeDream::XMLAttributeDream( ) 
+/* currentDreamID of a dream that is no note: the invalidation check must not
+ * look it up in the dream thread. */
+static const long PERSONAL_DREAM = -1;
+
+/* How long a nap waits for Fenia's personal dream. The text comes from the AI
+ * worker; one that lands later stays in 'aidream' and plays at the next sleep,
+ * rather than holding the archive rerun back for the whole nap. */
+static const time_t PERSONAL_DREAM_WAIT = 15;
+
+static const DLString ATTR_AIDREAM = "aidream";
+
+XMLAttributeDream::XMLAttributeDream( )
 {
 }
 
@@ -112,6 +125,44 @@ void XMLAttributeDream::setLines( const DLString &text )
         if (i1 >= text.length( ))
             break;
     }
+}
+
+/*
+ * True if Fenia owns this nap (global trigger onDream answered true): the
+ * archive rerun stays out of it while the personal dream is on its way. Asked
+ * only early in the nap, and never with no handler registered.
+ */
+bool XMLAttributeDream::askPersonalDream( PCharacter *ch, time_t now )
+{
+    if (now - sleepTime >= PERSONAL_DREAM_WAIT)
+        return false;
+
+    if (!gprog_registered( "onDream" ))
+        return false;
+
+    return gprog( "onDream", "C", static_cast<Character *>( ch ) );
+}
+
+/*
+ * The personal dream Fenia left in the string attribute, set up to play.
+ * Read once: the attribute goes as the dream starts. False while there is
+ * nothing to play yet.
+ */
+bool XMLAttributeDream::startPersonalDream( PCharacter *ch )
+{
+    if (!ch->getAttributes( ).isAvailable( ATTR_AIDREAM ))
+        return false;
+
+    DLString text = get_string_attribute( ch, ATTR_AIDREAM );
+    ch->getAttributes( ).eraseAttribute( ATTR_AIDREAM );
+
+    if (text.empty( ))
+        return false;
+
+    setLines( text );
+    currentDreamID = PERSONAL_DREAM;
+    LogStream::sendNotice( ) << ch->getName( ) << " sees a personal dream" << endl;
+    return true;
 }
 
 void XMLAttributeDream::run( PCharacter *ch )
@@ -160,6 +211,13 @@ void XMLAttributeDream::run( PCharacter *ch )
             ch->getAttributes( ).getAttr<XMLAttributeLastRead>( "lastread" )
                 ->updateStamp( dreamThread, note );
         }
+        // Between the unseen god dreams and the rerun: a personal dream. It
+        // moves neither the rerun cursor nor the read stamps, so 'dream list'
+        // never shows it. No text yet: ask again on the next tick.
+        else if (askPersonalDream( ch, now )) {
+            if (!startPersonalDream( ch ))
+                return;
+        }
         else {
             note = dreamThread->findNextNote( ch, lastDreamID );
 
@@ -169,17 +227,19 @@ void XMLAttributeDream::run( PCharacter *ch )
             lastDreamID = note->getID( );
         }
 
-        setLines( dreamThread->getNoteText( note, ch ) );
-        currentDreamID = note->getID( );
-        LogStream::sendNotice( ) 
-            << ch->getName( ) << " sees a dream from " << note->getAuthor( ) 
-            << " to " << note->getRecipient( )
-            << ", id " << note->getID( ) << endl;
+        if (note) {
+            setLines( dreamThread->getNoteText( note, ch ) );
+            currentDreamID = note->getID( );
+            LogStream::sendNotice( )
+                << ch->getName( ) << " sees a dream from " << note->getAuthor( )
+                << " to " << note->getRecipient( )
+                << ", id " << note->getID( ) << endl;
+        }
     }
     /*
      * already dreaming, but dream got invalidated
      */
-    else if (!dreamThread->findNote( currentDreamID )) {
+    else if (currentDreamID != PERSONAL_DREAM && !dreamThread->findNote( currentDreamID )) {
         lines.clear( );
         return;
     }

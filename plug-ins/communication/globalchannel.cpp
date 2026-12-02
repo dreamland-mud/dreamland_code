@@ -12,7 +12,10 @@
 #include "messengers.h"
 #include "configurable.h"
 #include "fenia_utils.h"
+#include "json_utils.h"
 #include "lang.h"
+#include "mudtags.h"
+#include "player_utils.h"
 
 #include "skillreference.h"
 #include "npcharacter.h"
@@ -52,9 +55,10 @@ bool has_nochannel(Character *ch)
  * GlobalChannel
  *-----------------------------------------------------------------------*/
 GlobalChannel::GlobalChannel( )
-           : soap( false ), translate( false ), nochannel( false ), 
+           : soap( false ), nochannel( false ), 
              deafenOther( false ), quiet( false ), 
-             nomob( false ), confirmed( false ), dig( false ), grumble( false )
+             nomob( false ), confirmed( false ), dig( false ), grumble( false ),
+             aitranslate( false )
 {
 }
 
@@ -297,7 +301,9 @@ void GlobalChannel::run( Character *ch, const DLString &arg )
             chat_emit(ch, 0, true, getName( ), webKind( ), message, webArea( ch, ch ));
     }
     
-    if (needOutputOther( ch )) {
+    bool fOther = needOutputOther( ch );
+
+    if (fOther) {
         Listeners::iterator i;
 
         for (i = listeners.begin( ); i != listeners.end( ); i++) {
@@ -325,7 +331,98 @@ void GlobalChannel::run( Character *ch, const DLString &arg )
     if (noiseRead)
         achievement( ch, "back_in_my_day" );
 
+    if (fOther)
+        translationTrigger( ch, arg, argGarbled, listeners );
+
     triggers( ch, argGarbled );
+}
+
+/*
+ * Machine translation, for the readers who asked for it (config translate).
+ * The engine only says who heard what; Fenia and the AI worker translate.
+ */
+
+// Colour, web and client tags off: the line and the names go to a translator
+// and back into a game line of their own, never as a format.
+static DLString translation_plain( const DLString &text, Character *viewer )
+{
+    ostringstream out;
+    mudtags_convert( text.c_str( ), out,
+                     TAGS_CONVERT_VIS | TAGS_CONVERT_COLOR | TAGS_ENFORCE_NOWEB
+                     | TAGS_ENFORCE_NOCOLOR | TAGS_ENFORCE_RAW, viewer );
+    return out.str( );
+}
+
+// The speaker's spec in a channel format ("%1$#^C1" on ooc, "%1$^C1" on ic):
+// the translation must name the speaker exactly as the line itself did for
+// that reader -- a real name on ooc, "someone" for an unseen speaker on ic.
+static DLString translation_speaker_spec( const DLString &format )
+{
+    static const DLString fallback = "%1$^C1";
+    static const DLString modifiers = "#-^_.0123456789";
+
+    DLString::size_type start = format.find( "%1$" );
+    if (start == DLString::npos)
+        return fallback;
+
+    DLString::size_type i = start + 3;
+    while (i < format.size( ) && modifiers.find( format[i] ) != DLString::npos)
+        i++;
+
+    if (i + 1 >= format.size( ) || format[i] != 'C' || !isdigit( (unsigned char)format[i + 1] ))
+        return fallback;
+
+    return format.substr( start, i + 2 - start );
+}
+
+void GlobalChannel::translationTrigger( Character *ch, const DLString &arg, const DLString &line,
+                                        const Listeners &listeners ) const
+{
+    static const DLString trigName = "onChannelTranslate";
+
+    if (!aitranslate || arg.empty( ) || ch->is_npc( ))
+        return;
+
+    // A garbled or slurred line is not what the speaker said.
+    if (garblesMagic( ch ) || slurLevel( ch ) > 0)
+        return;
+
+    if (!gprog_registered( trigName ))
+        return;
+
+    Json::Value readers( Json::arrayValue );
+
+    for (Listeners::const_iterator i = listeners.begin( ); i != listeners.end( ); i++) {
+        Character *victim = *i;
+
+        if (victim == ch || victim->is_npc( ))
+            continue;
+
+        if (!IS_SET(victim->getPC( )->config, CONFIG_TRANSLATE))
+            continue;
+
+        // The same format choice as the listener loop in run(), so the name
+        // is the one this reader was just shown.
+        bool fMild = (IS_SET(victim->comm, COMM_MILDCOLOR) && !msgOtherMild.empty( ));
+        DLString format = localized( fMild ? msgOtherMild : msgOther, victim );
+        DLString spec = translation_speaker_spec( format );
+
+        Json::Value reader;
+        reader["name"] = victim->getPC( )->getName( );
+        reader["lang"] = lang2attr( Player::displayLang( victim ) );
+        reader["speaker"] = translation_plain( fmt( victim, spec.c_str( ), ch ), victim );
+        readers.append( reader );
+    }
+
+    if (readers.empty( ))
+        return;
+
+    Json::Value payload;
+    payload["text"] = translation_plain( line, ch );
+    payload["listeners"] = readers;
+
+    DLString json = JsonUtils::toString( payload );
+    gprog( trigName, "Css", ch, getName( ).c_str( ), json.c_str( ) );
 }
 
 bool GlobalChannel::canTalkGlobally( Character *ch ) const

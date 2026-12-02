@@ -1197,6 +1197,15 @@ void AccountManager::applyConfigKeyToChar(PCharacter *ch, const DLString &key, c
         if (value.asBool()) SET_BIT(ch->comm, COMM_NOMUSIC);
         else REMOVE_BIT(ch->comm, COMM_NOMUSIC);
     }
+    else if (key == "nochronicle") {
+        // One person opts out once: an alt left named would undo the opt-out.
+        if (value.asBool()) SET_BIT(ch->config, CONFIG_NOCHRONICLE);
+        else REMOVE_BIT(ch->config, CONFIG_NOCHRONICLE);
+    }
+    else if (key == "translate") {
+        if (value.asBool()) SET_BIT(ch->config, CONFIG_TRANSLATE);
+        else REMOVE_BIT(ch->config, CONFIG_TRANSLATE);
+    }
     else if (key == "color") {
         // Tri-state across two bits, mirroring config_color: off / on / mild.
         DLString c = value.asString();
@@ -1269,7 +1278,9 @@ bool AccountManager::isAccountWideConfig(const DLString &key)
         || key == "fightspam"
         || key == "skillspam"
         || key == "noweaponspam"
-        || key == "nomusic";
+        || key == "nomusic"
+        || key == "nochronicle"
+        || key == "translate";
 }
 
 void AccountManager::writeConfigThrough(PCharacter *ch, const DLString &key,

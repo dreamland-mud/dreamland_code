@@ -39,8 +39,15 @@ protected:
      *  slurred at the given percent (the speaker's slurLevel, 0 = sober). */
     DLString grumbleText( int, Character *, int ) const;
 
-    XML_VARIABLE XMLBooleanNoFalse soap, translate, nochannel, deafenOther;
+    /** Hand the line to the global trigger onChannelTranslate when this
+     *  channel offers machine translation and someone who heard it asked
+     *  for one (config translate). */
+    void translationTrigger( Character *, const DLString &arg, const DLString &line,
+                             const Listeners & ) const;
+
+    XML_VARIABLE XMLBooleanNoFalse soap, nochannel, deafenOther;
     XML_VARIABLE XMLBooleanNoFalse quiet, nomob, confirmed, dig, grumble;
+    XML_VARIABLE XMLBooleanNoFalse aitranslate;
 
     XML_VARIABLE XMLStringNoEmpty msgSelf, msgOther, msgSelfNoarg, msgOtherNoarg;
     XML_VARIABLE XMLStringNoEmpty msgSelfMild, msgOtherMild;

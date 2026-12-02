@@ -46,6 +46,8 @@ public:
 
 protected:
     void setLines( const DLString & );
+    bool askPersonalDream( PCharacter *, time_t );
+    bool startPersonalDream( PCharacter * );
 
     XML_VARIABLE XMLLong sleepTime;
     XML_VARIABLE XMLLong lastDreamID;
