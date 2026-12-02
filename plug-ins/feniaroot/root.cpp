@@ -2013,17 +2013,17 @@ NMI_INVOKE( Root, accountFind, "(text): список (List) id аккаунто�
     return wrap(list);
 }
 
-NMI_INVOKE( Root, accountAttach, "(name, id, actor): привязать персонажа name к аккаунту id от имени actor, как account admin attach (строка в account.jsonl); пустая строка при успехе, иначе причина")
+NMI_INVOKE( Root, accountAttach, "(name, id, actor): привязать персонажа name к аккаунту id от имени actor, как whois NAME account attach (строка в account.jsonl); пустая строка при успехе, иначе причина")
 {
     return Register(AccountManager::adminAttach(argnum2string(args, 1), argnum2string(args, 2), argnum2string(args, 3)));
 }
 
-NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персонажа name от его аккаунта от имени actor, как account admin detach (строка в account.jsonl, триггер onAccountDetach); пустая строка при успехе, иначе причина")
+NMI_INVOKE( Root, accountDetach, "(name, actor): отвязать персонажа name от его аккаунта от имени actor, как whois NAME account detach (строка в account.jsonl, триггер onAccountDetach); пустая строка при успехе, иначе причина")
 {
     return Register(AccountManager::adminDetach(argnum2string(args, 1), argnum2string(args, 2)));
 }
 
-NMI_INVOKE( Root, accountMerge, "(from, into, actor): слить аккаунт from в into от имени actor, как account admin merge (персонажи, личности, банк, хранилище, поддержка; строка в account.jsonl, триггер onAccountMerge); пустая строка при успехе, иначе причина (персонажи могли уже переехать, если from оставлен)")
+NMI_INVOKE( Root, accountMerge, "(from, into, actor): слить аккаунт from в into от имени actor, как whois A merge B (персонажи, личности, банк, хранилище, поддержка; строка в account.jsonl, триггер onAccountMerge); пустая строка при успехе, иначе причина (персонажи могли уже переехать, если from оставлен)")
 {
     return Register(AccountManager::merge(argnum2string(args, 1).toUpper(), argnum2string(args, 2).toUpper(), argnum2string(args, 3)));
 }

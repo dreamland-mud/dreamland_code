@@ -107,7 +107,7 @@ void AccountManager::load()
                 // Scrub identity elements whose type/value are not strings. A
                 // hand-edited file with an array/object-typed field would otherwise
                 // throw Json::LogicError on the first asString() in a display path
-                // (account admin list/info, account status, the account_chars RPC) --
+                // (account status, the account_chars RPC, the whois case file) --
                 // none of those catch it, so it would reach std::terminate. indexIdentities
                 // already skips non-string identities; this keeps the readers safe too.
                 if (account.isMember("identities") && account["identities"].isArray()) {
@@ -244,7 +244,7 @@ DLString AccountManager::mintId()
 }
 
 // Player-facing account titles. The id stays the internal key (filename, pfile
-// attr, `account admin` reference); players know the account by this fantasy
+// attr, `whois NAME account` reference); players know the account by this fantasy
 // title, and see the id only as the Ko-fi code in `account` status.
 // Titles do NOT need to be unique -- the id is the key -- so a collision is
 // harmless and we never track used combinations. In-world Thera register.
@@ -660,33 +660,6 @@ int AccountManager::totalHours(PCMemoryInterface *pc)
             hours += pc_total_hours(pci);
     }
     return hours;
-}
-
-list<DLString> AccountManager::allIds()
-{
-    list<DLString> ids;
-    for (const auto &a : accounts)
-        ids.push_back(a.first);
-    return ids;
-}
-
-map<DLString, list<DLString> > AccountManager::allCharsByAccount()
-{
-    map<DLString, list<DLString> > byAccount;
-    // One walk of the in-RAM playerbase, grouping by the pfile "account" attr.
-    // Same probe as accountOf (findAttr, never getAttr -- so no empty attribute is
-    // created on any scanned pfile).
-    for (auto &p : PCharacterManager::getPCM()) {
-        XMLStringAttribute::Pointer attr = p.second->getAttributes().findAttr<XMLStringAttribute>("account");
-        if (!attr)
-            continue;
-
-        Json::Value acc;
-        JsonUtils::fromString(attr->getValue(), acc);
-        if (acc.isObject() && acc["id"].isString())
-            byAccount[acc["id"].asString()].push_back(p.second->getName());
-    }
-    return byAccount;
 }
 
 DLString AccountManager::conflictingOnlineChar(const DLString &charName)

@@ -3,7 +3,6 @@
 #include "lasthost.h"
 #include "lastdevice.h"
 #include "hostindex.h"
-#include "netlists.h"
 #include "logstream.h"
 #include "pcharactermanager.h"
 #include "pcharacter.h"
@@ -83,36 +82,6 @@ bool XMLAttributeLastHost::pruneRows(Hosts &counts, Dates &dates, time_t seed, t
         }
 
     return changed;
-}
-
-DLString XMLAttributeLastHost::seenAsString(const Dates &dates, const DLString &key)
-{
-    auto d = dates.find(key);
-    if (d == dates.end())
-        return "-";
-
-    return Date::getTimeAsString(d->second.getValue(), "%Y-%m-%d");
-}
-
-/**
- *  Outputs host/usage pairs sorted by usage in descending order.
- */
-void XMLAttributeLastHost::showHosts(ostringstream &buf) const
-{
-    Hosts::ValueList list = hosts.toSortedList();
-
-    for (Hosts::ValueList::const_iterator v = list.begin(); v != list.end(); v++) {
-        buf << fmt(0, "%16s %4d %10s", v->first.c_str(), v->second.getValue(),
-                   seenAsString(seen, v->first).c_str());
-
-        DLString tag = NetLists::tag(v->first);
-        DLString org = NetLists::org(v->first);
-        if (!tag.empty())
-            buf << " {R" << tag << "{x";
-        if (!org.empty())
-            buf << " " << org;
-        buf << endl;
-    }
 }
 
 void XMLAttributeLastHostListenerPlugin::run(int oldState, int newState, Descriptor *d)

@@ -25,7 +25,6 @@ public:
         void addHost(const DLString &host, time_t now);
         void touchHost(const DLString &host, time_t now);
         bool hasHost(const DLString &host) const;
-        void showHosts(ostringstream &buf) const;
         const Hosts & getHosts() const { return hosts; }
 
         /** Undated rows get `seed`, rows last seen before `cutoff` go. True if anything
@@ -37,9 +36,6 @@ public:
 
         /** The prune rule for any count map with a last-seen map beside it (hosts, web devices). */
         static bool pruneRows(Hosts &counts, Dates &dates, time_t seed, time_t cutoff, int &seeded, int &dropped);
-
-        /** "YYYY-MM-DD" of a row's last-seen date, "-" when undated. */
-        static DLString seenAsString(const Dates &dates, const DLString &key);
 
 private:
         /** Map between IP address and how many times it was used. */
