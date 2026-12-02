@@ -122,7 +122,6 @@ CLAN(battlerager);
 PROF(vampire);
 GSN(ambush);
 GSN(arrow);
-GSN(bonedagger);
 GSN(caltraps);
 GSN(chill_touch);
 GSN(dark_shroud);
@@ -1908,7 +1907,7 @@ void update_handler( void )
 }
 
 /*
- * Aggression: bloodthirst, ambush, bonedagger, npc behavior
+ * Aggression: bloodthirst, ambush, npc behavior
  */
 void aggr_update( )
 {
@@ -1940,7 +1939,6 @@ void aggr_update( )
             // death through, so it stops here instead of unwinding the tick.
             try {
                 gsn_ambush->getCommand( )->apply( ch );
-                gsn_bonedagger->getCommand( )->apply( ch );
             } catch (const VictimDeathException &) {
                 continue;
             }

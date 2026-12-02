@@ -46,19 +46,11 @@
 #include "fenia_utils.h"
 #include "logstream.h"
 
-PROF(vampire);
 DESIRE(bloodlust);
-RELIG(karmina);
-GSN(backguard);
 GSN(bloodlet);
-GSN(bonedagger);
 GSN(corruption);
 GSN(grave);
-GSN(rear_kick);
-GSN(vampire);
 GSN(vampiric_bite);
-GSN(vampiric_touch);
-GSN(sneak);
 
 #define ROOM_VNUM_GRAVE         5
 
@@ -317,144 +309,6 @@ SKILL_RUNP( grave )
 }
 
 
-void sucking(Character *ch, Character *victim)
-{
-    int cond, hp_gain, mana_gain;
-    bool karminaBonus = false;
-
-    if (victim == ch) {
-        ch->pecho(_("У тебя недостаточно гибкий позвоночник."));
-        return;
-    }
-
-    if (is_safe_attack(ch, victim))
-        return;
-
-    if (IS_AWAKE(victim)) {
-        ch->pecho(_("Сначала жертва должна уснуть."));
-        return;
-    }
-
-    if (!victim->isAffected(gsn_vampiric_bite)) {
-        ch->pecho(_("В жертве нет необходимой дырочки."));
-        return;
-    }
-
-    if (IS_BLOODLESS(victim)) {
-        ch->pecho(_("Ты не ощущаешь ни капли крови в этом существе. Брррр..."));
-        return;
-    }
-
-    oldact_p(_("Сквозь кошмарный сон ты чувствуешь, как $c1 высасывает твою {rкровь{x."), ch, 0, victim, TO_VICT, POS_DEAD);
-    oldact(_("Ты высасываешь {rкровь{x из шеи $C2."), ch, 0, victim, TO_CHAR);
-    oldact(_("$c1 высасывает {rкровь{x из шеи $C2."), ch, 0, victim, TO_NOTVICT);
-
-    if (!ch->is_npc()) {
-        Object *tattoo = get_eq_char(ch, wear_tattoo);
-
-        if (ch->getReligion() == god_karmina && tattoo && chance(10)) {
-            ch->pecho(_("{rКармина{x позволяет тебе насладиться кровью ради чистого удовольствия!"));
-            ch->recho(_("%^O1 на челе %C2 вспыхивает {Rярко-красным{x."), tattoo, ch);
-            desire_bloodlust->gain(ch->getPC(), 0);
-            karminaBonus = true;
-        } else {
-            desire_bloodlust->gain(ch->getPC(), 20);
-        }
-        cond = ch->getPC()->desires[desire_bloodlust];
-    } else
-        cond = number_range(-10, 60);
-
-    int slevel = skill_level(*gsn_vampiric_bite, ch);
-
-    if (!IS_COLD_BLOODED(victim)) {
-        hp_gain = std::min(slevel * 5, (int)victim->max_hit);
-        mana_gain = std::min(slevel * 5, (int)victim->max_hit);
-    } else {
-        oldact(_("Ты с отвращением глотаешь кровь $C2, {cхолодную{x как сердца разработчиков."), ch, 0, victim, TO_CHAR);
-        hp_gain = std::min(slevel * 1, (int)victim->max_hit);
-        mana_gain = std::min(slevel * 1, (int)victim->max_hit);
-    }
-
-    bool fDead;
-    if (blood_drink_trigger(ch, victim, fDead)) {
-        if (fDead)
-            return;
-    }
-    else {
-        ch->hit += hp_gain;
-        ch->hit = std::min(ch->hit, ch->max_hit);
-        ch->mana += mana_gain;
-        ch->mana = std::min(ch->mana, ch->max_mana);
-        update_pos(ch);
-    }
-
-    victim->position = POS_STANDING;
-
-    try {
-        RawDamage(ch, victim, DAM_OTHER, hp_gain, "vampire").hit(true);
-
-        // corrupt victim
-        Affect af;
-
-        if ((slevel > number_percent()) && (!IS_AFFECTED(victim, AFF_CORRUPTION))) {
-            af.bitvector.setTable(&affect_flags);
-            af.sources.add(ch);
-            af.type = gsn_corruption;
-            af.level = slevel;
-            af.duration = slevel / 10;
-            af.location = APPLY_HITROLL;
-            af.modifier = -(slevel / 10);
-            af.bitvector.setValue(AFF_CORRUPTION);
-            affect_join(victim, &af);
-
-            if (!IS_AWAKE(victim)) {
-                oldact_p(_("Ты вскрикиваешь от боли, когда рана от клыков $c2 начинает гнить!"), ch, 0, victim, TO_VICT, POS_DEAD);
-            } else {
-                oldact_p(_("Ты стонешь во сне, когда рана от клыков $c2 начинает гнить!"), ch, 0, victim, TO_VICT, POS_DEAD);
-            }
-            oldact(_("Рана от твоих клыков на шее $C2 начинает гноиться."), ch, 0, victim, TO_CHAR);
-        }
-        victim->position = POS_SLEEPING;
-
-        if (number_percent() < cond && !karminaBonus) {
-            set_fighting(victim, ch);
-            oldact(_("$c1 очнул$gось|ся|ась от терзавшего $s кошмара."), victim, 0, ch, TO_ROOM);
-            oldact_p(_("Ты просыпаешься от невыносимой боли в шее!"), victim, 0, ch, TO_CHAR, POS_DEAD);
-            multi_hit(victim, ch, "murder");
-        }
-    } catch (const VictimDeathException &) {
-    }
-}
-
-/*
- * 'suck' command
- */
-
-CMDRUNP( suck )
-{
-    char arg[MAX_INPUT_LENGTH];
-    Character *victim;
-
-    one_argument( argument, arg );
-
-    if (!IS_VAMPIRE(ch) && !IS_MOB_VAMPIRE(ch)) {
-     ch->pecho( _("Высасывать кровь можно, только превратившись в вампир%Gа|а|шу!"), ch );
-         return;
-    }
-
-    if (arg[0] == '\0') {
-        ch->pecho(_("Пить кровь из кого?"));
-        return;
-    }
-
-    if ((victim = get_char_room( ch, arg )) == 0) {
-        ch->pecho(_("Таких здесь нет."));
-        return;
-    }
-
-    sucking( ch, victim );
-}
-
 /*
  * 'vampiric bite' skill command: checks and the success roll live in
  * dreamland_fenia/skillcommand/vampiric bite/run, which calls the apply below.
@@ -463,27 +317,16 @@ SKILL_DECL(bite);
 
 
 /*
- * 'vampiric bite' apply: the bite has landed. Called from the Fenia 'run' once
- * its checks and the success roll passed (and the bite affect is on): a
- * draining hit or a sip of blood, by the vampire's bloodlust. The hit math
- * stays here because Fenia has no one-hit with this THAC0 and damage table.
+ * 'vampiric bite' apply: the draining hit. The Fenia 'run' calls it once the
+ * bite has landed and the vampire's hunger chose the hit over a sip (the sip is
+ * Fenia, utils/vampire). The hit math stays here because Fenia has no one-hit
+ * with this THAC0 and damage table.
  */
 SKILL_APPLY( bite )
 {
-    int cond;
-
-    if (!ch->is_npc( ))
-        cond = ch->getPC( )->desires[desire_bloodlust];
-    else
-        cond = number_range( -10, 80 );
-
     try {
-        if ((cond < 0 && number_percent( ) > 50) || IS_BLOODLESS( victim )) {
-            VampiricBiteOneHit vb( ch, victim );
-            vb.hit( );
-        }
-        else
-            sucking( ch, victim );
+        VampiricBiteOneHit vb( ch, victim );
+        vb.hit( );
     }
     catch (const VictimDeathException &) {
     }
@@ -531,167 +374,4 @@ SKILL_RUNP( bloodlet )
     rawdamage(ch, ch, DAM_OTHER, dam, true, "vampire");
     
     postaffect_to_char( ch, gsn_bloodlet, 5 );
-}
-
-/*----------------------------------------------------------------------------
- * Bonedagger 
- *---------------------------------------------------------------------------*/
-class BonedaggerOneHit: public SkillWeaponOneHit {
-public:
-    BonedaggerOneHit( Character *ch, Character *victim );
-
-    virtual void calcTHAC0( );
-    virtual double hitrollEff( ) const;
-    virtual void calcDamage( );
-    void damApplyReligion();
-};
-
-
-BonedaggerOneHit::BonedaggerOneHit( Character *ch, Character *victim )
-            : Damage(ch, victim, 0, 0, DAMF_WEAPON), SkillWeaponOneHit( ch, victim, gsn_bonedagger )
-{
-}
-
-void BonedaggerOneHit::damApplyReligion()
-{
-    if (ch->getReligion() == god_karmina && chance(5)) {
-        Object *tattoo = get_eq_char(ch, wear_tattoo);
-        if (tattoo) {
-            ch->pecho(_("{rКармина{x придает твоему костяному ножу особую остроту."));
-            dam *= 2;
-        }
-    }
-}
-
-void BonedaggerOneHit::calcDamage( ) 
-{
-    damBase( );
-    damapply_class(ch, dam);
-    damApplyDamroll( );
-    damApplyReligion();
-
-    dam *= 4;
-
-    WeaponOneHit::calcDamage( );
-}    
-
-double BonedaggerOneHit::hitrollEff( ) const
-{
-    return to_hit_skill_eff( SkillWeaponOneHit::hitrollEff( ), 20, gsn_bonedagger->getEffective( ch ) );
-}
-
-void BonedaggerOneHit::calcTHAC0( )
-{
-    thacBase( );
-    thacApplyHitroll( );
-    thacApplySkill( );
-    thac0 -= 10 * (100 - gsn_bonedagger->getEffective( ch ));
-}
-
-/*
- * 'bonedagger' skill command
- */
-SKILL_RUNP( bonedagger )
-{
-    char arg[MAX_INPUT_LENGTH];
-    int chance = gsn_bonedagger->getEffective( ch );
-
-    if (!DIGGED(ch)) {
-        ch->pecho(_("Нападать можно только из-под земли."));
-        return;
-    }
-    
-    one_argument( argument, arg );
-    
-    if (arg[0] == '\0') {
-        if (ch->ambushing.empty()) {
-            ch->pecho(_("Чью тень ты хочешь подкараулить?"));
-            return;
-        }
-        else  {
-            ch->pecho(_("Ты ждешь, когда некто '{R%s{x' отбросит тень на твою могилу."), ch->ambushing.c_str());
-            return;
-        }
-    }
-
-    ch->ambushing = arg;
-    run( ch, const_cast<char *>("") );
-}
-
-SKILL_APPLY( bonedagger )
-{
-    Affect af;
-    Character *vch;
-    Room *room = ch->was_in_room;
-    
-    if (!DIGGED(ch) || ch->ambushing.empty())
-        return false;
-    
-    if (room->light <= 0) {
-        if (IS_SET(room->room_flags, ROOM_DARK))
-            return false;
-        
-        if (weather_info.sunlight == SUN_DARK)
-            return false;
-    }
-
-    for (vch = room->people; vch; vch = vch->next_in_room) {
-        if (!ch->can_see( vch ))
-            continue;
-        
-        if (is_safe_nomessage( vch, ch ))
-            continue;
-        
-        // getNameP('7') is the all-language namelist, so a victim name typed
-        // in RU/UA matches too (mirrors char_has_name in finding.cpp).
-        if (!is_name( ch->ambushing.c_str(), vch->getNameP('7').c_str() ))
-            continue;
-
-        break;
-    }
-
-    if (!vch)
-        return false;
-    
-    oldact(_("Твоя тень падает на могилу..."), vch, 0, 0, TO_CHAR);
-    oldact(_("Тень $c2 падает на могилу..."), vch, 0, 0, TO_ROOM);
-    
-    undig( ch );
-    ch->position = POS_STANDING;
-    
-    try {
-        BonedaggerOneHit bd( ch, vch );
-        
-        if (number_percent( ) > gsn_bonedagger->getEffective( ch )) {
-            oldact(_("$c1 костяным ножом промахивается мимо твоей тени!"), ch, 0, vch, TO_VICT);
-            oldact(_("$c1 костяным ножом промахивается мимо тени $C2!"), ch, 0, vch, TO_NOTVICT);
-            oldact(_("Ты костяным ножом промахиваешься мимо тени $C2!"), ch, 0, vch, TO_CHAR);
-            
-            gsn_bonedagger->improve( ch, false, vch );
-            bd.miss( );
-            return true;
-        }
-        
-        gsn_bonedagger->improve( ch, true, vch );
-        
-        oldact(_("$c1 приковывает твою тень костяным ножом к земле!\r\nТы не можешь сдвинуться с места!"), ch, 0, vch, TO_VICT);
-        oldact(_("$c1 приковывает тень $C2 костяным ножом к земле!"), ch, 0, vch, TO_NOTVICT);
-        oldact(_("Ты приковываешь тень $C2 костяным ножом к земле!"), ch, 0, vch, TO_CHAR);
-        skill_sound( ch, vch, "skill/stab" );
-
-        af.type = gsn_bonedagger;
-        af.level = ch->getModifyLevel( );
-        af.duration = 1;
-        
-        af.modifier = 0;
-        af.bitvector.setTable(&detect_flags);
-        af.bitvector.setValue(ADET_WEB);
-        affect_to_char( vch, &af );
-        
-        bd.hit( );
-    }
-    catch (const VictimDeathException &e) {
-    }
-
-    return true;
 }

@@ -91,7 +91,8 @@ void BloodlustDesire::damage( PCharacter *ch )
                 && !IS_BLOODLESS(vch)
                 && !is_safe_nomessage(ch, vch))
             {
-                interpret_raw( ch, "yell", "КРОВИ! Я ЖАЖДУ КРОВИ!");
+                // The vampire yells in its own language, like any player yell.
+                interpret_raw( ch, "yell", "%s", _("КРОВИ! Я ЖАЖДУ КРОВИ!").getMessage( ch ).c_str( ) );
                 interpret_raw( ch, "murder",  "%s", vch->getNameC());
                 return;
             }
