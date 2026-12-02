@@ -14,13 +14,16 @@
  * A character was deleted: published by PCharacterManager::pfDelete once the
  * name is free (the profile moved away, the playerbase forgot it). name is
  * lower case. account is the id of the account the character was on, read
- * before it left the playerbase, empty when it was on none.
+ * before it left the playerbase, empty when it was on none. born is its
+ * creation time, read then too, 0 when unknown: a name is handed out again,
+ * name plus born is the character.
  */
 struct CharDeletedEvent : public Event {
-    CharDeletedEvent(const DLString &name, const DLString &account);
+    CharDeletedEvent(const DLString &name, const DLString &account, long born);
     virtual ~CharDeletedEvent();
     DLString name;
     DLString account;
+    long born;
 };
 
 /**

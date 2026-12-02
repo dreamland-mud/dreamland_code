@@ -31,6 +31,9 @@ void fwrite_mob( NPCharacter *mob, FILE *fp );
 void fwrite_char( PCharacter *ch,  FILE *fp );
 void fwrite_obj( Character *ch,  Object  *obj, FILE *fp, int iNest );
 void fwrite_obj_0( Character *ch,  Object  *obj, FILE *fp, int iNest );
+/** Whether fwrite_obj_0 writes the object (and its contents) at all: a
+ *  NOSAVEDROP item or one from a NOSAVEDROP area is left out. */
+bool obj_drop_saved( Object *obj );
 void fwrite_pet( NPCharacter *pet, FILE *fp);
 
 /** The char is leaving the game for good (quit, account switch): crumble the items
@@ -60,6 +63,13 @@ void load_room_mobiles( Room *room, char * path, bool remove_after );
 void save_items( Room *room );
 void save_items_at_holder( Object * obj );
 void save_room_objects( Room *room );
+/** The room's floor items, contents included, in the drop format
+ *  load_room_objects reads, written to fname; sync fsyncs it before close.
+ *  False when any part of the write failed. */
+bool save_room_objects_to( Room *room, const char *fname, bool sync );
+/** Remove the saved floor items and mobiles of a room that left the world:
+ *  boot would skip them, logging a bug line for the mobiles every time. */
+void unlink_room_saves( int vnum );
 
 /*
  * One-shot economy migration of saved objects. fight_core (itemeconomy.cpp)

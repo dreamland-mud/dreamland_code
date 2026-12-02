@@ -544,9 +544,12 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
         LogStream::sendWarning( ) << ex << endl;
     }
 
+    long born = 0;
+
     if (PCMemoryInterface *pcm = PCharacterManager::find( name )) {
         time_t lastAccess = pcm->isOnline( ) ? time(0) : pcm->getLastAccessTime( ).getTime( );
         pfRememberDeleted( name, nonce, lastAccess );
+        born = pcm->getCreated( );
     }
 
     // Read while the playerbase still knows the name: the account link rides the pfile.
@@ -565,7 +568,7 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
 
     // C++ records keyed on the name (player homes) go to the account or freeze.
     if (eventBus)
-        eventBus->publish( CharDeletedEvent( name, account ) );
+        eventBus->publish( CharDeletedEvent( name, account, born ) );
 
     // Same for name-keyed records in scripts: a freed name starts clean.
     gprog( "onCharDelete", "s", name.c_str( ) );
@@ -573,8 +576,8 @@ bool PCharacterManager::pfDelete ( const DLString& playerName )
     return true;
 }
 
-CharDeletedEvent::CharDeletedEvent( const DLString &name, const DLString &account )
-    : name( name ), account( account )
+CharDeletedEvent::CharDeletedEvent( const DLString &name, const DLString &account, long born )
+    : name( name ), account( account ), born( born )
 {
 }
 

@@ -1,10 +1,23 @@
 /*
  * Player homes (OLC phase 5): see olchome.h.
  */
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <fstream>
+#include <map>
+#include <sstream>
+
 #include "olchome.h"
 #include "olcops.h"
+#include "olcservlet.h"
+#include "olc.h"
 #include "redit.h"
 #include "oedit.h"
+#include "directions.h"
 #include "descriptor.h"
 #include "room.h"
 #include "area.h"
@@ -14,6 +27,9 @@
 #include "accountmanager.h"
 #include "charevents.h"
 #include "mkey.h"
+#include "iconvmap.h"
+#include "dreamland.h"
+#include "dldirectory.h"
 #include "logstream.h"
 #include "merc.h"
 #include "def.h"
@@ -39,6 +55,20 @@ const Json::Value *home_props(const Json::Value &props)
     return m.isObject() ? &m : 0;
 }
 
+int home_stamp_plot(const Json::Value &props)
+{
+    const Json::Value *m = home_props(props);
+    if (!m)
+        return 0;
+
+    DLString plot = prop_string((*m)["plot"]);
+    if (!plot.isNumber())
+        return 0;
+
+    int vnum = plot.toInt();
+    return vnum > 0 ? vnum : 0;
+}
+
 int home_any_plot(const Json::Value &props)
 {
     const Json::Value *m = home_props(props);
@@ -49,12 +79,7 @@ int home_any_plot(const Json::Value &props)
     if (blueprint.empty() || blueprint == "legacy")
         return 0;
 
-    DLString plot = prop_string((*m)["plot"]);
-    if (!plot.isNumber())
-        return 0;
-
-    int vnum = plot.toInt();
-    return vnum > 0 ? vnum : 0;
+    return home_stamp_plot(props);
 }
 
 int home_plot(const Json::Value &props)
@@ -91,19 +116,19 @@ int home_plot_of(const DLString &owner)
     return 0;
 }
 
-void home_plot_rooms(int plot, std::set<int> &rooms)
+void home_plot_rooms(int plot, std::set<int> &rooms, bool withLegacy)
 {
     for (auto &r: roomIndexMap)
-        if (home_any_plot(r.second->props) == plot)
+        if ((withLegacy ? home_stamp_plot(r.second->props) : home_any_plot(r.second->props)) == plot)
             rooms.insert(r.first);
 }
 
-void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted)
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted, bool withLegacy)
 {
     for (int h = 0; h < MAX_KEY_HASH; h++)
         for (obj_index_data *pObj = obj_index_hash[h]; pObj; pObj = pObj->next)
             if ((withDeleted || !IS_SET(pObj->extra_flags, ITEM_DELETED))
-                && home_any_plot(pObj->props) == plot)
+                && (withLegacy ? home_stamp_plot(pObj->props) : home_any_plot(pObj->props)) == plot)
                 objs.insert(pObj->vnum);
 }
 
@@ -187,16 +212,28 @@ void home_plots_of(const DLString &owner, std::set<int> &plots)
     }
 }
 
-/** A stamped prototype's owner rewritten. An empty one freezes the home;
- *  revive makes a held one owned again (an open one stays open). */
-static void home_restamp(Json::Value &props, const DLString &owner, bool revive)
+static const char *heldKeys[] = { "heldFrom", "heldBorn", "heldAcct", 0 };
+
+/** A stamped prototype's owner rewritten. An empty one freezes the home and
+ *  writes whose it was (held: the heldKeys); revive makes a held one owned
+ *  again (an open one stays open). */
+static void home_restamp(Json::Value &props, const DLString &owner, bool revive, const Json::Value &held)
 {
     Json::Value &m = props["mansion"];
 
     m["owner"] = owner;
-    if (owner.empty())
+    if (owner.empty()) {
         m["state"] = "held";
-    else if (revive && prop_string(m["state"]) != "open")
+        for (int i = 0; heldKeys[i]; i++)
+            m[heldKeys[i]] = held[heldKeys[i]];
+        return;
+    }
+
+    // Owned again: the archive no longer needs to know whose it was.
+    for (int i = 0; heldKeys[i]; i++)
+        m.removeMember(heldKeys[i]);
+
+    if (revive && prop_string(m["state"]) != "open")
         m["state"] = "owned";
 }
 
@@ -204,23 +241,30 @@ static void home_restamp(Json::Value &props, const DLString &owner, bool revive)
  *  open copy of a plot object takes the new stamp too, or 'done' would write
  *  the old one back. Rooms are edited in place and need nothing. */
 static void home_restamp_open_copies(int plot, const std::set<int> &objs, const DLString &owner,
-                                     bool revive)
+                                     bool revive, const Json::Value &held)
 {
     for (Descriptor *d = descriptor_list; d; d = d->next)
         for (auto &h: d->handle_input) {
             OLCStateObject::Pointer state = h.getDynamicPointer<OLCStateObject>();
             if (state && objs.count(state->obj.vnum) && home_any_plot(state->obj.props) == plot)
-                home_restamp(state->obj.props, owner, revive);
+                home_restamp(state->obj.props, owner, revive, held);
         }
 }
 
 void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to, bool revive,
-                   const DLString &actor, const DLString &profile, const DLString &source)
+                   const DLString &actor, const DLString &profile, const DLString &source,
+                   long born, const DLString &account)
 {
     DLString fromName = from.empty() ? DLString("nobody") : from;
     DLString what = to.empty() ? DLString("held, owner " + fromName + " gone")
                                : DLString("owner " + fromName + " -> " + to);
     std::set<AreaIndexData *> areas;
+
+    // Props are strings throughout, the creation time too.
+    Json::Value held(Json::objectValue);
+    held["heldFrom"] = from;
+    held["heldBorn"] = DLString(born);
+    held["heldAcct"] = account;
 
     for (int plot: plots) {
         std::set<int> rooms, objs;
@@ -229,32 +273,41 @@ void home_transfer(const std::set<int> &plots, const DLString &from, const DLStr
 
         for (int vnum: rooms) {
             RoomIndexData *pRoom = get_room_index(vnum);
-            home_restamp(pRoom->props, to, revive);
+            home_restamp(pRoom->props, to, revive, held);
             areas.insert(pRoom->areaIndex);
             olc_journal(actor, profile, source, "room", vnum, "home", what);
         }
 
         for (int vnum: objs) {
             OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
-            home_restamp(pObj->props, to, revive);
+            home_restamp(pObj->props, to, revive, held);
             if (pObj->area)
                 areas.insert(pObj->area);
             olc_journal(actor, profile, source, "obj", vnum, "home", what);
         }
 
-        home_restamp_open_copies(plot, objs, to, revive);
+        home_restamp_open_copies(plot, objs, to, revive, held);
 
         LogStream::sendNotice() << "homes: plot " << plot << " " << what << " (" << source << ")" << endl;
     }
 
-    // Saved now, not at the next autosave: a crash in between would hand the
-    // home back to the old name at boot. A failed save stays marked changed,
-    // so the minute autosave tries again.
+    // A crash before the autosave would hand the home back to the old name.
+    home_save_areas(areas);
+}
+
+bool home_save_areas(const std::set<AreaIndexData *> &areas)
+{
+    bool ok = true;
+
     for (auto pArea: areas) {
         pArea->changed = true;
-        if (!save_xmlarea(pArea->area_file, 0))
+        if (!save_xmlarea(pArea->area_file, 0)) {
             LogStream::sendError() << "homes: cannot save " << pArea->area_file->file_name << endl;
+            ok = false;
+        }
     }
+
+    return ok;
 }
 
 void home_grant_keys(const std::set<int> &plots, const DLString &owner)
@@ -323,8 +376,9 @@ DLString home_heir(const DLString &account)
 }
 
 /** The homes of a deleted character go to its account's heir, with the key
- *  right of each door, or freeze. */
-static void home_owner_deleted(const DLString &name, const DLString &account)
+ *  right of each door, or freeze with the character's name, creation time
+ *  and account written down. */
+static void home_owner_deleted(const DLString &name, const DLString &account, long born)
 {
     std::set<int> plots;
     home_plots_of(name, plots);
@@ -332,8 +386,319 @@ static void home_owner_deleted(const DLString &name, const DLString &account)
         return;
 
     DLString heir = home_heir(account);
-    home_transfer(plots, name, heir, false, "engine", "engine", "delete");
+    home_transfer(plots, name, heir, false, "engine", "engine", "delete", born, account);
     home_grant_keys(plots, heir);
+}
+
+/*--------------------------------------------------------------------------
+ * Archived homes: the reserved index and the archive files
+ *-------------------------------------------------------------------------*/
+
+static IconvMap utf2koi("utf-8", "koi8-u");
+static IconvMap koi2utf("koi8-u", "utf-8");
+
+// Plot -> what its archive holds. A plugin reload empties it, and
+// initialization reads it back from disk.
+static std::map<int, HomeReservation> reservations;
+
+DLString home_archive_root()
+{
+    return DLDirectory(dreamland->getDbDir(), "homes-archive").getPath();
+}
+
+DLString home_archive_dir(int plot)
+{
+    return home_archive_root() + "/" + DLString(plot);
+}
+
+static DLString reserved_file()
+{
+    return home_archive_root() + "/reserved.json";
+}
+
+int home_reserved_room(int vnum)
+{
+    for (auto &r: reservations)
+        if (r.second.rooms.count(vnum))
+            return r.first;
+    return 0;
+}
+
+int home_reserved_obj(int vnum)
+{
+    for (auto &r: reservations)
+        if (r.second.objs.count(vnum))
+            return r.first;
+    return 0;
+}
+
+int home_reserved_door(int room, int door)
+{
+    if (door < 0)
+        return 0;
+
+    for (auto &r: reservations)
+        if (r.second.street == room && r.second.door == door)
+            return r.first;
+    return 0;
+}
+
+DLString home_reserved_refusal(int ndx_type, int vnum)
+{
+    int plot = 0;
+
+    if (ndx_type == OLC_NDX_ROOM)
+        plot = home_reserved_room(vnum);
+    else if (ndx_type == OLC_NDX_OBJ)
+        plot = home_reserved_obj(vnum);
+
+    if (plot <= 0)
+        return DLString::emptyString;
+
+    return "reserved by archived home " + DLString(plot);
+}
+
+static Json::Value reservation_json(const HomeReservation &r)
+{
+    Json::Value j(Json::objectValue);
+
+    j["rooms"] = Json::Value(Json::arrayValue);
+    for (int vnum: r.rooms)
+        j["rooms"].append(vnum);
+
+    j["objs"] = Json::Value(Json::arrayValue);
+    for (int vnum: r.objs)
+        j["objs"].append(vnum);
+
+    j["street"] = r.street;
+    j["dir"] = r.door >= 0 && r.door < DIR_SOMEWHERE ? dirs[r.door].name : "";
+    return j;
+}
+
+/** The reservation fields of reserved.json or of a meta.json (rooms, objs or
+ *  roomVnums, objVnums, street, dir). */
+void home_reservation_parse(const Json::Value &j, HomeReservation &r)
+{
+    // A key lookup on anything but an object throws.
+    if (!j.isObject())
+        return;
+
+    const Json::Value &rooms = j.isMember("roomVnums") ? j["roomVnums"] : j["rooms"];
+    const Json::Value &objs = j.isMember("objVnums") ? j["objVnums"] : j["objs"];
+
+    if (rooms.isArray())
+        for (auto &v: rooms)
+            if (v.isInt() && v.asInt() > 0)
+                r.rooms.insert(v.asInt());
+
+    if (objs.isArray())
+        for (auto &v: objs)
+            if (v.isInt() && v.asInt() > 0)
+                r.objs.insert(v.asInt());
+
+    r.street = j["street"].isInt() ? j["street"].asInt() : 0;
+    r.door = j["dir"].isString() ? olc_direction_index(j["dir"].asString()) : -1;
+}
+
+static bool reservations_write(const std::map<int, HomeReservation> &all)
+{
+    Json::Value root(Json::objectValue);
+
+    for (auto &r: all)
+        root[DLString(r.first)] = reservation_json(r.second);
+
+    if (!home_make_dir(home_archive_root()))
+        return false;
+
+    Json::StyledWriter writer;
+    return home_write_durable(reserved_file(), writer.write(root), true);
+}
+
+bool home_reserve(int plot, const HomeReservation &r)
+{
+    std::map<int, HomeReservation> all = reservations;
+    all[plot] = r;
+
+    if (!reservations_write(all))
+        return false;
+
+    reservations.swap(all);
+    return true;
+}
+
+bool home_unreserve(int plot)
+{
+    std::map<int, HomeReservation> all = reservations;
+    if (!all.erase(plot))
+        return true;
+
+    if (!reservations_write(all))
+        return false;
+
+    reservations.swap(all);
+    return true;
+}
+
+bool home_read_file(const DLString &path, DLString &text)
+{
+    std::ifstream in(path.c_str(), std::ios::in | std::ios::binary);
+    if (!in)
+        return false;
+
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    text = buf.str();
+    return !in.bad();
+}
+
+void home_reserved_load()
+{
+    reservations.clear();
+
+    // The archives on disk are the truth, reserved.json the index of them. An
+    // archive the index lost (a broken file, a crash between the two writes)
+    // is reserved again, or new homes would take its vnums; an entry whose
+    // archive was restored or forgotten is let go.
+    std::set<int> plots;
+    home_archive_plots(plots);
+
+    DLString text;
+    Json::Value root;
+    Json::Reader reader;
+    int added = 0, dropped = 0;
+
+    if (home_read_file(reserved_file(), text) && reader.parse(utf2koi(text), root) && root.isObject()) {
+        for (auto &key: root.getMemberNames()) {
+            DLString plot(key);
+            if (!plot.isNumber() || plot.toInt() <= 0)
+                continue;
+
+            if (plots.count(plot.toInt()))
+                home_reservation_parse(root[key], reservations[plot.toInt()]);
+            else
+                dropped++;
+        }
+    }
+    else if (DLFile(reserved_file()).exist())
+        LogStream::sendError() << "homes: " << reserved_file() << " does not parse" << endl;
+
+    for (int plot: plots) {
+        Json::Value meta;
+        if (reservations.count(plot) || !home_archive_meta(plot, meta))
+            continue;
+
+        home_reservation_parse(meta, reservations[plot]);
+        added++;
+    }
+
+    if (added > 0 || dropped > 0) {
+        LogStream::sendError() << "homes: " << reserved_file() << " had " << added << " archive(s) missing and "
+                               << dropped << " gone, rewritten" << endl;
+        reservations_write(reservations);
+    }
+
+    LogStream::sendNotice() << "homes: " << reservations.size() << " archived home(s) reserved" << endl;
+}
+
+bool home_archive_meta(int plot, Json::Value &meta)
+{
+    DLString text;
+    Json::Reader reader;
+
+    if (!home_read_file(home_archive_dir(plot) + "/meta.json", text))
+        return false;
+
+    return reader.parse(utf2koi(text), meta) && meta.isObject();
+}
+
+void home_archive_plots(std::set<int> &plots)
+{
+    DIR *dirp = opendir(home_archive_root().c_str());
+    if (!dirp)
+        return;
+
+    for (struct dirent *dp = readdir(dirp); dp; dp = readdir(dirp)) {
+        DLString name(dp->d_name);
+        if (!name.isNumber() || name.toInt() <= 0)
+            continue;
+
+        if (DLFile(home_archive_dir(name.toInt()) + "/meta.json").exist())
+            plots.insert(name.toInt());
+    }
+
+    closedir(dirp);
+}
+
+bool home_sync_dir(const DLString &path)
+{
+    int fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY);
+    if (fd < 0)
+        return false;
+
+    bool ok = ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+}
+
+bool home_make_dir(const DLString &path)
+{
+    if (::mkdir(path.c_str(), 0775) != 0 && errno != EEXIST) {
+        LogStream::sendError() << "homes: cannot make " << path << ": " << strerror(errno) << endl;
+        return false;
+    }
+
+    return DLFile(path).isDirectory();
+}
+
+bool home_write_durable(const DLString &path, const DLString &text, bool utf8)
+{
+    std::string data = utf8 ? koi2utf(text) : std::string(text);
+    DLString tmp = path + ".tmp";
+    bool ok = true;
+
+    int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0664);
+    if (fd < 0) {
+        LogStream::sendError() << "homes: cannot write " << tmp << ": " << strerror(errno) << endl;
+        return false;
+    }
+
+    const char *p = data.data();
+    size_t left = data.size();
+
+    // A short write is retried from where it stopped; no progress at all is
+    // a failure, never a spin.
+    while (left > 0) {
+        ssize_t n = ::write(fd, p, left);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0) {
+            ok = false;
+            break;
+        }
+        p += n;
+        left -= n;
+    }
+
+    ok = ok && ::fsync(fd) == 0;
+    ok = ::close(fd) == 0 && ok;
+
+    if (!ok || ::rename(tmp.c_str(), path.c_str()) != 0) {
+        LogStream::sendError() << "homes: cannot write " << path << ": " << strerror(errno) << endl;
+        ::unlink(tmp.c_str());
+        return false;
+    }
+
+    DLString::size_type slash = path.rfind('/');
+    return slash == DLString::npos || home_sync_dir(DLString(path.substr(0, slash)));
+}
+
+void HomeReservedIndex::initialization()
+{
+    home_reserved_load();
+}
+
+void HomeReservedIndex::destruction()
+{
 }
 
 void HomeOwnerFollower::initialization()
@@ -364,7 +729,7 @@ void HomeOwnerFollower::handleEvent(const type_index &eventType, const Event &ev
         }
         else if (eventType == typeid(CharDeletedEvent)) {
             const CharDeletedEvent &e = static_cast<const CharDeletedEvent &>(event);
-            home_owner_deleted(e.name, e.account);
+            home_owner_deleted(e.name, e.account, e.born);
         }
     } catch (const std::exception &ex) {
         LogStream::sendError() << "homes: owner change failed: " << ex.what() << endl;

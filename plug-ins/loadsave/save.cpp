@@ -1178,6 +1178,12 @@ void rot_items_on_quit( Character *ch )
     rot_list_on_quit( ch, ch->carrying );
 }
 
+bool obj_drop_saved( Object *obj )
+{
+    return !IS_SET(obj->pIndexData->area->area_flag, AREA_NOSAVEDROP)
+           && !IS_SET(obj->extra_flags, ITEM_NOSAVEDROP);
+}
+
 void fwrite_obj_0( Character *ch, Object *obj, FILE *fp, int iNest )
 {
     /*
@@ -1188,10 +1194,7 @@ void fwrite_obj_0( Character *ch, Object *obj, FILE *fp, int iNest )
 //                fwrite_obj( ch, obj->next_content, fp, iNest );
 
 
-    if (IS_SET(obj->pIndexData->area->area_flag, AREA_NOSAVEDROP))
-        return;
-
-    if (IS_SET(obj->extra_flags, ITEM_NOSAVEDROP))
+    if (!obj_drop_saved( obj ))
         return;
 
     /*

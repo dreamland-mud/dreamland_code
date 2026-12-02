@@ -41,6 +41,7 @@
 #include "redit.h"
 #include "eeedit.h"
 #include "olc.h"
+#include "olchome.h"
 #include "olcvalidate.h"
 #include "security.h"
 #include "feniatriggers.h"
@@ -675,6 +676,19 @@ void OLCStateRoom::default_door_names(PCharacter *ch, int door)
     }
 }
 
+/** An archived home's street door stays free until the home is restored:
+ *  its restore puts the door back there. */
+static bool door_reserved(PCharacter *ch, RoomIndexData *pRoom, int door)
+{
+    int plot = home_reserved_door(pRoom->vnum, door);
+    if (plot <= 0)
+        return false;
+
+    ptc(ch, "reserved by archived home %d: exit %s of room %d is its street door\n\r",
+        plot, dirs[door].name, pRoom->vnum);
+    return true;
+}
+
 bool 
 OLCStateRoom::change_exit(PCharacter * ch, const char *cargument, int door)
 {
@@ -853,6 +867,9 @@ OLCStateRoom::change_exit(PCharacter * ch, const char *cargument, int door)
             return false;
         }
 
+        if (door_reserved(ch, pRoom, door) || door_reserved(ch, pRemoteRoom, dirs[door].rev))
+            return false;
+
         create_exit(pRoom, door, pRemoteRoom);
         door = dirs[door].rev;
         create_exit(pRemoteRoom, door, pRoom);
@@ -869,6 +886,10 @@ OLCStateRoom::change_exit(PCharacter * ch, const char *cargument, int door)
             stc("Syntax: [direction] dig (<vnum> | next)\n\r", ch);
             return false;
         }
+
+        // Refused before the room is made, not by the link after it.
+        if (door_reserved(ch, pRoom, door))
+            return false;
 
         RoomIndexData *newRoom = redit_create(ch, arg);
         if(!newRoom)
@@ -894,6 +915,9 @@ OLCStateRoom::change_exit(PCharacter * ch, const char *cargument, int door)
             stc("REdit:  Cannot link to non-existent room.\n\r", ch);
             return false;
         }
+
+        if (door_reserved(ch, pRoom, door))
+            return false;
 
         create_exit(pRoom, door, pRemoteRoom);
 
@@ -1290,22 +1314,12 @@ static bool room_is_named_in_config(int vnum)
     return false;
 }
 
-DLString OLCStateRoom::deleteRefusal(RoomIndexData *pRoom)
+DLString OLCStateRoom::keepRefusal(RoomIndexData *pRoom)
 {
     int vnum = pRoom->vnum;
-    Room *room = pRoom->room;
 
     if (room_is_named_in_config(vnum))
         return "Room " + DLString(vnum) + " is a fixed engine or hometown room";
-
-    if (room && room->people)
-        return "Somebody is in room " + DLString(vnum) + ", move them out first";
-
-    if (room && room->contents)
-        return "Room " + DLString(vnum) + " has objects on the floor, purge them first";
-
-    if (!pRoom->resets.empty())
-        return "Room " + DLString(vnum) + " has resets, delete them first";
 
     // redit 'done' moves the builder back to originalRoom and won't detach
     // when that room is gone.
@@ -1315,6 +1329,27 @@ DLString OLCStateRoom::deleteRefusal(RoomIndexData *pRoom)
             if (sr && (sr->originalRoom.getValue() == vnum || sr->room.getValue() == vnum))
                 return "A room editor is open on room " + DLString(vnum) + " or came from it";
         }
+
+    return DLString::emptyString;
+}
+
+DLString OLCStateRoom::deleteRefusal(RoomIndexData *pRoom)
+{
+    int vnum = pRoom->vnum;
+    Room *room = pRoom->room;
+
+    DLString refusal = keepRefusal(pRoom);
+    if (!refusal.empty())
+        return refusal;
+
+    if (room && room->people)
+        return "Somebody is in room " + DLString(vnum) + ", move them out first";
+
+    if (room && room->contents)
+        return "Room " + DLString(vnum) + " has objects on the floor, purge them first";
+
+    if (!pRoom->resets.empty())
+        return "Room " + DLString(vnum) + " has resets, delete them first";
 
     for (auto &r: roomIndexMap) {
         RoomIndexData *other = r.second;
