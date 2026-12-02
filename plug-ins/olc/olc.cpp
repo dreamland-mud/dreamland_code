@@ -35,6 +35,7 @@
 #include "room.h"
 
 #include "olc.h"
+#include "olchome.h"
 #include "morphology.h"
 #include "xmlmultistring.h"
 #include "body.h"
@@ -88,6 +89,10 @@ int next_index_in_area( Character *ch, AreaIndexData *pArea, int ndx_type, const
             continue;
 
         if (skip && skip->count( i ))
+            continue;
+
+        // An archived home gets these back when it is restored.
+        if (!home_reserved_refusal( ndx_type, i ).empty( ))
             continue;
 
         switch (ndx_type) {
@@ -163,6 +168,12 @@ int olc_create_vnum( Character *ch, AreaIndexData *nextArea, const char *argumen
 
     if (skip && skip->count( value )) {
         stc("OLC:  That vnum is already taken earlier in this batch.\n\r", ch);
+        return -1;
+    }
+
+    DLString reserved = home_reserved_refusal( ndx_type, value );
+    if (!reserved.empty( )) {
+        stc( (reserved + "\n\r").c_str( ), ch );
         return -1;
     }
 

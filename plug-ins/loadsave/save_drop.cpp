@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include <string.h>
+#include <unistd.h>
 #include "fileformatexception.h"
 #include "logstream.h"
 
@@ -32,6 +33,17 @@
 GSN(doppelganger);
 
 bool create_obj_dropped = false;
+
+NoItemSaves::NoItemSaves( ) : was( dreamland->hasOption( DL_SAVE_OBJS ) )
+{
+    dreamland->removeOption( DL_SAVE_OBJS );
+}
+
+NoItemSaves::~NoItemSaves( )
+{
+    if (was)
+        dreamland->resetOption( DL_SAVE_OBJS );
+}
 
 /*
  * dropped objects loading
@@ -350,25 +362,24 @@ void load_room_mobiles( Room *room, char *path, bool remove_after )
  * Save rooms with objects
  */
 
-void save_room_objects( Room *room )
+bool save_room_objects_to( Room *room, const char *fname, bool sync )
 {
-    char        fname[MAX_INPUT_LENGTH];
+    char        msg[MAX_INPUT_LENGTH];
     FILE        *fp;
     Object *obj;
+    bool ok = true;
 
     if ( !room )
     {
         bug("Save_room_obj: null room",0);
-        return;
+        return false;
     }
-
-    sprintf( fname, "%s/%s/%d/%d", dreamland->getSavedDir( ).getPath( ).c_str( ),"objects", room->vnum % 16, room->vnum );
 
     if ( (fp = fopen(fname,"w")) == NULL )
     {
-            sprintf (fname,"Save_room: fopen vnum %d", room->vnum);
-            bug(fname,0);
-            return;
+            sprintf (msg,"Save_room: fopen vnum %d", room->vnum);
+            bug(msg,0);
+            return false;
     }
 
     try
@@ -385,13 +396,47 @@ void save_room_objects( Room *room )
     }
     catch(const Exception &e)
     {
-            sprintf (fname,"{RSave_room: filling {Cvnum %d{R FAILED!!!!!!!!", room->vnum);
-            bug(fname,0);
+            sprintf (msg,"{RSave_room: filling {Cvnum %d{R FAILED!!!!!!!!", room->vnum);
+            bug(msg,0);
+            ok = false;
     }
 
     fprintf(fp,"\n#END\n");
-    fflush(fp);
-    fclose(fp);
+
+    // A full disk only shows up at flush or close.
+    if (fflush(fp) != 0 || ferror(fp))
+        ok = false;
+    if (sync && fsync(fileno(fp)) != 0)
+        ok = false;
+    if (fclose(fp) != 0)
+        ok = false;
+
+    return ok;
+}
+
+void save_room_objects( Room *room )
+{
+    char        fname[MAX_INPUT_LENGTH];
+
+    if ( !room )
+    {
+        bug("Save_room_obj: null room",0);
+        return;
+    }
+
+    sprintf( fname, "%s/%s/%d/%d", dreamland->getSavedDir( ).getPath( ).c_str( ),"objects", room->vnum % 16, room->vnum );
+    save_room_objects_to( room, fname, false );
+}
+
+void unlink_room_saves( int vnum )
+{
+    char fname[MAX_INPUT_LENGTH];
+    const char *kinds[] = { "objects", "mobiles", 0 };
+
+    for (int i = 0; kinds[i]; i++) {
+        sprintf( fname, "%s/%s/%d/%d", dreamland->getSavedDir( ).getPath( ).c_str( ), kinds[i], vnum % 16, vnum );
+        unlink( fname );
+    }
 }
 
 

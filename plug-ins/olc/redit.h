@@ -38,6 +38,11 @@ public:
     static void registerRoom(RoomIndexData *);
     /** Why the room can't be deleted now, or an empty string. */
     static DLString deleteRefusal(RoomIndexData *);
+    /** The part of deleteRefusal nothing moved out of the room can fix: a
+     *  fixed engine or hometown room, a room editor on it or from it. */
+    static DLString keepRefusal(RoomIndexData *);
+    /** Remove one exit of a room, prototype and instance; the other side stays. */
+    static void delete_exit(RoomIndexData *pRoom, int door);
     /** Remove the room from every vnum lookup and mark its area changed. */
     static void unregisterRoom(RoomIndexData *);
     static void show(PCharacter *ch, RoomIndexData *, bool showWeb);
@@ -68,7 +73,6 @@ private:
 
     RoomIndexData *getOriginal();
     void default_door_names(PCharacter *, int);
-    static void delete_exit(RoomIndexData *pRoom, int door);
 };
 
 #define REDIT(Cmd, rname, help) OLC_CMD(OLCStateRoom, Cmd, rname, help)

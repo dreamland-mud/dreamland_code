@@ -17,12 +17,14 @@
 #include "jsoncpp/json/json.h"
 #include "dlstring.h"
 #include "plugin.h"
+#include "schedulertaskroundplugin.h"
 #include "eventbus.h"
 
 class PCMemoryInterface;
 
 struct RoomIndexData;
 struct obj_index_data;
+struct AreaIndexData;
 
 // Rooms one plot may hold, object prototypes one plot may own (its key
 // included), and object vnums it may take between boots, deleted ones too.
@@ -55,11 +57,15 @@ DLString home_owner(const Json::Value &props);
  *  ones included, 0 if none. A legacy home does not count. */
 int home_plot_of(const DLString &owner);
 
+/** The plot of any stamp, a legacy home's too, 0 for none: what the archive
+ *  takes. */
+int home_stamp_plot(const Json::Value &props);
+
 /** The rooms and the object prototypes of a plot, in any state. Deleted
  *  objects are left out unless asked for: they keep their vnum until the
- *  next boot. */
-void home_plot_rooms(int plot, std::set<int> &rooms);
-void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted = false);
+ *  next boot. A legacy home's are found only withLegacy. */
+void home_plot_rooms(int plot, std::set<int> &rooms, bool withLegacy = false);
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted = false, bool withLegacy = false);
 
 /** Write owner, plot, blueprint and state "owned" into the mansion block. */
 void home_stamp(Json::Value &props, const DLString &owner, int plot, const DLString &blueprint);
@@ -88,10 +94,19 @@ void home_plots_of(const DLString &owner, std::set<int> &plots);
  *  object prototype of each plot is rewritten, and in any object editor open
  *  on one. The state is kept, but revive makes a held plot owned again. An
  *  empty to freezes them instead: state held, no owner, so the fence and the
- *  street door answer to nobody. Each prototype is journaled under actor,
- *  profile and source, and its area saved at once. */
+ *  street door answer to nobody, and heldFrom (from), heldBorn (born, the
+ *  character's creation time) and heldAcct (account, empty for none) say
+ *  whose it was, for the archive to give it back. An owner again drops them.
+ *  Each prototype is journaled under actor, profile and source, and its area
+ *  saved at once. */
 void home_transfer(const std::set<int> &plots, const DLString &from, const DLString &to, bool revive,
-                   const DLString &actor, const DLString &profile, const DLString &source);
+                   const DLString &actor, const DLString &profile, const DLString &source,
+                   long born = 0, const DLString &account = DLString::emptyString);
+
+/** Save these areas now, not at the next autosave. A failed save stays
+ *  marked changed, so the minute autosave tries again; false then, and the
+ *  file names that failed go to failed. */
+bool home_save_areas(const std::set<AreaIndexData *> &areas, DLString *failed = 0);
 
 /** The key right (mkey) to every door key of these plots, for the character
  *  named owner. Nothing when there is no such character. */
@@ -111,6 +126,103 @@ DLString home_account_refusal(const DLString &owner, int exceptPlot);
  *  oldest (created first, an unknown date counting as oldest, then by name)
  *  that owns no home yet. Empty when there is none. */
 DLString home_heir(const DLString &account);
+
+/*
+ * Archived homes (olcops.cpp 'home archive' and 'home restore'). An archive
+ * lives in homes-archive/<plot>/ under the db directory: rooms.xml (the plot's
+ * rooms as the area saver writes them), objects/<room vnum> (floor items in
+ * the drop format) and meta.json. Its room and object vnums and its street
+ * door stay reserved until it is restored, listed in homes-archive/
+ * reserved.json: Fenia keys room and object wrappers by vnum and saved items
+ * name their prototype by vnum, so a reused vnum would hand the old home's
+ * state to whatever took it, and a new door there would block the way back.
+ */
+struct HomeReservation {
+    std::set<int> rooms, objs;
+    int street;
+    int door;
+
+    HomeReservation() : street(0), door(-1) { }
+};
+
+/** homes-archive under the db directory, and one plot's archive in it. */
+DLString home_archive_root();
+DLString home_archive_dir(int plot);
+
+/** The plot whose archive holds this room vnum, object vnum or street door
+ *  (room plus direction), 0 when none does. */
+int home_reserved_room(int vnum);
+int home_reserved_obj(int vnum);
+int home_reserved_door(int room, int door);
+
+/** Why a create may not take this vnum (an OLC_NDX_* type), or an empty
+ *  string: "reserved by archived home <plot>". */
+DLString home_reserved_refusal(int ndx_type, int vnum);
+
+/** Add or drop a plot's reservation; reserved.json is rewritten and synced to
+ *  disk first. False, and nothing changed, when that write fails. */
+bool home_reserve(int plot, const HomeReservation &r);
+bool home_unreserve(int plot);
+
+/** Read reserved.json against the archives on disk: one the index lost is
+ *  reserved again from its meta.json, an entry with no archive is let go. */
+void home_reserved_load();
+
+/** What an archive holds, from its meta.json (roomVnums, objVnums, street,
+ *  dir) or a reserved.json entry (rooms, objs, street, dir). */
+void home_reservation_parse(const Json::Value &j, HomeReservation &r);
+
+/** A whole file as it is on disk, false when it can't be read. */
+bool home_read_file(const DLString &path, DLString &text);
+
+/** An archive's meta.json as stored (strings KOI8), false when there is none
+ *  or it does not parse. */
+bool home_archive_meta(int plot, Json::Value &meta);
+
+/** meta.json of an archive written (strings KOI8) the durable way. */
+bool home_archive_meta_write(int plot, const Json::Value &meta);
+
+/** Every plot with an archive in homes-archive. False when the directory is
+ *  there but can't be read, or an entry in it: the list then proves nothing. */
+bool home_archive_plots(std::set<int> &plots);
+
+/** A home archive or restore that needs a god's hand: a game log line, and
+ *  send_admin_alert (the subject screamed, the text mailed). */
+void home_alarm(const DLString &subject, const DLString &text);
+
+/** The reservation the index holds for a plot. */
+bool home_reservation(int plot, HomeReservation &r);
+
+/** text (KOI8, written as UTF-8 when utf8) to path through a temp file that
+ *  is synced and renamed over the target, then the directory synced: on disk
+ *  for good when this answers true. The target is untouched on false. */
+bool home_write_durable(const DLString &path, const DLString &text, bool utf8);
+
+/** A directory, made when it is missing. False when it can't be. */
+bool home_make_dir(const DLString &path);
+
+/** Sync a directory's entries (new files, renames) to disk. */
+bool home_sync_dir(const DLString &path);
+
+/** Loads the reserved index at plugin init. */
+class HomeReservedIndex : public Plugin {
+public:
+    typedef ::Pointer<HomeReservedIndex> Pointer;
+
+    virtual void initialization();
+    virtual void destruction();
+};
+
+/** Once at boot, after the areas load: a scream and a mail for an archive
+ *  left partial, one that does not parse, and an archived plot whose rooms
+ *  are in the world again (a crash before the area save). */
+class HomeArchiveBootCheck : public SchedulerTaskRoundPlugin {
+public:
+    typedef ::Pointer<HomeArchiveBootCheck> Pointer;
+
+    virtual void run();
+    virtual int getPriority() const;
+};
 
 /** A home is the account's, but its stamp is a character name and the game
  *  hands names out again. A rename restamps the homes to the new name. A
