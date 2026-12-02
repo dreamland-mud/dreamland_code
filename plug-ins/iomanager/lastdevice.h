@@ -28,6 +28,7 @@ public:
         void touchDevice(const DLString &device, time_t now);
         bool hasDevice(const DLString &device) const;
         const Devices & getDevices() const { return devices; }
+        const Dates & getSeen() const { return seen; }
 
         /** Same rule as XMLAttributeLastHost::prune. */
         bool prune(time_t seed, time_t cutoff, bool apply, int &seeded, int &dropped);

@@ -28,6 +28,7 @@
 #include "areaquestutils.h"
 #include "xmlattributeareaquest.h"
 #include "lasthost.h"
+#include "lastdevice.h"
 #include "hostindex.h"
 #include "merc.h"
 #include "def.h"
@@ -599,6 +600,38 @@ NMI_GET(PlayerWrapper, ips, "массив (.Array), ключ - IP адес, зн
         ips->setField(h.first, h.second.getValue());
 
     return ipsReg;
+}
+
+NMI_GET(PlayerWrapper, ipsSeen, "array (.Array): key = IP address, value = when it was last used (unix time); addresses with no date are left out")
+{
+    PCMemoryInterface *player = getTarget();
+    Register reg = Register::handler<RegContainer>();
+    RegContainer *seen = reg.toHandler().getDynamicPointer<RegContainer>();
+
+    auto attr = player->getAttributes().findAttr<XMLAttributeLastHost>("lasthost");
+    if (!attr)
+        return reg;
+
+    for (auto &d: attr->getSeen())
+        seen->setField(d.first, (int)d.second.getValue());
+
+    return reg;
+}
+
+NMI_GET(PlayerWrapper, devicesSeen, "array (.Array): key = web client device id, value = when it was last used (unix time); ids with no date are left out")
+{
+    PCMemoryInterface *player = getTarget();
+    Register reg = Register::handler<RegContainer>();
+    RegContainer *seen = reg.toHandler().getDynamicPointer<RegContainer>();
+
+    auto attr = player->getAttributes().findAttr<XMLAttributeDevices>("devices");
+    if (!attr)
+        return reg;
+
+    for (auto &d: attr->getSeen())
+        seen->setField(d.first, (int)d.second.getValue());
+
+    return reg;
 }
 
 NMI_GET(PlayerWrapper, alts, "массив (.Array), ключ - IP, значение - Array из имен альтов и количества их заходов с этого IP")
