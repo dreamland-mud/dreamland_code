@@ -29,7 +29,10 @@
  *
  * Auth: bottype=telegram|discord, token=<secret> -- the same god-level token as
  * /force and /reload (already "arbitrary code execution on live").
- * Args: cmd (required), room (optional room vnum to stand in, default LIMBO).
+ * Args: cmd (required), room (optional room vnum to stand in, default LIMBO),
+ * sex (optional m|f, default f). The actor needs a real sex: a neutral one renders
+ * both branches of every gender tag ({Sm..{Sf..{Sx) empty, so correct text reads
+ * like a typo. Female by default, so a message missing its female branch shows up.
  *
  * Example:
  *   curl -s 'http://localhost:1235/api/exec' \
@@ -95,7 +98,7 @@ static bool exec_char_in_list(Character *ch)
  * buffer. Returns the char; hands the descriptor back via `d` so teardown uses the
  * descriptor we made, not ch->desc (which a self-extracting command may have
  * cleared/recycled). */
-static PCharacter * exec_setup_char(Room *room, ExecCaptureBuffer *&capture, Descriptor *&d)
+static PCharacter * exec_setup_char(Room *room, int sex, ExecCaptureBuffer *&capture, Descriptor *&d)
 {
     capture = new ExecCaptureBuffer();
 
@@ -110,6 +113,7 @@ static PCharacter * exec_setup_char(Room *room, ExecCaptureBuffer *&capture, Des
     PCharacter *ch = PCharacterManager::getPCharacter();
     ch->setName("ExecBot");
     ch->setSecurity(110);
+    ch->setSex(sex);
     ch->lines = 0;                      // disable pager -> page_to_char dumps ALL output to us
     ch->position = POS_STANDING;        // command dispatch allows standing-position commands
     // Grant the 'coder' attribute so isCoder() passes (idiom from
@@ -190,6 +194,19 @@ SERVLET_HANDLE(api_exec, "/exec")
         vnum = roomStr.toInt();
     }
 
+    int sex = SEX_FEMALE;
+    DLString sexStr;
+    if (servlet_get_arg(params, "sex", sexStr) && !sexStr.empty()) {
+        if (sexStr == "m" || sexStr == "male")
+            sex = SEX_MALE;
+        else if (sexStr == "f" || sexStr == "female")
+            sex = SEX_FEMALE;
+        else {
+            servlet_response_400(response, "Parameter sex must be m or f");
+            return;
+        }
+    }
+
     Room *room = get_room_instance(vnum);
     if (!room) {
         std::ostringstream em;
@@ -200,7 +217,7 @@ SERVLET_HANDLE(api_exec, "/exec")
 
     ExecCaptureBuffer *capture;
     Descriptor *d;
-    PCharacter *ch = exec_setup_char(room, capture, d);
+    PCharacter *ch = exec_setup_char(room, sex, capture, d);
 
     // Arbitrary commands run here, so a thrown Exception is likelier than on /force's
     // typical use; catch it so a bad command reports back instead of terminating the
