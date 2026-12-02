@@ -583,55 +583,40 @@ NMI_INVOKE(PlayerWrapper, attribute, "(name): вернуть аттрибут с
     return attr->toRegister();
 }
 
+// One of a player's keyed int maps (address or device id -> count or unix
+// time) as a Fenia container; empty when the player has no such attribute.
+template <typename Attr, typename Rows>
+static Register attr_rows_register(PCMemoryInterface *player, const char *attrName, Rows rows)
+{
+    Register reg = Register::handler<RegContainer>();
+    RegContainer *container = reg.toHandler().getDynamicPointer<RegContainer>();
+
+    auto attr = player->getAttributes().template findAttr<Attr>(attrName);
+    if (!attr)
+        return reg;
+
+    for (auto &row: rows(*attr))
+        container->setField(row.first, (int)row.second.getValue());
+
+    return reg;
+}
+
 NMI_GET(PlayerWrapper, ips, "массив (.Array), ключ - IP адес, значение - количество заходов")
 {
-    PCMemoryInterface *player = getTarget();
-
-    Register ipsReg = Register::handler<RegContainer>();
-    RegContainer *ips = ipsReg.toHandler().getDynamicPointer<RegContainer>();
-
-    auto lastHostAttr = player->getAttributes().findAttr<XMLAttributeLastHost>("lasthost");  
-    if (!lastHostAttr)
-        return ipsReg;
-        
-    auto hosts = lastHostAttr->getHosts();  
-
-    for (auto h: hosts)
-        ips->setField(h.first, h.second.getValue());
-
-    return ipsReg;
+    return attr_rows_register<XMLAttributeLastHost>(getTarget(), "lasthost",
+            [](const XMLAttributeLastHost *a) -> const XMLAttributeLastHost::Hosts & { return a->getHosts(); });
 }
 
 NMI_GET(PlayerWrapper, ipsSeen, "array (.Array): key = IP address, value = when it was last used (unix time); addresses with no date are left out")
 {
-    PCMemoryInterface *player = getTarget();
-    Register reg = Register::handler<RegContainer>();
-    RegContainer *seen = reg.toHandler().getDynamicPointer<RegContainer>();
-
-    auto attr = player->getAttributes().findAttr<XMLAttributeLastHost>("lasthost");
-    if (!attr)
-        return reg;
-
-    for (auto &d: attr->getSeen())
-        seen->setField(d.first, (int)d.second.getValue());
-
-    return reg;
+    return attr_rows_register<XMLAttributeLastHost>(getTarget(), "lasthost",
+            [](const XMLAttributeLastHost *a) -> const XMLAttributeLastHost::Dates & { return a->getSeen(); });
 }
 
 NMI_GET(PlayerWrapper, devicesSeen, "array (.Array): key = web client device id, value = when it was last used (unix time); ids with no date are left out")
 {
-    PCMemoryInterface *player = getTarget();
-    Register reg = Register::handler<RegContainer>();
-    RegContainer *seen = reg.toHandler().getDynamicPointer<RegContainer>();
-
-    auto attr = player->getAttributes().findAttr<XMLAttributeDevices>("devices");
-    if (!attr)
-        return reg;
-
-    for (auto &d: attr->getSeen())
-        seen->setField(d.first, (int)d.second.getValue());
-
-    return reg;
+    return attr_rows_register<XMLAttributeDevices>(getTarget(), "devices",
+            [](const XMLAttributeDevices *a) -> const XMLAttributeDevices::Dates & { return a->getSeen(); });
 }
 
 NMI_GET(PlayerWrapper, alts, "массив (.Array), ключ - IP, значение - Array из имен альтов и количества их заходов с этого IP")
