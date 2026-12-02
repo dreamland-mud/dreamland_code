@@ -3,6 +3,7 @@
  * ruffina, 2004
  */
 #include "defaultprofession.h"
+#include "subclassrules.h"
 #include "helpsave.h"
 #include "profflags.h"
 
@@ -471,18 +472,18 @@ int DefaultProfession::getManaRate( ) const
 }
 Flags DefaultProfession::getFlags( CharacterMemoryInterface *mem ) const
 {
+    Flags f = subclass_archetype( flags, mem );
+
     // A shapeshifted druid fights as a beast, not as a caster: melee class
     // damage, melee AI targeting, melee flee odds while the form lasts.
     Character *ch = dynamic_cast<Character *>( mem );
 
-    if (ch && flags.isSet( PROF_CASTER ) && ch->isAffected( gsn_shapeshift )) {
-        Flags f = flags;
+    if (ch && f.isSet( PROF_CASTER ) && ch->isAffected( gsn_shapeshift )) {
         f.removeBit( PROF_CASTER );
         f.setBit( PROF_MELEE );
-        return f;
     }
 
-    return flags;
+    return f;
 }
 int DefaultProfession::getPoints( ) const
 {

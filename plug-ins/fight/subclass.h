@@ -1,25 +1,16 @@
 /*
- * Warrior subclasses (fencer, berserker, sentinel): the fight/subclasses.json
- * records the engine reads. Fenia reads the whole file (dreamland_fenia
- * "utils/subclass"); the skill gate itself is the <subclasses> nodes of each
- * skill (GenericSkill).
+ * Weapon rules of the subclass records (fight/subclasses.json). The records
+ * themselves come from the one reader in the profession plugin
+ * (subclassrules.h).
  */
 #ifndef __FIGHT_SUBCLASS_H__
 #define __FIGHT_SUBCLASS_H__
 
 #include <jsoncpp/json/json.h>
+#include "subclassrules.h"
 
-class DLString;
-class Character;
 class Object;
 struct obj_index_data;
-
-/** The record of subclass name, a null value when there is none. */
-const Json::Value & subclass_rules( const DLString &name );
-
-/** The record of ch's subclass (PC string attribute "subclass"), a null
- *  value for NPCs, for no subclass and for an unknown one. */
-const Json::Value & subclass_rules( Character *ch );
 
 /**
  * One weapon against the weapon rules of a subclass record, the one copy of

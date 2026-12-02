@@ -147,6 +147,7 @@
 #include "dreamland.h"
 #include "attacks.h"
 #include "subclass.h"
+#include "subclassrules.h"
 #include "math_utils.h"
 
 RELIG(none);   // god_none sentinel for the gear-advisor tattoo-slot filter
@@ -5664,14 +5665,7 @@ static int ga_grantSpellPenalty( Character *ch, bool caster, int mlevel )
 {
     if (ch == 0)
         return caster ? mlevel / 20 : std::max( 5, mlevel / 10 );
-    Flags f = ch->getProfession( )->getFlags( );
-    if (f.isSet( PROF_CASTER ))
-        return std::max( 0, mlevel / 20 );
-    if (f.isSet( PROF_HYBRID ))
-        return std::max( 2, mlevel / 16 );
-    if (f.isSet( PROF_AGILE ))
-        return std::max( 3, mlevel / 13 );
-    return std::max( 5, mlevel / 10 );
+    return class_spell_penalty( ch, mlevel );
 }
 
 // The spell level a char casts a granted spell at: DefaultSpell::getSpellLevel without
