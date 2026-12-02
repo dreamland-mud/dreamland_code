@@ -66,10 +66,6 @@ public:
     // each), pc's own total when unattached. Walks every pfile: callers cache
     // (pc_account_hours, the hook loadsave plugs into core).
     static int totalHours(PCMemoryInterface *pc);
-    static std::list<DLString> allIds();                        // every registered account id
-    // id -> member character names for the WHOLE playerbase in one pass, so a
-    // full-registry report costs O(pfiles) once instead of charsOf per account.
-    static std::map<DLString, std::list<DLString> > allCharsByAccount();
 
     // The player-facing account name (a generated fantasy title, e.g. "Ashen Warden
     // of Old Thalos"). Falls back to the raw id for a legacy account minted before
@@ -123,8 +119,8 @@ public:
     static bool addIdentity(const DLString &id, const DLString &type, const DLString &value, const DLString &display);
     static bool attachChar(const DLString &id, const DLString &charName);
     static bool detachChar(const DLString &charName);
-    // An immortal's attach/detach (account admin, Fenia .accountAttach and
-    // .accountDetach): checks, the change, an admin_attach/admin_detach audit
+    // An immortal's attach/detach (Fenia .accountAttach and .accountDetach,
+    // driven by `whois NAME account attach|detach`): checks, the change, an admin_attach/admin_detach audit
     // row naming actor. "" on success, else the reason in a sentence.
     // A char already on account id attaches again, as it always did.
     static DLString adminAttach(const DLString &charName, const DLString &id, const DLString &actor);

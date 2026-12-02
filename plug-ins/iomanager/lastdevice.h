@@ -27,7 +27,6 @@ public:
         void addDevice(const DLString &device, time_t now);
         void touchDevice(const DLString &device, time_t now);
         bool hasDevice(const DLString &device) const;
-        void showDevices(ostringstream &buf) const;
         const Devices & getDevices() const { return devices; }
 
         /** Same rule as XMLAttributeLastHost::prune. */

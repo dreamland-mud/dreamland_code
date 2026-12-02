@@ -253,7 +253,7 @@ bool entry_token_redeem(Descriptor *d, const DLString &token)
     }
 
     // The account binding the token was minted against must still hold: within the
-    // TTL the character could have been detached (`account admin detach`) or moved
+    // TTL the character could have been detached (`whois NAME account detach`) or moved
     // to another account, which would make this a stranger's key. Token kept -- it
     // is simply stale now and dies by its own TTL.
     if (AccountManager::accountOf(name) != mintedAccount) {

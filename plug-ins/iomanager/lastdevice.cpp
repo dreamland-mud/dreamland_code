@@ -6,7 +6,6 @@
 #include "dreamland.h"
 #include "pcharacter.h"
 #include "descriptor.h"
-#include "act.h"
 
 void XMLAttributeDevices::addDevice(const DLString &device, time_t now)
 {
@@ -33,18 +32,6 @@ bool XMLAttributeDevices::prune(time_t seed, time_t cutoff, bool apply, int &see
     Devices counts = devices;
     Dates dates = seen;
     return XMLAttributeLastHost::pruneRows(counts, dates, seed, cutoff, seeded, dropped);
-}
-
-/**
- *  Outputs device/usage pairs sorted by usage in descending order.
- */
-void XMLAttributeDevices::showDevices(ostringstream &buf) const
-{
-    Devices::ValueList list = devices.toSortedList();
-
-    for (Devices::ValueList::const_iterator v = list.begin(); v != list.end(); v++)
-        buf << fmt(0, "%s %4d %10s", v->first.c_str(), v->second.getValue(),
-                   XMLAttributeLastHost::seenAsString(seen, v->first).c_str()) << endl;
 }
 
 void XMLAttributeDevicesListenerPlugin::run(int oldState, int newState, Descriptor *d)
