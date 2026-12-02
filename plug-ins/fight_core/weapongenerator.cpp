@@ -19,6 +19,7 @@
 #include "skillreference.h"
 #include "core/object.h"
 #include "pcharacter.h"
+#include "profflags.h"
 
 #include "damageflags.h"
 #include "morphology.h"
@@ -108,6 +109,25 @@ bool weapon_class_exists(const DLString &name)
     return !name.empty() && weapon_classes.isMember(name);
 }
 
+/** weapon_classes.json caster_skip: a class a caster gets only when it is named
+ *  or wins outright (staff: it costs the shield and its dice are no use to them). */
+static bool caster_skips(const DLString &wclass)
+{
+    return weapon_classes.isMember(wclass)
+        && weapon_classes[wclass].get("caster_skip", false).asBool();
+}
+
+/** Drop the caster_skip classes from a list, unless that would empty it. */
+static void drop_caster_skips(vector<DLString> &classes)
+{
+    vector<DLString> kept;
+    for (auto const &c: classes)
+        if (!caster_skips(c))
+            kept.push_back(c);
+    if (!kept.empty())
+        classes = kept;
+}
+
 DLString best_weapon_class(PCharacter *pch)
 {
     if (!pch)
@@ -141,6 +161,10 @@ DLString best_weapon_class(PCharacter *pch)
 
     if (best.empty())
         return DLString::emptyString;
+
+    // A caster's tie avoids caster_skip classes: those only win outright.
+    if (pch->getProfession()->getFlags(pch).isSet(PROF_CASTER))
+        drop_caster_skips(best);
 
     // Ties are broken at random on purpose: a fresh character sits at 1% across
     // every available class, and there is no principled winner among them.
@@ -191,6 +215,12 @@ WeaponGenerator & WeaponGenerator::randomWeaponClass()
                     return !skill || !skill->available(pch);
                 }), 
             allClasses.end());
+
+    if (isCaster) {
+        vector<DLString> classes(allClasses.begin(), allClasses.end());
+        drop_caster_skips(classes);
+        allClasses.assign(classes.begin(), classes.end());
+    }
 
     if (allClasses.empty())
         return *this;
@@ -439,12 +469,14 @@ class WeaponAffixRoller : public ItemAffixRoller {
 public:
     WeaponAffixRoller(Object *obj, PCharacter *pch, int tier, float share)
         : ItemAffixRoller(obj, pch, tier, "weapon", "wield"),
-          share(share), craftRoll(false), weaponFlags(0, &weapon_type2),
+          share(share), diceShare(share), craftRoll(false), weaponFlags(0, &weapon_type2),
           hrBonus(0), drBonus(0), aveBonus(0)
     {
     }
 
     void setCaster(bool caster) { isCaster = caster; }
+    /** The two-hand share of the dice and damroll, when the affix window's differs. */
+    void setDiceShare(float s) { diceShare = s; }
     void setAlign(int a) { align = a; }
     void setNoMagic(bool no) { noMagic = no; }
 
@@ -499,7 +531,10 @@ public:
 
     std::set<DLString> forbidden;
     std::set<DLString> preferred;
+    /** Scales the affix window. */
     float share;
+    /** Scales the base dice and damroll, which ave/dr steps are priced against. */
+    float diceShare;
     /** A crafted weapon's roll: no_craft sections stay out. */
     bool craftRoll;
     /** The caller's required affixes: a required_only section rolls only these. */
@@ -611,13 +646,13 @@ private:
 
         double points;
         if (norm == "ave") {
-            int now = WeaponCalculator(tier, obj->level, wclass, 0, share).getAve();
-            int then = WeaponCalculator(tier, obj->level, wclass, step, share).getAve();
+            int now = WeaponCalculator(tier, obj->level, wclass, 0, diceShare).getAve();
+            int then = WeaponCalculator(tier, obj->level, wclass, step, diceShare).getAve();
             points = (then - now) * item_value(profile, "weapon_weight", 12);
         } else if (norm == "dr") {
             int now = WeaponCalculator(tier, obj->level, wclass, 0).getDamroll();
             int then = WeaponCalculator(tier, obj->level, wclass, step).getDamroll();
-            points = (then - now) * share * item_value(profile, "damroll", 12);
+            points = (then - now) * diceShare * item_value(profile, "damroll", 12);
         } else if (norm == "hr") {
             int now = WeaponCalculator(tier, obj->level, wclass, 0).getDamroll();
             int then = WeaponCalculator(tier, obj->level, wclass, step).getDamroll();
@@ -675,11 +710,20 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
     const Json::Value &config = weapon_m_config();
     if (!twoHandsDecided)
         decideTwoHands();
-    float share = twoHands ? config["two_hand_k"].asFloat() : 1;
-    if (share < 1)
-        share = 1;
+    float diceShare = twoHands ? config["two_hand_k"].asFloat() : 1;
+    if (diceShare < 1)
+        diceShare = 1;
+
+    // A caster below large size gives up the shield for a two-hander and gets
+    // nothing from its bigger dice, so only the affix window grows for them:
+    // dagger + shield worth. Large and huge races wear both (ShieldWearloc).
+    float share = diceShare;
+    bool keepsShield = pch && pch->getRace()->getSize() >= SIZE_LARGE;
+    if (twoHands && isCaster && !keepsShield && config.isMember("two_hand_k_caster"))
+        share = max(diceShare, config["two_hand_k_caster"].asFloat());
 
     WeaponAffixRoller roller(obj, pch, valTier, share);
+    roller.setDiceShare(diceShare);
     roller.setCaster(isCaster);
     roller.setAlign(align);
     roller.setNoMagic(noMagic);
@@ -718,7 +762,7 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
     if (twoHands) {
         weaponFlags.setBit(WEAPON_TWO_HANDS);
         extraFlags.setBits(config["two_hands"]["extra"].asString());
-        aveMult = damrollMult = share;
+        aveMult = damrollMult = diceShare;
     }
 
     // Additional flags configured for weapon class, as the points generator does.

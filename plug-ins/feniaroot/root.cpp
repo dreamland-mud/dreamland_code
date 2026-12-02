@@ -2397,7 +2397,7 @@ NMI_INVOKE(Root, itemWindowCurve, "(level, kind[, profile]): множитель 
     return Register((int)(affix_window_curve(level, kind, profile == "caster") * 1000 + 0.5));
 }
 
-NMI_INVOKE(Root, craftRollWeapon, "(obj, ch, tier, minCm, maxCm[, force, profile, noMagic]): rand_stat для скрафченного оружия с окном аффиксов minCm..maxCm (centi-M, без кривой уровня, двуручное x1.75); руки берутся у прототипа; флаги, которые не дал прошлый бросок (закалка), остаются; force -- имена аффиксов через пробел, берутся первыми; noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости); возвращает measure_m")
+NMI_INVOKE(Root, craftRollWeapon, "(obj, ch, tier, minCm, maxCm[, force, profile, noMagic]): rand_stat для скрафченного оружия с окном аффиксов minCm..maxCm (centi-M, без кривой уровня, двуручное x two_hand_k, у кастера ниже large x two_hand_k_caster); руки берутся у прототипа; флаги, которые не дал прошлый бросок (закалка), остаются; force -- имена аффиксов через пробел, берутся первыми; noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости); возвращает measure_m")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
@@ -2454,7 +2454,7 @@ NMI_INVOKE(Root, craftRollWeapon, "(obj, ch, tier, minCm, maxCm[, force, profile
     return Register(atoi(obj->getProperty("measure_m").c_str()));
 }
 
-NMI_INVOKE(Root, randomizeWeapon, "(obj, ch, tier[, stats, wclass, worstTier, profile, imbue, noMagic]): применить rand_all [или rand_stat] к этому оружию для данного персонажа и tier; wclass фиксирует класс оружия, worstTier задает диапазон тиров, profile caster берет цены аффиксов для кастера, imbue true -- посох (wclass staff, тир rare+) с зарядами заклинания; noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости)")
+NMI_INVOKE(Root, randomizeWeapon, "(obj, ch, tier[, stats, wclass, worstTier, profile, imbue, noMagic]): применить rand_all [или rand_stat] к этому оружию для данного персонажа и tier; wclass фиксирует класс оружия, worstTier задает диапазон тиров, profile caster берет цены аффиксов для кастера, окно двуручного x two_hand_k_caster (раса ниже large) и случайный класс без caster_skip (посох), imbue true -- посох (wclass staff, тир rare+) с зарядами заклинания; noMagic true -- без аффиксов с пометкой magic в item_affixes.json (крафт члена Клана Ярости)")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
@@ -2516,7 +2516,7 @@ NMI_INVOKE(Root, randomizeWeapon, "(obj, ch, tier[, stats, wclass, worstTier, pr
     return Register();
 }
 
-NMI_INVOKE(Root, bestWeaponClass, "(ch): класс оружия, раскачанный персонажем лучше всего, или пустая строка; годится как параметр wclass для randomizeWeapon")
+NMI_INVOKE(Root, bestWeaponClass, "(ch): класс оружия, раскачанный персонажем лучше всего (у кастера ничья уходит от caster_skip, посоха), или пустая строка; годится как параметр wclass для randomizeWeapon")
 {
     Character *ch = argnum2character(args, 1);
 
