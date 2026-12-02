@@ -285,8 +285,13 @@ struct OlcOpLine {
     DLString arguments;
     DLString text;
     bool hasText;
+    // '<dir> +flag -flag' (exit_flag_delta): the exit flags the line leaves,
+    // and whether they are already so
+    bool flagDelta;
+    bool flagNoop;
+    bitstring_t flagWant;
 
-    OlcOpLine() : hasText(false) { }
+    OlcOpLine() : hasText(false), flagDelta(false), flagNoop(false), flagWant(0) { }
 };
 
 static void op_warning(OlcOpContext &ctx, const DLString &text)
@@ -1444,6 +1449,81 @@ static void plan_exit(OlcOpContext &ctx, int vnum, int door, int target)
     ctx.plannedExitFlags[std::make_pair(vnum, door)] = 0;
 }
 
+/** '<dir> +flag -flag': sets and clears exit flags where the exit editor only
+ *  toggles, so a batch run twice leaves them as the first run did. The line
+ *  becomes a toggle of the bits that differ; when none differ (flagNoop) it
+ *  names the asked flags, for the player fence, and never reaches the editor.
+ *  A line whose first word has no sign is the editor's as typed. */
+static bool exit_flag_delta(OlcOpContext &ctx, int vnum, OlcOpLine &line, DLString &error)
+{
+    int door = olc_direction_index(line.cmdName);
+    if (door < 0)
+        return true;
+
+    DLString args = line.arguments;
+    args.stripWhiteSpace();
+    if (args.empty() || (args.at(0) != '+' && args.at(0) != '-'))
+        return true;
+
+    bitstring_t add = 0, remove = 0;
+    DLString word;
+
+    while (!(word = args.getOneArgument()).empty()) {
+        char sign = word.at(0);
+        if (sign != '+' && sign != '-') {
+            error = line.cmdName + " " + word + ": give every exit flag a + or a -, or none (bare flags toggle)";
+            return false;
+        }
+
+        bitstring_t bit = exit_flags.bitstring(word.substr(1));
+        if (bit == NO_FLAG) {
+            error = line.cmdName + " " + word + ": no such exit flag (? exit_flags)";
+            return false;
+        }
+
+        if (sign == '+')
+            add |= bit;
+        else
+            remove |= bit;
+    }
+
+    if (add & remove) {
+        error = line.cmdName + ": both + and - on " + exit_flags.names(add & remove);
+        return false;
+    }
+
+    if (exit_target(ctx, vnum, door) == 0) {
+        error = "room " + DLString(vnum) + " has no exit " + line.cmdName;
+        return false;
+    }
+
+    bitstring_t cur = exit_flags_of(ctx, vnum, door);
+    line.flagDelta = true;
+    line.flagWant = (cur | add) & ~remove;
+    line.flagNoop = line.flagWant == cur;
+    line.arguments = exit_flags.names(line.flagNoop ? (add | remove) : (cur ^ line.flagWant));
+    return true;
+}
+
+/** After the refusals: a dry run remembers the flags for later ops, and a
+ *  flag line with nothing to change answers here instead of in the editor. */
+static bool exit_flag_delta_done(OlcOpContext &ctx, int vnum, const OlcOpLine &line, Json::Value &res)
+{
+    if (!line.flagDelta)
+        return false;
+
+    if (ctx.dryRun)
+        ctx.plannedExitFlags[std::make_pair(vnum, olc_direction_index(line.cmdName))] = line.flagWant;
+
+    if (!line.flagNoop)
+        return false;
+
+    DLString now = exit_flags.names(line.flagWant);
+    res["changed"] = res.isMember("changed") && res["changed"].asBool();
+    res["output"] = line.cmdName + " unchanged: exit flags already " + (now.empty() ? DLString("none") : now);
+    return true;
+}
+
 /** The rooms of a plot reachable from its first room. With skipRoom, the
  *  exit skipDoor of it and its way back, when that leads back, are left out:
  *  the exit editor's delete takes both. */
@@ -2070,7 +2150,7 @@ static DLString player_exit_refusal(OlcOpContext &ctx, int vnum, int plot, int d
         if (!inside)
             return dname + ": no exit inside the home";
 
-        bitstring_t result = exit_flags_of(ctx, vnum, door) ^ toggle;
+        bitstring_t result = line.flagDelta ? line.flagWant : exit_flags_of(ctx, vnum, door) ^ toggle;
         if (IS_SET(result, EX_CLOSED) && !IS_SET(result, EX_ISDOOR))
             return dname + ": closed without isdoor is a wall nobody can open";
 
@@ -2786,6 +2866,8 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
     else if (action == "cmd" || action == "set") {
         if (!op_line(ctx, op, action, line, error))
             return false;
+        if (kind == "room" && !exit_flag_delta(ctx, vnum, line, error))
+            return false;
     }
 
     if (ctx.policy == OLC_POLICY_PLAYER) {
@@ -2799,6 +2881,8 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
     if (is_planned(ctx, kind, vnum)) {
         if (!line.cmdName.empty())
             error = olc_servlet_refusal(line.cmdName, line.arguments, line.hasText);
+        if (error.empty())
+            exit_flag_delta_done(ctx, vnum, line, res);
         return error.empty();
     }
 
@@ -2838,6 +2922,9 @@ static bool prototype_op(OlcOpContext &ctx, const DLString &kind, const DLString
 
     if (action == "delete" && !part)
         return op_delete(ctx, kind, vnum, op, res, error);
+
+    if (exit_flag_delta_done(ctx, vnum, line, res))
+        return true;
 
     if (kind == "room") {
         RoomIndexData *pRoom = get_room_index(vnum);
