@@ -3614,10 +3614,30 @@ NMI_INVOKE( CharacterWrapper, spell, "(skillName,level[,vict|obj|argument[,spell
     return Register();
 }
 
-NMI_INVOKE( CharacterWrapper, multi_hit, "(vict): нанести один раунд повреждений жертве" )
+NMI_INVOKE( CharacterWrapper, multi_hit, "(vict[, command]): one round of blows on vict; command is the attack label passed to onFight and the blows, as in C++ (\"murder\" lets vict counter)" )
 {
     checkTarget( );
-    ::multi_hit( target, arg2character( get_unique_arg( args ) ) );
+    Character *victim = argnum2character( args, 1 );
+    DLString command;
+
+    if (args.size( ) > 1)
+        command = argnum2string( args, 2 );
+
+    ::multi_hit( target, victim, command );
+    return Register( );
+}
+
+NMI_INVOKE( CharacterWrapper, set_fighting, "(vict): start fighting vict, as C++ set_fighting: strips magic sleep and stands up; does nothing if already fighting" )
+{
+    checkTarget( );
+    ::set_fighting( target, arg2character( get_unique_arg( args ) ) );
+    return Register( );
+}
+
+NMI_INVOKE( CharacterWrapper, update_pos, "(): recompute position from current health, as C++ update_pos (after changing hit)" )
+{
+    checkTarget( );
+    ::update_pos( target );
     return Register( );
 }
 
