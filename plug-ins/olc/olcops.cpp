@@ -221,6 +221,14 @@ struct OlcPlannedReset {
     OlcPlannedReset(char c, int a1, int a3) : command(c), arg1(a1), arg3(a3) { }
 };
 
+/** What a plot held before a batch: rooms, object prototypes and object
+ *  vnums taken until the next boot (deleted ones too). */
+struct OlcPlotStart {
+    int rooms, objs, objVnums;
+
+    OlcPlotStart() : rooms(0), objs(0), objVnums(0) { }
+};
+
 struct OlcOpContext {
     PCharacter *ch;
     CaptureBufferHandler *capture;
@@ -263,6 +271,9 @@ struct OlcOpContext {
     std::map<std::pair<DLString, int>, std::set<DLString> > plannedEds;
     // Object vnum -> item type of the objects a player dry run made.
     std::map<int, int> plannedObjType;
+    // Plot -> what it held before the batch's first op, for every plot a
+    // create names by number (plot_start): the caps stop growth only.
+    std::map<int, OlcPlotStart> plotStart;
     Json::Value *warnings;
 };
 
@@ -1284,7 +1295,7 @@ static int room_plot(OlcOpContext &ctx, int vnum)
         return p->second;
 
     RoomIndexData *pRoom = vnum > 0 ? get_room_index(vnum) : 0;
-    return pRoom ? home_plot(pRoom->props) : 0;
+    return pRoom ? home_edit_plot(pRoom->props) : 0;
 }
 
 static int obj_plot(OlcOpContext &ctx, int vnum)
@@ -1297,7 +1308,7 @@ static int obj_plot(OlcOpContext &ctx, int vnum)
     if (!pObj || IS_SET(pObj->extra_flags, ITEM_DELETED))
         return 0;
 
-    return home_plot(pObj->props);
+    return home_edit_plot(pObj->props);
 }
 
 /** The owner of a plot, empty when the vnum is no plot. */
@@ -1308,10 +1319,21 @@ static DLString plot_owner(OlcOpContext &ctx, int plot)
         return p->second;
 
     RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
-    if (!pRoom || home_plot(pRoom->props) != plot)
+    if (!pRoom || home_edit_plot(pRoom->props) != plot)
         return DLString::emptyString;
 
     return home_owner(pRoom->props);
+}
+
+/** A legacy home, built by hand before phase 5: its room count is frozen. A
+ *  plot the batch claims is never one. */
+static bool plot_legacy(OlcOpContext &ctx, int plot)
+{
+    if (ctx.plannedPlotOwner.count(plot))
+        return false;
+
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    return pRoom && home_edit_plot(pRoom->props) == plot && home_any_plot(pRoom->props) != plot;
 }
 
 static AreaIndexData *plot_area(OlcOpContext &ctx, int plot)
@@ -1336,21 +1358,23 @@ static DLString plot_blueprint(int plot)
     return "p5";
 }
 
-/** The player profile's fence: the actor owns this plot. */
+/** The player profile's fence: the actor owns this plot, as one of the
+ *  names of a legacy home's owner field. */
 static bool actor_owns(OlcOpContext &ctx, int plot)
 {
-    return plot > 0 && (plot_owner(ctx, plot) ^ ctx.ch->getName());
+    return plot > 0 && home_owner_is(plot_owner(ctx, plot), ctx.ch->getName());
 }
 
-/** Rooms or objects of a plot, the dry run's creates and deletes counted. */
+/** Rooms or objects of a plot, a legacy home's too, the dry run's creates
+ *  and deletes counted. */
 static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
 {
     std::set<int> found;
 
     if (kind == "room")
-        home_plot_rooms(plot, found);
+        home_plot_rooms(plot, found, true);
     else
-        home_plot_objs(plot, found);
+        home_plot_objs(plot, found, false, true);
 
     const std::map<int, int> &planned = kind == "room" ? ctx.plannedRoomPlot : ctx.plannedObjPlot;
     for (auto &p: planned)
@@ -1367,13 +1391,34 @@ static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
 static int plot_obj_vnums(OlcOpContext &ctx, int plot)
 {
     std::set<int> found;
-    home_plot_objs(plot, found, true);
+    home_plot_objs(plot, found, true, true);
 
     for (auto &p: ctx.plannedObjPlot)
         if (p.second == plot)
             found.insert(p.first);
 
     return (int)found.size();
+}
+
+/** Write down what a plot holds before the batch's first op runs. */
+static void plot_start(OlcOpContext &ctx, int plot)
+{
+    if (plot <= 0 || ctx.plotStart.count(plot))
+        return;
+
+    OlcPlotStart &s = ctx.plotStart[plot];
+    s.rooms = plot_count(ctx, "room", plot);
+    s.objs = plot_count(ctx, "obj", plot);
+    s.objVnums = plot_obj_vnums(ctx, plot);
+}
+
+/** A cap that stops growth only: the ceiling, or what the plot held before
+ *  the batch when that is more (a legacy home can be bigger than a built
+ *  one may grow). A plot the batch claims starts empty. */
+static int plot_cap(OlcOpContext &ctx, int plot, int ceiling, int OlcPlotStart::*held)
+{
+    auto s = ctx.plotStart.find(plot);
+    return s != ctx.plotStart.end() ? std::max(ceiling, s->second.*held) : ceiling;
 }
 
 /** The item type of an object as this batch sees it, -1 for none. */
@@ -1553,17 +1598,61 @@ static bool exit_flag_delta_done(OlcOpContext &ctx, int vnum, const OlcOpLine &l
     return true;
 }
 
-/** The rooms of a plot reachable from its first room. With skipRoom, the
- *  exit skipDoor of it and its way back, when that leads back, are left out:
- *  the exit editor's delete takes both. */
+/** A room of a plot that a room outside it leads into: the street door, or
+ *  a legacy home's second door. Exits the player profile never changes. */
+static bool plot_entrance(OlcOpContext &ctx, RoomIndexData *pRoom, int plot)
+{
+    std::set<int> outside;
+
+    for (int d = 0; d < DIR_SOMEWHERE; d++) {
+        EXIT_DATA *pexit = pRoom->exit[d];
+        if (pexit && pexit->u1.vnum > 0 && room_plot(ctx, pexit->u1.vnum) != plot)
+            outside.insert(pexit->u1.vnum);
+    }
+
+    for (auto &eexit: pRoom->extra_exits)
+        if (eexit->u1.vnum > 0 && room_plot(ctx, eexit->u1.vnum) != plot)
+            outside.insert(eexit->u1.vnum);
+
+    for (int vnum: outside) {
+        RoomIndexData *pOut = get_room_index(vnum);
+        if (!pOut)
+            continue;
+
+        for (int d = 0; d < DIR_SOMEWHERE; d++)
+            if (pOut->exit[d] && pOut->exit[d]->u1.vnum == pRoom->vnum)
+                return true;
+
+        for (auto &eexit: pOut->extra_exits)
+            if (eexit->u1.vnum == pRoom->vnum)
+                return true;
+    }
+
+    return false;
+}
+
+/** The rooms of a plot reachable from its first room and its other
+ *  entrances. With skipRoom, the exit skipDoor of it and its way back, when
+ *  that leads back, are left out: the exit editor's delete takes both. A
+ *  named exit (a legacy home's) is a way too: the player profile never
+ *  changes one. */
 static void plot_reach(OlcOpContext &ctx, int plot, int skipRoom, int skipDoor, std::set<int> &seen)
 {
     int back = skipRoom > 0 ? exit_target(ctx, skipRoom, skipDoor) : 0;
     int rev = skipRoom > 0 ? dirs[skipDoor].rev : -1;
     std::list<int> queue;
+    std::set<int> rooms;
 
     seen.insert(plot);
     queue.push_back(plot);
+
+    home_plot_rooms(plot, rooms, true);
+    for (int vnum: rooms) {
+        RoomIndexData *pRoom = get_room_index(vnum);
+        if (pRoom && room_plot(ctx, vnum) == plot && plot_entrance(ctx, pRoom, plot)
+            && seen.insert(vnum).second)
+            queue.push_back(vnum);
+    }
 
     while (!queue.empty()) {
         int vnum = queue.front();
@@ -1581,6 +1670,14 @@ static void plot_reach(OlcOpContext &ctx, int plot, int skipRoom, int skipDoor, 
 
             queue.push_back(target);
         }
+
+        RoomIndexData *pRoom = get_room_index(vnum);
+        if (pRoom)
+            for (auto &eexit: pRoom->extra_exits) {
+                int target = eexit->u1.vnum;
+                if (target > 0 && room_plot(ctx, target) == plot && seen.insert(target).second)
+                    queue.push_back(target);
+            }
     }
 }
 
@@ -1684,15 +1781,22 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
             return false;
         }
 
-        int cap = kind == "room" ? HOME_PLOT_ROOMS_MAX : HOME_PLOT_OBJS_MAX;
+        if (player && kind == "room" && plot_legacy(ctx, plot)) {
+            error = "plot " + DLString(plot) + " is a home the gods built: it keeps the rooms it has";
+            return false;
+        }
+
+        int cap = kind == "room" ? plot_cap(ctx, plot, HOME_PLOT_ROOMS_MAX, &OlcPlotStart::rooms)
+                                 : plot_cap(ctx, plot, HOME_PLOT_OBJS_MAX, &OlcPlotStart::objs);
         if (plot_count(ctx, kind, plot) >= cap) {
             error = "plot " + DLString(plot) + " already has " + DLString(cap)
                     + (kind == "room" ? " rooms" : " objects");
             return false;
         }
 
-        if (kind == "obj" && plot_obj_vnums(ctx, plot) >= HOME_PLOT_OBJ_VNUMS_MAX) {
-            error = "plot " + DLString(plot) + " has used " + DLString(HOME_PLOT_OBJ_VNUMS_MAX)
+        int vnumCap = plot_cap(ctx, plot, HOME_PLOT_OBJ_VNUMS_MAX, &OlcPlotStart::objVnums);
+        if (kind == "obj" && plot_obj_vnums(ctx, plot) >= vnumCap) {
+            error = "plot " + DLString(plot) + " has used " + DLString(vnumCap)
                     + " object vnums since the last reboot, deleted objects included: they free up at the next reboot";
             return false;
         }
@@ -1937,8 +2041,64 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
     return true;
 }
 
+/** Every exit of a plot's rooms that leaves the plot (dir: a direction or
+ *  "named", name: a named exit's keywords), every named exit inside it, and
+ *  the fixtures: mobs and objects its resets place that are not the plot's.
+ *  None of them is the player profile's to change. */
+static void home_get_fixed(const std::set<int> &rooms, const std::set<int> &objs, Json::Value &res)
+{
+    res["out"] = Json::Value(Json::arrayValue);
+    res["named"] = Json::Value(Json::arrayValue);
+    res["fixtures"] = Json::Value(Json::arrayValue);
+
+    for (int vnum: rooms) {
+        RoomIndexData *pRoom = get_room_index(vnum);
+        if (!pRoom)
+            continue;
+
+        for (int door = 0; door < DIR_SOMEWHERE; door++) {
+            EXIT_DATA *pexit = pRoom->exit[door];
+            if (!pexit || rooms.count(pexit->u1.vnum))
+                continue;
+
+            Json::Value e;
+            e["room"] = vnum;
+            e["dir"] = dirs[door].name;
+            e["to"] = pexit->u1.vnum;
+            res["out"].append(e);
+        }
+
+        for (auto &eexit: pRoom->extra_exits) {
+            Json::Value e;
+            e["room"] = vnum;
+            e["dir"] = "named";
+            e["name"] = String::toString(eexit->keyword);
+            e["to"] = eexit->u1.vnum;
+            res[rooms.count(eexit->u1.vnum) ? "named" : "out"].append(e);
+        }
+
+        std::set<std::pair<char, int> > seen;
+        for (auto &reset: pRoom->resets) {
+            char kind = reset->command == 'M' ? 'M'
+                      : (reset->command == 'O' || reset->command == 'P' || reset->command == 'G'
+                         || reset->command == 'E') ? 'O' : 0;
+            if (!kind || (kind == 'O' && objs.count(reset->arg1))
+                || !seen.insert(std::make_pair(kind, reset->arg1)).second)
+                continue;
+
+            Json::Value f;
+            f["room"] = vnum;
+            f["kind"] = kind == 'M' ? "mob" : "obj";
+            f["vnum"] = reset->arg1;
+            res["fixtures"].append(f);
+        }
+    }
+}
+
 /** 'home get': a plot by 'plot' or 'owner', plot 0 when there is no home.
- *  The player profile reads its own home and learns nothing of others. */
+ *  owner finds a built home only; plot reads a legacy one too (legacy
+ *  true). The player profile reads a home it owns and learns nothing of
+ *  others. */
 static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                      DLString &error)
 {
@@ -1950,11 +2110,13 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
 
     if (ctx.policy == OLC_POLICY_PLAYER) {
         int own = home_plot_of(ctx.ch->getName());
-        if ((!owner.empty() && !(owner ^ ctx.ch->getName())) || (plot > 0 && plot != own)) {
+        if ((!owner.empty() && !(owner ^ ctx.ch->getName()))
+            || (plot > 0 && plot != own && !actor_owns(ctx, plot))) {
             error = "The player profile reads its own home only";
             return false;
         }
-        plot = own;
+        if (plot == 0)
+            plot = own;
     }
     else if (plot == 0) {
         if (owner.empty()) {
@@ -1969,7 +2131,7 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
     res["plot"] = 0;
 
     RoomIndexData *pPlot = plot > 0 ? get_room_index(plot) : 0;
-    if (!pPlot || home_any_plot(pPlot->props) != plot) {
+    if (!pPlot || home_stamp_plot(pPlot->props) != plot) {
         if (plot > 0 && ctx.policy != OLC_POLICY_PLAYER && owner.empty()) {
             error = "plot " + DLString(plot) + " is not a home";
             return false;
@@ -1982,11 +2144,12 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
     res["owner"] = (*m)["owner"];
     res["blueprint"] = (*m)["blueprint"];
     res["state"] = (*m)["state"];
+    res["legacy"] = home_any_plot(pPlot->props) != plot;
     res["area"] = pPlot->areaIndex->vnum;
 
     std::set<int> rooms, objs;
-    home_plot_rooms(plot, rooms);
-    home_plot_objs(plot, objs);
+    home_plot_rooms(plot, rooms, true);
+    home_plot_objs(plot, objs, false, true);
 
     res["rooms"] = Json::Value(Json::arrayValue);
     for (int r: rooms)
@@ -2006,6 +2169,14 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
         }
     }
 
+    home_get_fixed(rooms, objs, res);
+
+    res["entrances"] = Json::Value(Json::arrayValue);
+    for (int r: rooms) {
+        RoomIndexData *pRoom = get_room_index(r);
+        if (pRoom && plot_entrance(ctx, pRoom, plot))
+            res["entrances"].append(r);
+    }
     return true;
 }
 
@@ -5530,6 +5701,16 @@ Json::Value OlcOps::apply(PCharacter *actor, const Json::Value &ops,
     for (auto &op: ops)
         if (op.isObject() && op["kind"] == "room" && op["action"] == "put" && op["vnum"].isInt())
             ctx.batchRooms.insert(op["vnum"].asInt());
+
+    // Before any op runs: a real run's deletes and creates change the counts
+    // the growth caps compare against. A plot named by ref is claimed here.
+    for (auto &op: ops) {
+        DLString ignored;
+        int plot;
+        if (op.isObject() && op["action"] == "create" && op.isMember("plot")
+            && op_number(ctx, op, "plot", plot, ignored))
+            plot_start(ctx, plot);
+    }
 
     std::set<std::pair<DLString, int> > changed;
     // The last op on each prototype: the case proposal goes into its output.

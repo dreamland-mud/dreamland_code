@@ -85,9 +85,9 @@ int home_any_plot(const Json::Value &props)
     return home_stamp_plot(props);
 }
 
-int home_plot(const Json::Value &props)
+int home_edit_plot(const Json::Value &props)
 {
-    int plot = home_any_plot(props);
+    int plot = home_stamp_plot(props);
     if (plot == 0)
         return 0;
 
@@ -98,10 +98,29 @@ int home_plot(const Json::Value &props)
     return plot;
 }
 
+int home_plot(const Json::Value &props)
+{
+    return home_any_plot(props) > 0 ? home_edit_plot(props) : 0;
+}
+
 DLString home_owner(const Json::Value &props)
 {
     const Json::Value *m = home_props(props);
     return m ? prop_string((*m)["owner"]) : DLString::emptyString;
+}
+
+bool home_owner_is(const DLString &field, const DLString &name)
+{
+    if (name.empty())
+        return false;
+
+    for (auto &n: field.split(",")) {
+        DLString one = n;
+        if (one.stripWhiteSpace() ^ name)
+            return true;
+    }
+
+    return false;
 }
 
 int home_plot_of(const DLString &owner)
