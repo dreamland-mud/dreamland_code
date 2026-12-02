@@ -192,6 +192,17 @@ WeaponGenerator & WeaponGenerator::randomWeaponClass()
                 }), 
             allClasses.end());
 
+    // A caster's roll skips caster_skip classes (staff: it costs the shield and
+    // its dice are no use to them). A named class still can be one of them.
+    if (isCaster) {
+        Json::Value::Members kept;
+        for (auto const &c: allClasses)
+            if (!weapon_classes[c].get("caster_skip", false).asBool())
+                kept.push_back(c);
+        if (!kept.empty())
+            allClasses = kept;
+    }
+
     if (allClasses.empty())
         return *this;
 
@@ -439,12 +450,14 @@ class WeaponAffixRoller : public ItemAffixRoller {
 public:
     WeaponAffixRoller(Object *obj, PCharacter *pch, int tier, float share)
         : ItemAffixRoller(obj, pch, tier, "weapon", "wield"),
-          share(share), craftRoll(false), weaponFlags(0, &weapon_type2),
+          share(share), diceShare(share), craftRoll(false), weaponFlags(0, &weapon_type2),
           hrBonus(0), drBonus(0), aveBonus(0)
     {
     }
 
     void setCaster(bool caster) { isCaster = caster; }
+    /** The two-hand share of the dice and damroll, when the affix window's differs. */
+    void setDiceShare(float s) { diceShare = s; }
     void setAlign(int a) { align = a; }
     void setNoMagic(bool no) { noMagic = no; }
 
@@ -499,7 +512,10 @@ public:
 
     std::set<DLString> forbidden;
     std::set<DLString> preferred;
+    /** Scales the affix window. */
     float share;
+    /** Scales the base dice and damroll, which ave/dr steps are priced against. */
+    float diceShare;
     /** A crafted weapon's roll: no_craft sections stay out. */
     bool craftRoll;
     /** The caller's required affixes: a required_only section rolls only these. */
@@ -611,13 +627,13 @@ private:
 
         double points;
         if (norm == "ave") {
-            int now = WeaponCalculator(tier, obj->level, wclass, 0, share).getAve();
-            int then = WeaponCalculator(tier, obj->level, wclass, step, share).getAve();
+            int now = WeaponCalculator(tier, obj->level, wclass, 0, diceShare).getAve();
+            int then = WeaponCalculator(tier, obj->level, wclass, step, diceShare).getAve();
             points = (then - now) * item_value(profile, "weapon_weight", 12);
         } else if (norm == "dr") {
             int now = WeaponCalculator(tier, obj->level, wclass, 0).getDamroll();
             int then = WeaponCalculator(tier, obj->level, wclass, step).getDamroll();
-            points = (then - now) * share * item_value(profile, "damroll", 12);
+            points = (then - now) * diceShare * item_value(profile, "damroll", 12);
         } else if (norm == "hr") {
             int now = WeaponCalculator(tier, obj->level, wclass, 0).getDamroll();
             int then = WeaponCalculator(tier, obj->level, wclass, step).getDamroll();
@@ -675,11 +691,18 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
     const Json::Value &config = weapon_m_config();
     if (!twoHandsDecided)
         decideTwoHands();
-    float share = twoHands ? config["two_hand_k"].asFloat() : 1;
-    if (share < 1)
-        share = 1;
+    float diceShare = twoHands ? config["two_hand_k"].asFloat() : 1;
+    if (diceShare < 1)
+        diceShare = 1;
+
+    // A caster gives up the shield for a two-hander and gets nothing from its
+    // bigger dice, so only the affix window grows for them: dagger + shield worth.
+    float share = diceShare;
+    if (twoHands && isCaster && config.isMember("two_hand_k_caster"))
+        share = max(diceShare, config["two_hand_k_caster"].asFloat());
 
     WeaponAffixRoller roller(obj, pch, valTier, share);
+    roller.setDiceShare(diceShare);
     roller.setCaster(isCaster);
     roller.setAlign(align);
     roller.setNoMagic(noMagic);
@@ -718,7 +741,7 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
     if (twoHands) {
         weaponFlags.setBit(WEAPON_TWO_HANDS);
         extraFlags.setBits(config["two_hands"]["extra"].asString());
-        aveMult = damrollMult = share;
+        aveMult = damrollMult = diceShare;
     }
 
     // Additional flags configured for weapon class, as the points generator does.
