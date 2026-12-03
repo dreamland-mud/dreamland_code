@@ -454,6 +454,11 @@ NMI_SET(FeniaSpellContext, level, "уровень заклинания")
     level = arg.toNumber();
 }
 
+NMI_GET(FeniaSpellContext, proc, "true, пока заклинание срабатывает как боевой эффект предмета (combatcast), а не произносится")
+{
+    return Register(spell_proc_cast( ));
+}
+
 NMI_GET(FeniaSpellContext, dam, "расчетные повреждения")
 {
     return Register(dam);

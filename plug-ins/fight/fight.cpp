@@ -298,6 +298,10 @@ static void ocombatcast_fight( Object *obj, Character *ch, int &instanceProcs )
 
         SpellTarget::Pointer target( NEW, victim );
 
+        // Everything below runs as a proc, not a cast: a preRun hook reads it
+        // as the spell context's 'proc' (the Tremire blood price skips procs).
+        ProcCastScope procScope;
+
         // preRun parity (ccast.cpp:216): let the spell refuse via its Fenia
         // preRunXXX hook before anything fires. No-op for spells without one.
         if (!spell->preRun( ch, target, level ))
