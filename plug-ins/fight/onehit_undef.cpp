@@ -718,9 +718,13 @@ void UndefinedOneHit::damEffectCriticalStrike( )
     }
 
     // The fencer's flow stance, the daring one: points added to the chance
-    // (fight/subclasses.json fencer.stance.flow.crit).
+    // (fight/subclasses.json fencer.stance.flow.crit), scaled from
+    // stance.payoff_floor percent unlearned to the full bonus mastered.
     if (!ch->is_npc( ) && ch->isAffected( gsn_flow_stance )) {
-        chance += subclass_rules( "fencer" )["stance"]["flow"]["crit"].asInt( );
+        const Json::Value &st = subclass_rules( "fencer" )["stance"];
+        int floor = st.isMember( "payoff_floor" ) ? st["payoff_floor"].asInt( ) : 100;
+        int pct = floor + (100 - floor) * gsn_flow_stance->getEffective( ch ) / 100;
+        chance += st["flow"]["crit"].asInt( ) * pct / 100;
         d.log(chance, "flow stance");
     }
     
