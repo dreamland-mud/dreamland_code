@@ -71,6 +71,7 @@
 #include "merc.h"
 #include "def.h"
 #include "l10n.h"
+#include "fenia_utils.h"
 #include "run.h"
 
 #define MILD(ch)     (IS_SET((ch)->comm, COMM_MILDCOLOR))
@@ -1067,6 +1068,18 @@ static void show_char_sexrace( Character *ch, Character *vict, ostringstream &bu
 }
 
 /*
+ * Does ch see through victim's veil of Godiva and into victim's inventory?
+ * Asked of the Fenia global trigger onSeeThrough (dreamland_fenia
+ * global/onSeeThrough: a Nosferat's page on victim). False when no handler
+ * answers yes, so a world without one looks as before. A druid's battle
+ * form still hides the gear: that rule is about a body, not a veil.
+ */
+static bool look_sees_through( Character *ch, Character *victim )
+{
+    return gprog( "onSeeThrough", "CC", ch, victim );
+}
+
+/*
  *  Look at somebody 
  */
 void show_char_to_char_1( Character *victim, Character *ch, bool fBrief )
@@ -1121,7 +1134,8 @@ void show_char_to_char_1( Character *victim, Character *ch, bool fBrief )
     buf.str( "" );
     naked = show_char_equip( ch, victim, buf, false );
 
-    if (ch != victim && victim->getReligion() == god_godiva && !ch->is_immortal()) {
+    if (ch != victim && victim->getReligion() == god_godiva && !ch->is_immortal()
+            && !look_sees_through( ch, victim )) {
         ch->pecho(_("\r\n{DПризрачное покрывало окутывает %1$C4, скрывая %1$P2 экипировку от твоего взора.{x"), victim);
         return;
     }
@@ -1142,7 +1156,8 @@ void show_char_to_char_1( Character *victim, Character *ch, bool fBrief )
     if (victim != ch 
             && !ch->is_npc()
             && (number_percent( ) < gsn_peek->getEffective( ch )
-                || ch->is_immortal()))
+                || ch->is_immortal()
+                || look_sees_through( ch, victim )))
 
     {
         ch->pecho( _("\n\rТы заглядываешь в инвентарь: ") );
