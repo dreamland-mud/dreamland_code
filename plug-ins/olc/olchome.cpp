@@ -49,18 +49,32 @@ static DLString prop_string(const Json::Value &v)
     return DLString::emptyString;
 }
 
-const Json::Value *home_props(const Json::Value &props)
+const PlotKind plotKindHome = { "home", "mansion", HOME_PLOT_ROOMS_MAX, HOME_PLOT_OBJS_MAX,
+                                 HOME_PLOT_OBJ_VNUMS_MAX, "owned open" };
+const PlotKind plotKindCommons = { "commons", "commons", COMMONS_PLOT_ROOMS_MAX, COMMONS_PLOT_OBJS_MAX,
+                                   COMMONS_PLOT_OBJ_VNUMS_MAX, "draft returned" };
+const PlotKind *const plotKinds[] = { &plotKindHome, &plotKindCommons, 0 };
+
+const PlotKind *plot_kind(const DLString &name)
 {
-    if (!props.isObject() || !props.isMember("mansion"))
+    for (int i = 0; plotKinds[i]; i++)
+        if (name == plotKinds[i]->name)
+            return plotKinds[i];
+    return 0;
+}
+
+const Json::Value *plot_props(const Json::Value &props, const PlotKind &kind)
+{
+    if (!props.isObject() || !props.isMember(kind.key))
         return 0;
 
-    const Json::Value &m = props["mansion"];
+    const Json::Value &m = props[kind.key];
     return m.isObject() ? &m : 0;
 }
 
-int home_stamp_plot(const Json::Value &props)
+/** The plot a block names, 0 for none. */
+static int block_plot(const Json::Value *m)
 {
-    const Json::Value *m = home_props(props);
     if (!m)
         return 0;
 
@@ -70,6 +84,90 @@ int home_stamp_plot(const Json::Value &props)
 
     int vnum = plot.toInt();
     return vnum > 0 ? vnum : 0;
+}
+
+const PlotKind *plot_kind_of(const Json::Value &props)
+{
+    for (int i = 0; plotKinds[i]; i++)
+        if (block_plot(plot_props(props, *plotKinds[i])) > 0)
+            return plotKinds[i];
+    return 0;
+}
+
+int plot_stamp(const Json::Value &props)
+{
+    const PlotKind *kind = plot_kind_of(props);
+    return kind ? block_plot(plot_props(props, *kind)) : 0;
+}
+
+int plot_edit(const Json::Value &props)
+{
+    const PlotKind *kind = plot_kind_of(props);
+    if (!kind)
+        return 0;
+
+    if (kind == &plotKindHome)
+        return home_edit_plot(props);
+
+    DLString state = prop_string((*plot_props(props, *kind))["state"]);
+    for (auto &e: DLString(kind->editable).split(" "))
+        if (!state.empty() && state == e)
+            return plot_stamp(props);
+
+    return 0;
+}
+
+DLString plot_owner_field(const Json::Value &props)
+{
+    const PlotKind *kind = plot_kind_of(props);
+    return kind ? prop_string((*plot_props(props, *kind))["owner"]) : DLString::emptyString;
+}
+
+DLString plot_state(const Json::Value &props)
+{
+    const PlotKind *kind = plot_kind_of(props);
+    return kind ? prop_string((*plot_props(props, *kind))["state"]) : DLString::emptyString;
+}
+
+void plot_rooms(int plot, std::set<int> &rooms)
+{
+    for (auto &r: roomIndexMap)
+        if (plot_stamp(r.second->props) == plot)
+            rooms.insert(r.first);
+}
+
+void plot_objs(int plot, std::set<int> &objs, bool withDeleted)
+{
+    for (int h = 0; h < MAX_KEY_HASH; h++)
+        for (obj_index_data *pObj = obj_index_hash[h]; pObj; pObj = pObj->next)
+            if ((withDeleted || !IS_SET(pObj->extra_flags, ITEM_DELETED)) && plot_stamp(pObj->props) == plot)
+                objs.insert(pObj->vnum);
+}
+
+void plot_stamp_write(Json::Value &props, const PlotKind &kind, const DLString &owner, int plot,
+                      const DLString &blueprint, const DLString &state)
+{
+    if (!props.isObject())
+        props = Json::Value(Json::objectValue);
+
+    Json::Value &m = props[kind.key];
+    if (!m.isObject())
+        m = Json::Value(Json::objectValue);
+
+    m["owner"] = owner;
+    m["plot"] = DLString(plot);
+    m["blueprint"] = blueprint;
+    m["state"] = state;
+}
+
+const Json::Value *home_props(const Json::Value &props)
+{
+    return plot_props(props, plotKindHome);
+}
+
+int home_stamp_plot(const Json::Value &props)
+{
+    return block_plot(home_props(props));
 }
 
 int home_any_plot(const Json::Value &props)
@@ -138,43 +236,29 @@ int home_plot_of(const DLString &owner)
     return 0;
 }
 
-void home_plot_rooms(int plot, std::set<int> &rooms, bool withLegacy)
+void home_plot_rooms(int plot, std::set<int> &rooms)
 {
     for (auto &r: roomIndexMap)
-        if ((withLegacy ? home_stamp_plot(r.second->props) : home_any_plot(r.second->props)) == plot)
+        if (home_any_plot(r.second->props) == plot)
             rooms.insert(r.first);
 }
 
-void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted, bool withLegacy)
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted)
 {
     for (int h = 0; h < MAX_KEY_HASH; h++)
         for (obj_index_data *pObj = obj_index_hash[h]; pObj; pObj = pObj->next)
-            if ((withDeleted || !IS_SET(pObj->extra_flags, ITEM_DELETED))
-                && (withLegacy ? home_stamp_plot(pObj->props) : home_any_plot(pObj->props)) == plot)
+            if ((withDeleted || !IS_SET(pObj->extra_flags, ITEM_DELETED)) && home_any_plot(pObj->props) == plot)
                 objs.insert(pObj->vnum);
 }
 
-void home_stamp(Json::Value &props, const DLString &owner, int plot, const DLString &blueprint)
-{
-    if (!props.isObject())
-        props = Json::Value(Json::objectValue);
-
-    Json::Value &m = props["mansion"];
-    if (!m.isObject())
-        m = Json::Value(Json::objectValue);
-
-    m["owner"] = owner;
-    m["plot"] = DLString(plot);
-    m["blueprint"] = blueprint;
-    m["state"] = "owned";
-}
-
-bool home_room_derive(RoomIndexData *pRoom)
+/** The derived fields of a plot room: flags on set, flags off and safe
+ *  cleared, indoors by sector, heal and mana 100. */
+static bool plot_room_derive(RoomIndexData *pRoom, int on, int off)
 {
     int flags = pRoom->room_flags;
 
-    SET_BIT(flags, ROOM_MANSION | ROOM_NO_VANISH | ROOM_NOSUMMON | ROOM_NOQUIT);
-    REMOVE_BIT(flags, ROOM_SAFE);
+    SET_BIT(flags, on);
+    REMOVE_BIT(flags, off | ROOM_SAFE);
 
     if (pRoom->sector_type == SECT_INSIDE)
         SET_BIT(flags, ROOM_INDOORS);
@@ -190,6 +274,16 @@ bool home_room_derive(RoomIndexData *pRoom)
     pRoom->areaIndex->changed = true;
     OLCStateRoom::resolveInstance(pRoom);
     return true;
+}
+
+bool home_room_derive(RoomIndexData *pRoom)
+{
+    return plot_room_derive(pRoom, ROOM_MANSION | ROOM_NO_VANISH | ROOM_NOSUMMON | ROOM_NOQUIT, 0);
+}
+
+bool commons_room_public(RoomIndexData *pRoom)
+{
+    return plot_room_derive(pRoom, ROOM_NO_MOB, ROOM_MANSION | ROOM_NOSUMMON | ROOM_NOQUIT);
 }
 
 static const char *homeSectors[] = { "inside", "city", "field", "forest", "hills", "mountain", 0 };
@@ -218,6 +312,9 @@ DLString home_doorstep_refusal(RoomIndexData *pRoom)
 
     if (IS_SET(pRoom->room_flags, ROOM_MANSION))
         return "room " + DLString(pRoom->vnum) + " is a home, not a street";
+
+    if (plot_props(pRoom->props, plotKindCommons))
+        return "room " + DLString(pRoom->vnum) + " is a public build, not a street";
 
     return DLString::emptyString;
 }
@@ -412,6 +509,75 @@ static void home_owner_deleted(const DLString &name, const DLString &account, lo
     DLString heir = home_heir(account);
     home_transfer(plots, name, heir, false, "engine", "engine", "delete", born, account);
     home_grant_keys(plots, heir);
+}
+
+void commons_restamp(const std::set<int> &rooms, const std::set<int> &objs, const Json::Value &fields,
+                     const DLString &actor, const DLString &profile, const DLString &source, const DLString &what)
+{
+    std::set<AreaIndexData *> areas;
+    const char *key = plotKindCommons.key;
+
+    for (int vnum: rooms) {
+        RoomIndexData *pRoom = get_room_index(vnum);
+        if (!pRoom || !plot_props(pRoom->props, plotKindCommons))
+            continue;
+
+        for (auto &f: fields.getMemberNames())
+            pRoom->props[key][f] = fields[f];
+        areas.insert(pRoom->areaIndex);
+        olc_journal(actor, profile, source, "room", vnum, "commons", what);
+    }
+
+    for (int vnum: objs) {
+        OBJ_INDEX_DATA *pObj = get_obj_index(vnum);
+        if (!pObj || !plot_props(pObj->props, plotKindCommons))
+            continue;
+
+        for (auto &f: fields.getMemberNames())
+            pObj->props[key][f] = fields[f];
+        if (pObj->area)
+            areas.insert(pObj->area);
+        olc_journal(actor, profile, source, "obj", vnum, "commons", what);
+    }
+
+    for (Descriptor *d = descriptor_list; d; d = d->next)
+        for (auto &h: d->handle_input) {
+            OLCStateObject::Pointer state = h.getDynamicPointer<OLCStateObject>();
+            if (state && objs.count(state->obj.vnum) && plot_props(state->obj.props, plotKindCommons))
+                for (auto &f: fields.getMemberNames())
+                    state->obj.props[key][f] = fields[f];
+        }
+
+    home_save_areas(areas);
+}
+
+/** A renamed builder's public builds, in any state, take the new name: the
+ *  fence and the credit at approval go by it. */
+static void commons_rename(const DLString &oldName, const DLString &newName)
+{
+    std::set<int> rooms, objs;
+
+    for (auto &r: roomIndexMap) {
+        const Json::Value *m = plot_props(r.second->props, plotKindCommons);
+        if (m && (prop_string((*m)["owner"]) ^ oldName))
+            rooms.insert(r.first);
+    }
+
+    for (int h = 0; h < MAX_KEY_HASH; h++)
+        for (obj_index_data *pObj = obj_index_hash[h]; pObj; pObj = pObj->next) {
+            const Json::Value *m = plot_props(pObj->props, plotKindCommons);
+            if (m && (prop_string((*m)["owner"]) ^ oldName))
+                objs.insert(pObj->vnum);
+        }
+
+    if (rooms.empty() && objs.empty())
+        return;
+
+    Json::Value fields(Json::objectValue);
+    fields["owner"] = newName;
+    DLString what = "builder " + oldName + " -> " + newName;
+    commons_restamp(rooms, objs, fields, "engine", "engine", "rename", what);
+    LogStream::sendNotice() << "homes: public builds " << what << endl;
 }
 
 /** An archived home keeps its stamp in rooms.xml until the restore, so the
@@ -921,6 +1087,7 @@ void HomeOwnerFollower::handleEvent(const type_index &eventType, const Event &ev
             if (!plots.empty())
                 home_transfer(plots, e.oldName, e.newName, false, "engine", "engine", "rename");
 
+            commons_rename(e.oldName, e.newName);
             home_archives_follow(e.oldName, e.newName, DLString::emptyString, 0);
         }
         else if (eventType == typeid(CharDeletedEvent)) {
