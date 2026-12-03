@@ -65,7 +65,9 @@ enum OlcPolicy {
  *   home, player homes (olchome.h): claim, get, transfer, and the archive of
  *     a home nobody owns. An archive error starts with a code word: gone,
  *     archived, wired, busy, write, partial, none, taken, street, owner.
- *     get      "plot", or "owner" (a built home only): owner, blueprint,
+ *     get, archive, restore, archives and forget take a plot of any kind
+ *     (plotKinds: home, commons).
+ *     get      "plot", or "owner" (a built home only): kind, owner, blueprint,
  *              state, legacy, area, rooms, objs, door {dir, doorstep, key},
  *              out[] (exits that leave the plot: room, dir or "named" with
  *              name, to), named[] (named exits inside it), fixtures[] (room,
@@ -73,7 +75,8 @@ enum OlcPolicy {
  *              plot's). None of those the player profile may change.
  *              entrances[]: the rooms a room outside leads into, where the
  *              reach check starts besides the plot room
- *     archive  "plot", "reason": orphan | idle, "owners": [{name, born, acct}],
+ *     archive  "plot", "reason": orphan | idle (a home), reject | stale |
+ *              orphan (a public build), "owners": [{name, born, acct}],
  *              "dry": true answers without touching anything. Everybody inside
  *              goes out to the street (a vampire in a grave there is dug out
  *              first), what the plot's reset NPCs were handed goes to the
@@ -88,20 +91,39 @@ enum OlcPolicy {
  *              open one stays open, held fields cleared, key right granted);
  *              no owner -> the owner in meta.json while that character still
  *              exists (name and creation time), else held with heldFrom,
- *              heldBorn, heldAcct from meta.json. A legacy home keeps its
- *              stamp and ignores owner. Same answer, people 0, plus owner (as
+ *              heldBorn, heldAcct from meta.json. A legacy home and a public
+ *              build keep their stamp and ignore owner. Same answer, people 0, plus owner (as
  *              stamped, "" when held), itemsArchived, lost (true when items
  *              did not all come back: lostDetail says which, and Kit gets a
  *              scream and a mail). A failed area save answers "partial: area
  *              save" and keeps the archive and its reservation
- *     archives every archive: archives[{plot, owner, reason, at, rooms,
- *              items, state, street, dir}]
+ *     archives every archive: archives[{plot, kind, owner, reason, at,
+ *              rooms, items, state, street, dir}]
  *     forget   "plot", "dry", immortal profile only: the archive is moved
  *              aside, its vnums let go, drop files of its rooms not in the
  *              world removed
- *     An archive keeps rooms.xml and the mansion props as they were: a room
- *     or mansion-prop schema migration must walk homes-archive/<plot>/
- *     rooms.xml and meta.json too.
+ *     An archive keeps rooms.xml and the mansion (or commons) props as they
+ *     were, and meta.json says the kind: a room or plot-prop schema
+ *     migration must walk homes-archive/<plot>/ rooms.xml and meta.json too.
+ *   commons, public builds by players (olchome.h, OLC P7 item C): a plot
+ *     stamped props.commons, at most 3 rooms and 10 objects from catalog
+ *     templates whose props.catalog.use names commons (no container, no
+ *     key), no mob. The player profile changes it like a home while it is
+ *     draft or returned.
+ *     claim    "doorstep", "dir", "owner", "blueprint", "ref": the first room
+ *              behind a locked, pick-proof door with no key, state draft.
+ *              Agent profile; the player profile previews its own in a dry
+ *              run. One open build per account
+ *     submit   "plot", "dry": draft or returned -> pending, frozen. The
+ *              player profile submits its own
+ *     return   "plot", "dry": pending -> returned. Not the player profile
+ *     approve  "plot", "by" (the god, default the actor), "dry": pending ->
+ *              public. Immortal and agent profiles. The ways out lose door
+ *              flags, key and door names on both sides; rooms derive as a
+ *              public place (no mansion, noquit, nosummon; no_mob; never
+ *              safe; heal and mana 100); approver and approvedAt stamped;
+ *              the builder's name joins the area authors once. Answers
+ *              plot, state, builder, approver, rooms, credited
  *   Every put and delete is refused while a connected builder has that kind
  *   and vnum open in an editor ("<kind> <vnum> is open in <name>'s editor").
  *   Room puts may lead exits to any room another put of the same batch names.

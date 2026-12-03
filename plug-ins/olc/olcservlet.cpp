@@ -156,7 +156,8 @@ DLString olc_room_to_xml(RoomIndexData *pRoom)
  *       profile (immortal|agent|player, default agent; player = the home
  *       builder's fence, olcops.cpp player_refusal, and needs actor),
  *       actor (name for the journal; for player, the home owner's name,
- *       for a legacy home one of the names in its owner field)
+ *       for a legacy home one of the names in its owner field, for a
+ *       public build its builder's)
  *       A dryRun that is no boolean, a dry run flag under another spelling
  *       (dry_run) or a profile that is no string is refused with 400.
  *

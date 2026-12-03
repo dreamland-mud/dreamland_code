@@ -9,6 +9,17 @@
  * rewrites its owner field (a comma list of names, Fenia follows renames),
  * but the player profile may change it like a built one, minus new rooms.
  * state is owned, open or held; a held home is frozen.
+ *
+ * A plot has a kind (OLC P7, plotKinds): a home stamps props.mansion, a
+ * public build by a player (contributor step 1) props.commons. No home
+ * reader (home_plot_of, the account rule, transfer, keys, the delete
+ * follower) sees a commons stamp; the fence, the caps, home get, the
+ * archive and the catalog's use tag read the kind. A commons stamp holds
+ * owner (the builder), plot, blueprint, state, and once approved approver
+ * and approvedAt. state draft or returned: the builder changes it as a
+ * home; pending: frozen while the gods read it; public: the game's, the
+ * fence answers "not yours" for good. Until approval its rooms derive as a
+ * home's (home_room_derive), then as a public place (commons_room_public).
  */
 #ifndef __OLCHOME_H__
 #define __OLCHOME_H__
@@ -38,8 +49,63 @@ struct AreaIndexData;
 // Extra descriptions one home room or object may hold.
 #define HOME_EDS_MAX 10
 
+// The same for a public build: no key, no container, no mob.
+#define COMMONS_PLOT_ROOMS_MAX 3
+#define COMMONS_PLOT_OBJS_MAX 10
+#define COMMONS_PLOT_OBJ_VNUMS_MAX 20
+
 // The area whose objects are the templates players copy (file name, no .xml).
 #define HOME_CATALOG_FILE "build_catalog.are"
+
+/** One kind of plot: the word the API and the catalog's use tag say, the
+ *  props block its stamp lives in, the engine's ceilings (objs counts a
+ *  home's key) and the states the player profile may change. */
+struct PlotKind {
+    const char *name;
+    const char *key;
+    int rooms, objs, objVnums;
+    const char *editable;
+};
+
+extern const PlotKind plotKindHome, plotKindCommons;
+
+/** Every kind, 0 last. */
+extern const PlotKind *const plotKinds[];
+
+/** The kind by its word, 0 for none. */
+const PlotKind *plot_kind(const DLString &name);
+
+/** The kind whose stamp props carry (a block with a numeric plot), 0 for
+ *  none. A prototype carries one kind at most. */
+const PlotKind *plot_kind_of(const Json::Value &props);
+
+/** The block of this kind in props, or 0. */
+const Json::Value *plot_props(const Json::Value &props, const PlotKind &kind);
+
+/** The plot of any kind's stamp in any state, a legacy home's too, 0 for
+ *  none: what the archive, home get and the plot counts take. */
+int plot_stamp(const Json::Value &props);
+
+/** The plot the player profile may change: a home in state owned or open
+ *  (home_edit_plot), a commons build in state draft or returned. 0 for any
+ *  other stamp or none. */
+int plot_edit(const Json::Value &props);
+
+/** The owner field of any kind's stamp, empty for none. */
+DLString plot_owner_field(const Json::Value &props);
+
+/** The state of any kind's stamp, empty for none. */
+DLString plot_state(const Json::Value &props);
+
+/** The rooms and object prototypes stamped for a plot, of any kind and
+ *  state. Deleted objects only when asked for: they keep their vnum until
+ *  the next boot. */
+void plot_rooms(int plot, std::set<int> &rooms);
+void plot_objs(int plot, std::set<int> &objs, bool withDeleted = false);
+
+/** Write owner, plot, blueprint and state into the kind's block. */
+void plot_stamp_write(Json::Value &props, const PlotKind &kind, const DLString &owner, int plot,
+                      const DLString &blueprint, const DLString &state);
 
 /** The "mansion" block of a prototype's props, or 0. */
 const Json::Value *home_props(const Json::Value &props);
@@ -72,19 +138,22 @@ int home_plot_of(const DLString &owner);
  *  takes. */
 int home_stamp_plot(const Json::Value &props);
 
-/** The rooms and the object prototypes of a plot, in any state. Deleted
- *  objects are left out unless asked for: they keep their vnum until the
- *  next boot. A legacy home's are found only withLegacy. */
-void home_plot_rooms(int plot, std::set<int> &rooms, bool withLegacy = false);
-void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted = false, bool withLegacy = false);
-
-/** Write owner, plot, blueprint and state "owned" into the mansion block. */
-void home_stamp(Json::Value &props, const DLString &owner, int plot, const DLString &blueprint);
+/** The rooms and the object prototypes of a built home, in any state.
+ *  Deleted objects are left out unless asked for. A legacy home and other
+ *  kinds: plot_rooms, plot_objs. */
+void home_plot_rooms(int plot, std::set<int> &rooms);
+void home_plot_objs(int plot, std::set<int> &objs, bool withDeleted = false);
 
 /** The fields of a home room nobody chooses: flags mansion, no_vanish,
  *  nosummon, noquit; never safe; indoors only for sector inside; heal and mana
- *  100. True when something changed; the instance follows. */
+ *  100. True when something changed; the instance follows. A commons build
+ *  derives the same until the gods approve it. */
 bool home_room_derive(RoomIndexData *pRoom);
+
+/** The same for a room of an approved public build: mansion, nosummon and
+ *  noquit off (anybody walks in, a mob too is kept out by no_mob), no_mob
+ *  on, never safe, indoors by sector, heal and mana 100. */
+bool commons_room_public(RoomIndexData *pRoom);
 
 /** A sector a player may give a home room (its English name): inside, city,
  *  field, forest, hills, mountain. */
@@ -93,8 +162,16 @@ bool home_sector_allowed(const DLString &name);
 /** An object prototype of the build catalog area. */
 bool home_is_catalog(obj_index_data *pObj);
 
+/** Write fields (strings) into the commons block of these rooms and object
+ *  prototypes, and of an object editor's open copy of one ('done' commits
+ *  its whole copy, props included). Each is journaled under actor, profile
+ *  and source, its area saved at once. */
+void commons_restamp(const std::set<int> &rooms, const std::set<int> &objs, const Json::Value &fields,
+                     const DLString &actor, const DLString &profile, const DLString &source, const DLString &what);
+
 /** Why no street door may lead from this room, or an empty string: it must
- *  be in a mansion suburb and not a home room itself. */
+ *  be in a mansion suburb and neither a home room nor a room of a public
+ *  build (any state: a returned or rejected build must strand no home). */
 DLString home_doorstep_refusal(RoomIndexData *pRoom);
 
 /** Every phase 5 plot whose rooms name this owner (case does not matter),
@@ -239,7 +316,9 @@ public:
  *  hands names out again. A rename restamps the homes to the new name. A
  *  delete hands them to the account's heir, who gets the key right (mkey),
  *  or freezes them when the account has nobody left. Legacy homes are left
- *  alone. Listens to CharRenamedEvent and CharDeletedEvent (loadsave). */
+ *  alone. A rename restamps the builder of a public build too, in any
+ *  state; its delete is Fenia's (utils/homes: commons). Listens to
+ *  CharRenamedEvent and CharDeletedEvent (loadsave). */
 class HomeOwnerFollower : public Plugin, public EventHandler {
 public:
     typedef ::Pointer<HomeOwnerFollower> Pointer;

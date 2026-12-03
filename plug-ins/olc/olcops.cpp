@@ -261,6 +261,7 @@ struct OlcOpContext {
     std::map<int, int> plannedRoomPlot, plannedObjPlot;
     std::map<int, DLString> plannedPlotOwner;
     std::map<int, AreaIndexData *> plannedPlotArea;
+    std::map<int, const PlotKind *> plannedPlotKind;
     // (room, direction) -> target (0 = deleted) and door flags of the exits
     // a player dry run linked, deleted or toggled.
     std::map<std::pair<int, int>, int> plannedExits;
@@ -1295,7 +1296,7 @@ static int room_plot(OlcOpContext &ctx, int vnum)
         return p->second;
 
     RoomIndexData *pRoom = vnum > 0 ? get_room_index(vnum) : 0;
-    return pRoom ? home_edit_plot(pRoom->props) : 0;
+    return pRoom ? plot_edit(pRoom->props) : 0;
 }
 
 static int obj_plot(OlcOpContext &ctx, int vnum)
@@ -1308,10 +1309,11 @@ static int obj_plot(OlcOpContext &ctx, int vnum)
     if (!pObj || IS_SET(pObj->extra_flags, ITEM_DELETED))
         return 0;
 
-    return home_edit_plot(pObj->props);
+    return plot_edit(pObj->props);
 }
 
-/** The owner of a plot, empty when the vnum is no plot. */
+/** The owner of a plot the player profile may change, of any kind; empty
+ *  when the vnum is no such plot. */
 static DLString plot_owner(OlcOpContext &ctx, int plot)
 {
     auto p = ctx.plannedPlotOwner.find(plot);
@@ -1319,10 +1321,36 @@ static DLString plot_owner(OlcOpContext &ctx, int plot)
         return p->second;
 
     RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
-    if (!pRoom || home_edit_plot(pRoom->props) != plot)
+    if (!pRoom || plot_edit(pRoom->props) != plot)
         return DLString::emptyString;
 
-    return home_owner(pRoom->props);
+    return plot_owner_field(pRoom->props);
+}
+
+/** The kind of a plot as this batch sees it, 0 for no plot. */
+static const PlotKind *plot_kind_at(OlcOpContext &ctx, int plot)
+{
+    auto p = ctx.plannedPlotKind.find(plot);
+    if (p != ctx.plannedPlotKind.end())
+        return p->second;
+
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    return pRoom && plot_stamp(pRoom->props) == plot ? plot_kind_of(pRoom->props) : 0;
+}
+
+/** The state what the batch adds to a plot is stamped with: a home's
+ *  owned, a public build's the state its first room has (draft for one the
+ *  batch claims). */
+static DLString plot_state_at(OlcOpContext &ctx, int plot, const PlotKind &kind)
+{
+    if (&kind == &plotKindHome)
+        return "owned";
+
+    if (ctx.plannedPlotKind.count(plot))
+        return "draft";
+
+    RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
+    return pRoom ? plot_state(pRoom->props) : DLString("draft");
 }
 
 /** A legacy home, built by hand before phase 5: its room count is frozen. A
@@ -1350,7 +1378,8 @@ static AreaIndexData *plot_area(OlcOpContext &ctx, int plot)
 static DLString plot_blueprint(int plot)
 {
     RoomIndexData *pRoom = plot > 0 ? get_room_index(plot) : 0;
-    const Json::Value *m = pRoom ? home_props(pRoom->props) : 0;
+    const PlotKind *kind = pRoom ? plot_kind_of(pRoom->props) : 0;
+    const Json::Value *m = kind ? plot_props(pRoom->props, *kind) : 0;
 
     if (m && (*m)["blueprint"].isString() && !(*m)["blueprint"].asString().empty())
         return (*m)["blueprint"].asString();
@@ -1365,16 +1394,16 @@ static bool actor_owns(OlcOpContext &ctx, int plot)
     return plot > 0 && home_owner_is(plot_owner(ctx, plot), ctx.ch->getName());
 }
 
-/** Rooms or objects of a plot, a legacy home's too, the dry run's creates
- *  and deletes counted. */
+/** Rooms or objects of a plot of any kind, a legacy home's too, the dry
+ *  run's creates and deletes counted. */
 static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
 {
     std::set<int> found;
 
     if (kind == "room")
-        home_plot_rooms(plot, found, true);
+        plot_rooms(plot, found);
     else
-        home_plot_objs(plot, found, false, true);
+        plot_objs(plot, found);
 
     const std::map<int, int> &planned = kind == "room" ? ctx.plannedRoomPlot : ctx.plannedObjPlot;
     for (auto &p: planned)
@@ -1391,7 +1420,7 @@ static int plot_count(OlcOpContext &ctx, const DLString &kind, int plot)
 static int plot_obj_vnums(OlcOpContext &ctx, int plot)
 {
     std::set<int> found;
-    home_plot_objs(plot, found, true, true);
+    plot_objs(plot, found, true);
 
     for (auto &p: ctx.plannedObjPlot)
         if (p.second == plot)
@@ -1451,8 +1480,27 @@ static const int homeTemplateTypes[] = {
     ITEM_FURNITURE, ITEM_CONTAINER, ITEM_FOUNTAIN, ITEM_LIGHT, ITEM_TREASURE, ITEM_TRASH, ITEM_KEY, -1
 };
 
-/** Why an object may not serve as a home template, or an empty string. */
-static DLString template_refusal(OBJ_INDEX_DATA *pObj, int vnum)
+/** True when a catalog template serves this kind of plot: the words of its
+ *  props.catalog.use (space separated: home, commons) name the kind. No tag
+ *  serves a home only. */
+static bool template_serves(OBJ_INDEX_DATA *pObj, const PlotKind &kind)
+{
+    const Json::Value &props = pObj->props;
+
+    if (!props.isObject() || !props["catalog"].isObject() || !props["catalog"]["use"].isString())
+        return &kind == &plotKindHome;
+
+    for (auto &w: DLString(props["catalog"]["use"].asString()).split(" "))
+        if (w == kind.name)
+            return true;
+
+    return false;
+}
+
+/** Why an object may not serve as a template for this kind of plot, or an
+ *  empty string. A public build takes no container and no key: no storage
+ *  for everybody, nothing to lock. */
+static DLString template_refusal(OBJ_INDEX_DATA *pObj, int vnum, const PlotKind &kind)
 {
     if (!pObj || IS_SET(pObj->extra_flags, ITEM_DELETED))
         return "obj " + DLString(vnum) + " not found";
@@ -1464,6 +1512,10 @@ static DLString template_refusal(OBJ_INDEX_DATA *pObj, int vnum)
     if (!pObj->affected.empty() || pObj->level != 0 || pObj->cost != 0)
         return "catalog template " + DLString(vnum) + " carries affects, a level or a cost: fix the template";
 
+    if (!template_serves(pObj, kind)
+        || (&kind != &plotKindHome && (pObj->item_type == ITEM_CONTAINER || pObj->item_type == ITEM_KEY)))
+        return "catalog template " + DLString(vnum) + " is not for a " + kind.name + " plot";
+
     for (int i = 0; homeTemplateTypes[i] >= 0; i++)
         if (pObj->item_type == homeTemplateTypes[i])
             return DLString::emptyString;
@@ -1472,9 +1524,10 @@ static DLString template_refusal(OBJ_INDEX_DATA *pObj, int vnum)
            + " is not furniture, a container, fountain, light, treasure, trash or key: fix the template";
 }
 
-/** A new object, copied from a template and stamped for a plot when given. */
-static void obj_create(int vnum, OBJ_INDEX_DATA *pFrom, int plot, const DLString &owner,
-                       const DLString &blueprint)
+/** A new object, copied from a template and stamped for a plot of this
+ *  kind when given. */
+static void obj_create(int vnum, OBJ_INDEX_DATA *pFrom, int plot, const PlotKind &kind, const DLString &owner,
+                       const DLString &blueprint, const DLString &stampState)
 {
     OLCStateObject::Pointer state(NEW, vnum);
 
@@ -1484,7 +1537,7 @@ static void obj_create(int vnum, OBJ_INDEX_DATA *pFrom, int plot, const DLString
     }
 
     if (plot > 0)
-        home_stamp(state->obj.props, owner, plot, blueprint);
+        plot_stamp_write(state->obj.props, kind, owner, plot, blueprint, stampState);
 
     state->commit();
 }
@@ -1646,7 +1699,7 @@ static void plot_reach(OlcOpContext &ctx, int plot, int skipRoom, int skipDoor, 
     seen.insert(plot);
     queue.push_back(plot);
 
-    home_plot_rooms(plot, rooms, true);
+    plot_rooms(plot, rooms);
     for (int vnum: rooms) {
         RoomIndexData *pRoom = get_room_index(vnum);
         if (pRoom && room_plot(ctx, vnum) == plot && plot_entrance(ctx, pRoom, plot)
@@ -1710,9 +1763,10 @@ static void home_door(RoomIndexData *pFrom, int door, RoomIndexData *pTo, int ke
 static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value &op,
                       Json::Value &res, int &vnum, DLString &error)
 {
-    DLString arg, ref, blueprint, owner;
+    DLString arg, ref, blueprint, owner, stampState;
     AreaIndexData *pArea = 0;
     OBJ_INDEX_DATA *pFrom = 0;
+    const PlotKind *plotKind = 0;
     int plot, from;
     bool player = ctx.policy == OLC_POLICY_PLAYER;
 
@@ -1746,7 +1800,10 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
             return false;
         }
 
-        if (player && !(error = template_refusal(pFrom, from)).empty())
+        // A plot's kind decides which templates serve it; a create outside
+        // any plot is the immortal's and agent's, held to a home's set.
+        const PlotKind *fromKind = plot > 0 ? plot_kind_at(ctx, plot) : 0;
+        if (player && !(error = template_refusal(pFrom, from, fromKind ? *fromKind : plotKindHome)).empty())
             return false;
 
         if (player && pFrom->item_type == ITEM_KEY) {
@@ -1766,8 +1823,9 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
         }
 
         owner = plot_owner(ctx, plot);
-        if (owner.empty()) {
-            error = "plot " + DLString(plot) + " is not a home";
+        plotKind = plot_kind_at(ctx, plot);
+        if (owner.empty() || !plotKind) {
+            error = "plot " + DLString(plot) + " is not a home or a public build open to change";
             return false;
         }
 
@@ -1786,15 +1844,15 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
             return false;
         }
 
-        int cap = kind == "room" ? plot_cap(ctx, plot, HOME_PLOT_ROOMS_MAX, &OlcPlotStart::rooms)
-                                 : plot_cap(ctx, plot, HOME_PLOT_OBJS_MAX, &OlcPlotStart::objs);
+        int cap = kind == "room" ? plot_cap(ctx, plot, plotKind->rooms, &OlcPlotStart::rooms)
+                                 : plot_cap(ctx, plot, plotKind->objs, &OlcPlotStart::objs);
         if (plot_count(ctx, kind, plot) >= cap) {
             error = "plot " + DLString(plot) + " already has " + DLString(cap)
                     + (kind == "room" ? " rooms" : " objects");
             return false;
         }
 
-        int vnumCap = plot_cap(ctx, plot, HOME_PLOT_OBJ_VNUMS_MAX, &OlcPlotStart::objVnums);
+        int vnumCap = plot_cap(ctx, plot, plotKind->objVnums, &OlcPlotStart::objVnums);
         if (kind == "obj" && plot_obj_vnums(ctx, plot) >= vnumCap) {
             error = "plot " + DLString(plot) + " has used " + DLString(vnumCap)
                     + " object vnums since the last reboot, deleted objects included: they free up at the next reboot";
@@ -1810,6 +1868,7 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
         arg = "next";
         if (blueprint.empty())
             blueprint = plot_blueprint(plot);
+        stampState = plot_state_at(ctx, plot, *plotKind);
     }
     else if (!op_create_arg(ctx, op, arg, pArea, error))
         return false;
@@ -1843,7 +1902,7 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
     if (kind == "room") {
         RoomIndexData *pRoom = OLCStateRoom::createRoom(vnum);
         if (plot > 0) {
-            home_stamp(pRoom->props, owner, plot, blueprint);
+            plot_stamp_write(pRoom->props, *plotKind, owner, plot, blueprint, stampState);
             home_room_derive(pRoom);
         }
     }
@@ -1852,12 +1911,12 @@ static bool op_create(OlcOpContext &ctx, const DLString &kind, const Json::Value
         state->commit();
     }
     else
-        obj_create(vnum, pFrom, plot, owner, blueprint);
+        obj_create(vnum, pFrom, plot, plotKind ? *plotKind : plotKindHome, owner, blueprint, stampState);
 
     OLCState::get_vnum_area(vnum)->changed = true;
     op_journal(ctx, kind, vnum, "create", arg + (from > 0 ? " from " + DLString(from) : DLString()));
     if (plot > 0)
-        op_journal(ctx, kind, vnum, "home", "plot " + DLString(plot) + " owner " + owner);
+        op_journal(ctx, kind, vnum, plotKind->name, "plot " + DLString(plot) + " owner " + owner);
     res["changed"] = true;
     return true;
 }
@@ -1874,20 +1933,44 @@ static DLString home_owner_refusal(DLString &owner)
     return DLString::emptyString;
 }
 
-/** 'home claim', for the build service (immortal and agent profiles): a new
- *  home behind a street door. The player profile may claim its own home in a
- *  dry run only, to preview the first build: a dry run writes nothing. The
- *  first room (its vnum is the plot) and a key copied from a build catalog
- *  key are made, then the door on both sides, straight on the prototypes:
- *  nothing between the creates and the door can fail. No account owns two homes.
- *  The key attribute (mkey) is the caller's next step. */
-static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
-                       DLString &error)
+/** The open public build of owner or of a character of owner's account (any
+ *  state but public), as "plot N of Name", or empty: one at a time per
+ *  account, as Fenia holds it too. */
+static DLString commons_open_of(const DLString &owner)
 {
-    int doorstep, key;
+    DLString account = AccountManager::accountOf(owner);
+
+    for (auto &r: roomIndexMap) {
+        const Json::Value &props = r.second->props;
+        if (!plot_props(props, plotKindCommons) || plot_stamp(props) != r.first || plot_state(props) == "public")
+            continue;
+
+        DLString builder = plot_owner_field(props);
+        if ((builder ^ owner) || (!account.empty() && AccountManager::accountOf(builder) == account))
+            return "plot " + DLString(r.first) + " of " + builder;
+    }
+
+    return DLString::emptyString;
+}
+
+/** 'home claim' and 'commons claim', for the build service: a new plot behind
+ *  a street door. A home: the immortal and agent profiles; a public build:
+ *  the agent profile. The player profile may claim its own in a dry run only,
+ *  to preview the first build: a dry run writes nothing. The first room (its
+ *  vnum is the plot) is made, for a home a key copied from a build catalog
+ *  key too, then the door on both sides, straight on the prototypes: nothing
+ *  between the creates and the door can fail. A public build's door takes no
+ *  key: the name lock (Fenia) opens it until the gods approve the build. No
+ *  account owns two homes or two open public builds. A home's key attribute
+ *  (mkey) is the caller's next step. */
+static bool plot_claim(OlcOpContext &ctx, const PlotKind &kind, const Json::Value &op, Json::Value &res,
+                       int &vnum, DLString &error)
+{
+    bool home = &kind == &plotKindHome;
+    int doorstep, key = 0;
     DLString dirName, owner, blueprint, ref, keyRef;
 
-    if (!op_number(ctx, op, "doorstep", doorstep, error) || !op_number(ctx, op, "key", key, error)
+    if (!op_number(ctx, op, "doorstep", doorstep, error) || (home && !op_number(ctx, op, "key", key, error))
         || !op_string(op, "dir", dirName, error) || !op_string(op, "owner", owner, error)
         || !op_string(op, "blueprint", blueprint, error) || !op_string(op, "ref", ref, error)
         || !op_string(op, "keyRef", keyRef, error))
@@ -1906,7 +1989,13 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
         return false;
 
     if (ctx.policy == OLC_POLICY_PLAYER && (!ctx.dryRun || !(owner ^ ctx.ch->getName()))) {
-        error = "A home is claimed by the build service: the player profile previews its own claim in a dry run only";
+        error = DLString("A ") + (home ? "home" : "public build")
+                + " is claimed by the build service: the player profile previews its own claim in a dry run only";
+        return false;
+    }
+
+    if (!home && ctx.policy == OLC_POLICY_IMMORTAL) {
+        error = "A public build is claimed by the build service: the agent profile";
         return false;
     }
 
@@ -1946,39 +2035,49 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
         return false;
     }
 
-    // One home per account, as 'home transfer' holds it: the build service
-    // checks the account before it claims, a hand-run claim for an alt must
-    // not slip past that. A dry run has claimed nothing yet, so a claim
-    // planned earlier in the batch counts too.
+    // One plot of a kind per account: the build service checks the account
+    // before it claims, a hand-run claim for an alt must not slip past that.
+    // A dry run has claimed nothing yet, so a claim planned earlier in the
+    // batch counts too.
     DLString account = AccountManager::accountOf(owner);
     for (auto &p: ctx.plannedPlotOwner) {
+        auto pk = ctx.plannedPlotKind.find(p.first);
+        if (pk == ctx.plannedPlotKind.end() || pk->second != &kind)
+            continue;
+
         if (p.second ^ owner) {
-            error = owner + " already has a home planned in this batch: plot " + DLString(p.first);
+            error = owner + " already has a " + kind.name + " plot planned in this batch: plot " + DLString(p.first);
             return false;
         }
 
         if (!account.empty() && AccountManager::accountOf(p.second) == account) {
-            error = "the account of " + owner + " already has a home planned in this batch: plot "
+            error = "the account of " + owner + " already has a " + kind.name + " plot planned in this batch: plot "
                     + DLString(p.first) + " of " + p.second;
             return false;
         }
     }
 
-    error = home_account_refusal(owner, 0);
+    if (home)
+        error = home_account_refusal(owner, 0);
+    else if (!(error = commons_open_of(owner)).empty())
+        error = "the account of " + owner + " already has an open public build: " + error;
     if (!error.empty())
         return false;
 
-    OBJ_INDEX_DATA *pKey = get_obj_index(key);
-    error = template_refusal(pKey, key);
-    if (!error.empty())
-        return false;
+    OBJ_INDEX_DATA *pKey = 0;
+    if (home) {
+        pKey = get_obj_index(key);
+        error = template_refusal(pKey, key, kind);
+        if (!error.empty())
+            return false;
 
-    if (pKey->item_type != ITEM_KEY) {
-        error = "obj " + DLString(key) + " is not a key";
-        return false;
+        if (pKey->item_type != ITEM_KEY) {
+            error = "obj " + DLString(key) + " is not a key";
+            return false;
+        }
     }
 
-    if ((!ref.empty() && ctx.refs.count(ref)) || (!keyRef.empty() && ctx.refs.count(keyRef))) {
+    if ((!ref.empty() && ctx.refs.count(ref)) || (home && !keyRef.empty() && ctx.refs.count(keyRef))) {
         error = "ref already used in this batch";
         return false;
     }
@@ -1989,37 +2088,47 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
     if (vnum < 0)
         return false;
 
-    int keyVnum = create_vnum(ctx, "obj", pArea, "next", error);
-    if (keyVnum < 0)
-        return false;
+    int keyVnum = 0;
+    if (home) {
+        keyVnum = create_vnum(ctx, "obj", pArea, "next", error);
+        if (keyVnum < 0)
+            return false;
+    }
 
     int rev = dirs[door].rev;
+    DLString state = home ? "owned" : "draft";
 
     res["vnum"] = vnum;
     res["plot"] = vnum;
-    res["key"] = keyVnum;
+    res["kind"] = kind.name;
+    if (home)
+        res["key"] = keyVnum;
     res["owner"] = owner;
     if (!ref.empty())
         ctx.refs[ref] = vnum;
-    if (!keyRef.empty())
+    if (home && !keyRef.empty())
         ctx.refs[keyRef] = keyVnum;
 
     if (ctx.dryRun) {
         ctx.planned["room"].insert(vnum);
-        ctx.planned["obj"].insert(keyVnum);
         ctx.plannedRoomPlot[vnum] = vnum;
-        ctx.plannedObjPlot[keyVnum] = vnum;
-        ctx.plannedObjType[keyVnum] = ITEM_KEY;
+        if (home) {
+            ctx.planned["obj"].insert(keyVnum);
+            ctx.plannedObjPlot[keyVnum] = vnum;
+            ctx.plannedObjType[keyVnum] = ITEM_KEY;
+        }
         ctx.plannedPlotOwner[vnum] = owner;
         ctx.plannedPlotArea[vnum] = pArea;
+        ctx.plannedPlotKind[vnum] = &kind;
         plan_exit(ctx, doorstep, door, vnum);
         plan_exit(ctx, vnum, rev, doorstep);
         return true;
     }
 
     RoomIndexData *pRoom = OLCStateRoom::createRoom(vnum);
-    home_stamp(pRoom->props, owner, vnum, blueprint);
-    obj_create(keyVnum, pKey, vnum, owner, blueprint);
+    plot_stamp_write(pRoom->props, kind, owner, vnum, blueprint, state);
+    if (home)
+        obj_create(keyVnum, pKey, vnum, kind, owner, blueprint, state);
 
     home_door(pStreet, door, pRoom, keyVnum);
     home_door(pRoom, rev, pStreet, keyVnum);
@@ -2029,11 +2138,13 @@ static bool home_claim(OlcOpContext &ctx, const Json::Value &op, Json::Value &re
     OLCStateRoom::resolveInstance(pStreet);
     pArea->changed = true;
 
-    DLString doorFlags = " key " + DLString(keyVnum) + " isdoor closed locked pickproof nopass";
+    DLString doorFlags = (home ? " key " + DLString(keyVnum) : DLString()) + " isdoor closed locked pickproof nopass";
     op_journal(ctx, "room", vnum, "create", "next");
-    op_journal(ctx, "room", vnum, "home", "claim " + DLString(doorstep) + " " + dirName + " owner " + owner);
-    op_journal(ctx, "obj", keyVnum, "create", "next from " + DLString(key));
-    op_journal(ctx, "obj", keyVnum, "home", "plot " + DLString(vnum) + " owner " + owner);
+    op_journal(ctx, "room", vnum, kind.name, "claim " + DLString(doorstep) + " " + dirName + " owner " + owner);
+    if (home) {
+        op_journal(ctx, "obj", keyVnum, "create", "next from " + DLString(key));
+        op_journal(ctx, "obj", keyVnum, kind.name, "plot " + DLString(vnum) + " owner " + owner);
+    }
     op_journal(ctx, "room", doorstep, dirName, "link " + DLString(vnum) + doorFlags);
     op_journal(ctx, "room", vnum, dirs[rev].name, "link " + DLString(doorstep) + doorFlags);
 
@@ -2097,8 +2208,8 @@ static void home_get_fixed(const std::set<int> &rooms, const std::set<int> &objs
 
 /** 'home get': a plot by 'plot' or 'owner', plot 0 when there is no home.
  *  owner finds a built home only; plot reads a legacy one too (legacy
- *  true). The player profile reads a home it owns and learns nothing of
- *  others. */
+ *  true), and a plot of any kind (kind home or commons). The player profile
+ *  reads a plot it may change and learns nothing of others. */
 static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                      DLString &error)
 {
@@ -2131,7 +2242,7 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
     res["plot"] = 0;
 
     RoomIndexData *pPlot = plot > 0 ? get_room_index(plot) : 0;
-    if (!pPlot || home_stamp_plot(pPlot->props) != plot) {
+    if (!pPlot || plot_stamp(pPlot->props) != plot) {
         if (plot > 0 && ctx.policy != OLC_POLICY_PLAYER && owner.empty()) {
             error = "plot " + DLString(plot) + " is not a home";
             return false;
@@ -2139,17 +2250,23 @@ static bool home_get(OlcOpContext &ctx, const Json::Value &op, Json::Value &res,
         return true;
     }
 
-    const Json::Value *m = home_props(pPlot->props);
+    const PlotKind *kind = plot_kind_of(pPlot->props);
+    const Json::Value *m = plot_props(pPlot->props, *kind);
     res["plot"] = plot;
+    res["kind"] = kind->name;
     res["owner"] = (*m)["owner"];
     res["blueprint"] = (*m)["blueprint"];
     res["state"] = (*m)["state"];
-    res["legacy"] = home_any_plot(pPlot->props) != plot;
+    res["legacy"] = kind == &plotKindHome && home_any_plot(pPlot->props) != plot;
     res["area"] = pPlot->areaIndex->vnum;
+    if (kind != &plotKindHome) {
+        res["approver"] = (*m)["approver"];
+        res["approvedAt"] = (*m)["approvedAt"];
+    }
 
     std::set<int> rooms, objs;
-    home_plot_rooms(plot, rooms, true);
-    home_plot_objs(plot, objs, false, true);
+    plot_rooms(plot, rooms);
+    plot_objs(plot, objs);
 
     res["rooms"] = Json::Value(Json::arrayValue);
     for (int r: rooms)
@@ -2440,11 +2557,6 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     vnum = plot;
     res["vnum"] = plot;
 
-    if (reason != "orphan" && reason != "idle") {
-        error = "reason must be orphan or idle";
-        return false;
-    }
-
     Json::Value owners(Json::arrayValue);
     if (op.isMember("owners") && !op["owners"].isArray()) {
         error = "owners must be an array of {name, born, acct}";
@@ -2479,9 +2591,19 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     }
 
     std::set<int> rooms;
-    home_plot_rooms(plot, rooms, true);
+    plot_rooms(plot, rooms);
     if (rooms.empty()) {
         error = "gone: no room carries plot " + DLString(plot);
+        return false;
+    }
+
+    // A home leaves orphaned or idle; a public build rejected, stale or
+    // with nobody left to build it.
+    const PlotKind *kind = plot_kind_of(get_room_index(*rooms.begin())->props);
+    if (kind == &plotKindHome ? reason != "orphan" && reason != "idle"
+                              : reason != "reject" && reason != "stale" && reason != "orphan") {
+        error = kind == &plotKindHome ? "reason must be orphan or idle"
+                                      : "reason must be reject, stale or orphan for a public build";
         return false;
     }
 
@@ -2651,7 +2773,7 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
 
     HomeReservation reserved;
     reserved.rooms = rooms;
-    home_plot_objs(plot, reserved.objs, true, true);
+    plot_objs(plot, reserved.objs, true);
     reserved.street = w.street;
     reserved.door = w.door;
 
@@ -2661,9 +2783,10 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     meta["partial"] = "the rooms are not removed yet";
     meta["area"] = pPlot->areaIndex->vnum;
     meta["areaFile"] = pPlot->areaIndex->area_file->file_name;
-    meta["owner"] = home_owner(pPlot->props);
-    if (home_props(pPlot->props))
-        meta["mansion"] = *home_props(pPlot->props);
+    meta["kind"] = kind->name;
+    meta["owner"] = plot_owner_field(pPlot->props);
+    if (plot_props(pPlot->props, *kind))
+        meta[kind->key] = *plot_props(pPlot->props, *kind);
     meta["street"] = w.street;
     meta["dir"] = dirs[w.door].name;
     meta["entry"] = w.entry;
@@ -3048,7 +3171,9 @@ static bool home_restore(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     }
 
     if (!built && !owner.empty())
-        op_warning(ctx, "owner ignored: plot " + DLString(plot) + " is a legacy home, its owners are Fenia's");
+        op_warning(ctx, "owner ignored: plot " + DLString(plot)
+                        + (meta.isMember(plotKindHome.key) ? DLString(" is a legacy home, its owners are Fenia's")
+                                                           : DLString(" is not a home, it keeps its stamp")));
 
     // Resets whose prototype went while the home was away would complain at
     // every area reset.
@@ -3276,6 +3401,7 @@ static bool home_archives(OlcOpContext &ctx, const Json::Value &op, Json::Value 
             continue;
         }
 
+        row["kind"] = meta["kind"].isString() ? meta["kind"] : Json::Value(plotKindHome.name);
         row["owner"] = meta["owner"];
         row["reason"] = meta["reason"];
         row["at"] = meta["at"];
@@ -3357,11 +3483,233 @@ static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
     return true;
 }
 
+/*--------------------------------------------------------------------------
+ * Public builds (OLC P7 item C): a commons plot from draft to public. Fenia
+ * holds who may build and when; the gods give the verdict.
+ *-------------------------------------------------------------------------*/
+
+/** The first room of a commons plot, or 0 with error. */
+static RoomIndexData *commons_plot_room(int plot, DLString &error)
+{
+    RoomIndexData *pPlot = plot > 0 ? get_room_index(plot) : 0;
+
+    if (!pPlot || plot_stamp(pPlot->props) != plot || !plot_props(pPlot->props, plotKindCommons)) {
+        error = "plot " + DLString(plot) + " is not a public build";
+        return 0;
+    }
+
+    return pPlot;
+}
+
+/** 'commons submit' and 'commons return' {plot, dry}: every room and object
+ *  of the plot from one of the states from (space separated) to state to.
+ *  Submit: draft or returned to pending, the build frozen while the gods
+ *  read it; the player profile submits its own. Return: pending back to
+ *  returned, the builder may change it again; not for the player profile. */
+static bool commons_state_op(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                             DLString &error, const DLString &action, const DLString &from, const DLString &to)
+{
+    int plot;
+
+    if (!op_number(ctx, op, "plot", plot, error))
+        return false;
+
+    vnum = plot;
+    res["vnum"] = plot;
+
+    if (ctx.policy == OLC_POLICY_PLAYER && (action != "submit" || !actor_owns(ctx, plot))) {
+        error = action == "submit" ? "plot " + DLString(plot) + " is not yours to submit"
+                                   : DLString("The player profile can't return a public build");
+        return false;
+    }
+
+    RoomIndexData *pPlot = commons_plot_room(plot, error);
+    if (!pPlot)
+        return false;
+
+    DLString state = plot_state(pPlot->props);
+    bool known = false;
+    for (auto &f: from.split(" "))
+        if (state == f)
+            known = true;
+
+    if (!known) {
+        error = "plot " + DLString(plot) + " is " + state + ": " + action + " takes a " + DLString(from).substitute(' ', '|')
+                + " build";
+        return false;
+    }
+
+    std::set<int> rooms, objs;
+    plot_rooms(plot, rooms);
+    plot_objs(plot, objs, true);
+
+    res["plot"] = plot;
+    res["state"] = to;
+    res["from"] = state;
+    res["rooms"] = (int)rooms.size();
+
+    if (ctx.dryRun || op_bool(op, "dry"))
+        return true;
+
+    Json::Value fields(Json::objectValue);
+    fields["state"] = to;
+    commons_restamp(rooms, objs, fields, ctx.ch->getName(), OlcOps::policyName(ctx.policy), "api",
+                    action + ": " + state + " -> " + to);
+    res["changed"] = true;
+    return true;
+}
+
+/** A door made a plain way: no door flags, no key, no door names, on the
+ *  prototype and the instance. */
+static void commons_plain_way(RoomIndexData *pRoom, int door)
+{
+    EXIT_DATA *sides[] = { pRoom->exit[door], pRoom->room ? pRoom->room->exit[door] : 0 };
+
+    for (EXIT_DATA *e: sides) {
+        if (!e)
+            continue;
+
+        e->exit_info_default = 0;
+        e->exit_info = 0;
+        e->key = 0;
+        e->keyword.clearValues();
+        e->short_descr.clearValues();
+    }
+}
+
+/** 'commons approve' {plot, by, dry}, immortal and agent profiles: a pending
+ *  public build opens to the street. Every exit that leaves the plot, and the
+ *  far room's way back, loses its door flags, key and door names. Every room
+ *  derives as a public place (commons_room_public). Every room and object
+ *  takes state public, approver (by, else the actor) and approvedAt (the
+ *  time, a string). The builder's name goes into the area's authors once.
+ *  From here on the player fence answers "not yours" for the plot. Fenia
+ *  checks the builder is still ready before it asks. */
+static bool commons_approve(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
+                            DLString &error)
+{
+    int plot;
+    DLString by;
+
+    if (ctx.policy == OLC_POLICY_PLAYER) {
+        error = "The player profile can't approve a public build";
+        return false;
+    }
+
+    if (!op_number(ctx, op, "plot", plot, error) || !op_string(op, "by", by, error))
+        return false;
+
+    vnum = plot;
+    res["vnum"] = plot;
+
+    RoomIndexData *pPlot = commons_plot_room(plot, error);
+    if (!pPlot)
+        return false;
+
+    DLString state = plot_state(pPlot->props);
+    if (state != "pending") {
+        error = "plot " + DLString(plot) + " is " + state + ": approve takes a pending build";
+        return false;
+    }
+
+    if (by.empty())
+        by = ctx.ch->getName();
+
+    std::set<int> rooms, objs;
+    plot_rooms(plot, rooms);
+    plot_objs(plot, objs, true);
+
+    DLString builder = plot_owner_field(pPlot->props);
+    AreaIndexData *pArea = pPlot->areaIndex;
+    bool credit = !builder.empty() && !home_owner_is(pArea->authors, builder);
+
+    res["plot"] = plot;
+    res["state"] = "public";
+    res["builder"] = builder;
+    res["approver"] = by;
+    res["rooms"] = (int)rooms.size();
+    res["credited"] = credit;
+
+    if (ctx.dryRun || op_bool(op, "dry"))
+        return true;
+
+    std::set<AreaIndexData *> areas;
+
+    for (int r: rooms) {
+        RoomIndexData *pRoom = get_room_index(r);
+
+        for (int door = 0; door < DIR_SOMEWHERE; door++) {
+            EXIT_DATA *pexit = pRoom->exit[door];
+            if (!pexit || rooms.count(pexit->u1.vnum))
+                continue;
+
+            commons_plain_way(pRoom, door);
+            op_journal(ctx, "room", r, dirs[door].name, "plain way: public build " + DLString(plot) + " approved");
+
+            int rev = dirs[door].rev;
+            RoomIndexData *pOut = get_room_index(pexit->u1.vnum);
+            if (pOut && pOut->exit[rev] && pOut->exit[rev]->u1.vnum == r) {
+                commons_plain_way(pOut, rev);
+                OLCStateRoom::resolveInstance(pOut);
+                areas.insert(pOut->areaIndex);
+                op_journal(ctx, "room", pOut->vnum, dirs[rev].name,
+                           "plain way: public build " + DLString(plot) + " approved");
+            }
+        }
+
+        commons_room_public(pRoom);
+        OLCStateRoom::resolveInstance(pRoom);
+        areas.insert(pRoom->areaIndex);
+        op_journal(ctx, "room", r, "commons", "derive public");
+    }
+
+    if (credit) {
+        pArea->authors = pArea->authors.empty() ? builder : pArea->authors + ", " + builder;
+        pArea->changed = true;
+        areas.insert(pArea);
+        op_journal(ctx, "area", pArea->vnum, "authors", "+ " + builder + ": public build " + DLString(plot));
+    }
+
+    Json::Value fields(Json::objectValue);
+    fields["state"] = "public";
+    fields["approver"] = by;
+    fields["approvedAt"] = DLString((long)dreamland->getCurrentTime());
+    commons_restamp(rooms, objs, fields, ctx.ch->getName(), OlcOps::policyName(ctx.policy), "api",
+                    "approve: pending -> public by " + by);
+
+    DLString failed;
+    if (!home_save_areas(areas, &failed))
+        op_warning(ctx, "area " + failed + " did not save, the autosave retries");
+
+    LogStream::sendNotice() << "homes: public build " << plot << " of " << builder << " approved by " << by << endl;
+    res["changed"] = true;
+    return true;
+}
+
+static bool commons_op(OlcOpContext &ctx, const DLString &action, const Json::Value &op,
+                       Json::Value &res, int &vnum, DLString &error)
+{
+    if (action == "claim")
+        return plot_claim(ctx, plotKindCommons, op, res, vnum, error);
+
+    if (action == "submit")
+        return commons_state_op(ctx, op, res, vnum, error, action, "draft returned", "pending");
+
+    if (action == "return")
+        return commons_state_op(ctx, op, res, vnum, error, action, "pending", "returned");
+
+    if (action == "approve")
+        return commons_approve(ctx, op, res, vnum, error);
+
+    error = "commons action must be claim, submit, return or approve";
+    return false;
+}
+
 static bool home_op(OlcOpContext &ctx, const DLString &action, const Json::Value &op,
                     Json::Value &res, int &vnum, DLString &error)
 {
     if (action == "claim")
-        return home_claim(ctx, op, res, vnum, error);
+        return plot_claim(ctx, plotKindHome, op, res, vnum, error);
 
     if (action == "get")
         return home_get(ctx, op, res, vnum, error);
@@ -5587,10 +5935,11 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
 
     bool prototype = kind == "room" || kind == "mob" || kind == "obj";
 
-    // The player profile: its own home's rooms, objects and resets, and a
-    // claim of a home. The checks per op live with each kind.
+    // The player profile: its own plot's rooms, objects and resets, a claim
+    // of a home or a public build, and its build's submit. The checks per op
+    // live with each kind.
     if (ctx.policy == OLC_POLICY_PLAYER) {
-        if (kind != "room" && kind != "obj" && kind != "reset" && kind != "home") {
+        if (kind != "room" && kind != "obj" && kind != "reset" && kind != "home" && kind != "commons") {
             error = "The player profile works on the rooms, objects and resets of its own home";
             return false;
         }
@@ -5610,6 +5959,9 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
     if (kind == "home")
         return home_op(ctx, action, op, res, vnum, error);
 
+    if (kind == "commons")
+        return commons_op(ctx, action, op, res, vnum, error);
+
     if (kind == "quest")
         return quest_op(ctx, action, op, res, vnum, error);
 
@@ -5621,7 +5973,7 @@ static bool apply_one(OlcOpContext &ctx, const Json::Value &op, Json::Value &res
     }
 
     if (!prototype && kind != "area" && kind != "reset") {
-        error = "kind must be room, mob, obj, reset, area, quest, help or home";
+        error = "kind must be room, mob, obj, reset, area, quest, help, home or commons";
         return false;
     }
 
@@ -5741,8 +6093,8 @@ Json::Value OlcOps::apply(PCharacter *actor, const Json::Value &ops,
             lastResult[std::make_pair(kind, vnum)] = result["results"].size() - 1;
 
         // A reset edit changes its room; a quest step, its quest; a home
-        // claim, its plot room.
-        DLString changedKind = kind == "reset" || kind == "home" ? DLString("room") : kind;
+        // or commons op, its plot room.
+        DLString changedKind = kind == "reset" || kind == "home" || kind == "commons" ? DLString("room") : kind;
 
         if (res.isMember("changed") && res["changed"].asBool()
             && changed.insert(std::make_pair(changedKind, vnum)).second)
