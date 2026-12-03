@@ -104,6 +104,7 @@
 #include "desire.h"
 #include "skill_utils.h"
 #include "item_progs.h"
+#include "fenia_utils.h"
 
 CLAN(none);
 GSN(deafen);
@@ -112,6 +113,7 @@ GSN(holy_craft);
 GSN(manacles);
 GSN(shielding);
 GSN(spell_craft);
+GSN(spell_stance);
 
 /* A multi-hit spell (magic missile) rolls a save per hit: show the
  * immune/resistant/vulnerable hint once per cast and victim, not per hit. */
@@ -461,11 +463,22 @@ bool saves_spell( short level, Character *victim, int dam_type, Character *ch, b
         }
 
     int chance = saves_chance( level, victim, dam_type, ch, dam_flag, holyCraft );
+    bool saved;
 
     if (saves_model( ) == 1)
-        return number_range( 1, 1000 ) <= chance;
+        saved = number_range( 1, 1000 ) <= chance;
+    else
+        saved = number_percent( ) * 10 <= chance;
 
-    return number_percent( ) * 10 <= chance;
+    // A fencer in the spell stance who shrugs off a player's spell may daze
+    // the caster: the onSpellSaved Fenia trigger (dreamland_fenia
+    // global/onSpellSaved/fencer) owns the rule and its cap. An area spell
+    // saves once per victim, so the cap matters there.
+    if (saved && ch && ch != victim && !ch->is_npc( ) && !victim->is_npc( )
+            && victim->isAffected( gsn_spell_stance ))
+        gprog( "onSpellSaved", "CC", victim, ch );
+
+    return saved;
 }
 
 /*

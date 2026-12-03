@@ -28,12 +28,15 @@
 #include "def.h"
 #include "debug_utils.h"
 #include "math_utils.h"
+#include "subclassrules.h"
 
 
 GSN(shadow_shroud);
 GSN(soul_lust);
 GSN(armor_use);
 GSN(blind_fighting);
+GSN(blade_stance);
+GSN(spell_stance);
 RACE(hobbit);
 
 /*-----------------------------------------------------------------------------
@@ -87,6 +90,7 @@ void OneHit::hit( )
     // and every path that forgot it simply did not have it. Applying it here means it
     // lands exactly once, on every melee hit, after all multipliers and protections.
     damApplyPosition( );
+    damApplyStance( );
 
     if (!canDamage( ))
         return;
@@ -504,6 +508,33 @@ void OneHit::damApplyPosition( )
     // damNormalize sets it and has already run by the time we get here, so it takes
     // the same multiplier -- otherwise a bite on a sleeper deals double and drains single.
     orig_dam = orig_dam * num / den;
+}
+
+/*
+ * A fencer in the blade or the spell stance, the safe ones, hits softer: every
+ * melee blow of his (auto-attacks, riposte, lunge and the other thrusts alike)
+ * changes by dam_out percent of fight/subclasses.json fencer.stance.<name>,
+ * a negative number. After all multipliers, like the position bonus.
+ */
+void OneHit::damApplyStance( )
+{
+    if (!ch || ch->is_npc( ) || dam <= 0)
+        return;
+
+    const char *name;
+    if (ch->isAffected( gsn_blade_stance ))
+        name = "blade";
+    else if (ch->isAffected( gsn_spell_stance ))
+        name = "spell";
+    else
+        return;
+
+    int pct = subclass_rules( "fencer" )["stance"][name]["dam_out"].asInt( );
+    if (pct == 0)
+        return;
+
+    dam = std::max( 1, dam * (100 + pct) / 100 );
+    orig_dam = std::max( 1, orig_dam * (100 + pct) / 100 );
 }
 
 void OneHit::damApplyDamroll( )
