@@ -216,7 +216,17 @@ void PCharacter::updateSkills( )
             int &percent = data.learned;
 
             percent = std::max( 1, percent );
-            percent = std::max( skill->getLearned( this ), percent );
+
+            if (skill->getCategory( ) == SKILL_CAT_LANGUAGE) {
+                // Language::getLearned adds worn +learned gear: taking the max
+                // with it baked the bonus into the stored value at every login.
+                // Clamp to the race maximum instead, which also heals values
+                // that ratchet already inflated.
+                if (!is_immortal( ))
+                    percent = std::min( percent, std::max( 1, skill->getMaximum( this ) ) );
+            }
+            else
+                percent = std::max( skill->getLearned( this ), percent );
         }
 
         // For historical 'temporary' skills, set up proper skill origin value.
