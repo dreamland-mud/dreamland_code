@@ -488,6 +488,24 @@ SavesSpellScope::~SavesSpellScope( )
         savesSpellFlags.pop_back( );
 }
 
+static int procCastDepth = 0;
+
+ProcCastScope::ProcCastScope( )
+{
+    procCastDepth++;
+}
+
+ProcCastScope::~ProcCastScope( )
+{
+    if (procCastDepth > 0)
+        procCastDepth--;
+}
+
+bool spell_proc_cast( )
+{
+    return procCastDepth > 0;
+}
+
 bitstring_t saves_default_damflag( )
 {
     if (saves_model( ) != 1 || savesSpellFlags.empty( ))

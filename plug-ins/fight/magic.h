@@ -105,6 +105,20 @@ public:
 /** DAMF_OTHER under model 0 or outside a spell script, else the running spell's flag. */
 bitstring_t saves_default_damflag( );
 
+/** While alive, spells run as an item's combat proc (ocombatcast_fight), not as a
+ *  cast: the Fenia spell context answers 'proc' true, so a preRun hook can let a
+ *  proc through free of a price meant for casting. */
+class ProcCastScope {
+public:
+    ProcCastScope( );
+    ~ProcCastScope( );
+    ProcCastScope( const ProcCastScope & ) = delete;
+    ProcCastScope &operator = ( const ProcCastScope & ) = delete;
+};
+
+/** True inside a ProcCastScope. */
+bool spell_proc_cast( );
+
 void attack_caster( Character *caster, Character *victim );
 void area_message( Character *ch, const DLString &msg, bool everywhere );
 
