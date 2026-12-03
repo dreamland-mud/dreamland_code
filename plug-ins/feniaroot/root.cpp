@@ -2248,7 +2248,7 @@ NMI_INVOKE(Root, randomWeaponTier, "(bestTier[, legendaryPerMille]): случа�
     return Register(random_weapon_tier(bestTier, legendaryPerMille));
 }
 
-NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс, по нему названа легендарка с сигнатурой; true если удалось")
+NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс или религия (бог клада из сна), по нему названа легендарка с сигнатурой; true если удалось")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
@@ -2265,7 +2265,22 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
         }
     }
 
-    Character *sigBoss = args.size() > 7 ? argnum2character(args, 8) : 0;
+    // The signature's name: the dead boss, or the god who sent a dream treasure.
+    Character *sigBoss = 0;
+    Religion *sigGod = 0;
+    if (args.size() > 7) {
+        const Register &r = argnum(args, 8);
+        ReligionWrapper *rw = 0;
+        if (r.type == Register::OBJECT)
+            rw = r.toHandler().getDynamicPointer<ReligionWrapper>();
+        if (rw) {
+            sigGod = religionManager->findExisting(rw->name);
+            if (!sigGod)
+                throw Scripting::Exception("Unknown religion for the signature.");
+        }
+        else
+            sigBoss = argnum2character(args, 8);
+    }
 
     if (!armor_item_type_ok(obj->item_type))
         throw Scripting::Exception("Item is not armor, jewelry, clothing or treasure for randomize.");
@@ -2279,6 +2294,7 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
                 .alignment(ch->alignment)
                 .signature(sigDamtype, sigSpells)
                 .signatureBoss(sigBoss)
+                .signatureGod(sigGod)
                 .run();
 
     return Register(ok);

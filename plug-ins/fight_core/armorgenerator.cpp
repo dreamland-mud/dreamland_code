@@ -18,6 +18,7 @@
 #include "core/object.h"
 #include "pcharacter.h"
 #include "npcharacter.h"
+#include "religion.h"
 #include "profession.h"
 #include "profflags.h"
 #include "flagtableregistry.h"
@@ -1764,6 +1765,28 @@ ArmorGenerator & ArmorGenerator::signatureBoss(Character *boss)
         }
     }
     sigBossEn = en;
+    return *this;
+}
+
+/** A god's name for its signature piece, as sig_boss_name does for a boss. */
+static DLString sig_god_name(Religion *god, char gcase, lang_t lang)
+{
+    DLString name = god->getNameFor(lang);
+    if (lang != LANG_EN)
+        name = name.ruscase(gcase);
+    name = name.colourStrip();
+    name.stripWhiteSpace();
+    return name;
+}
+
+ArmorGenerator & ArmorGenerator::signatureGod(Religion *god)
+{
+    if (!god)
+        return *this;
+
+    sigBossRu = sig_god_name(god, '2', LANG_RU);
+    sigBossUa = sig_god_name(god, '2', LANG_UA);
+    sigBossEn = sig_god_name(god, '1', LANG_EN);
     return *this;
 }
 

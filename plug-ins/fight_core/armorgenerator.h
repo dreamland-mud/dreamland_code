@@ -14,6 +14,7 @@
 
 class Object;
 class PCharacter;
+class Religion;
 
 /** A slot armor_names.json has nouns for: the generator can make a piece from scratch. */
 bool armor_slot_exists(const DLString &slot);
@@ -250,6 +251,9 @@ public:
     }
     /** The dead boss, for the signature piece's name ("Jher's malice"). */
     ArmorGenerator & signatureBoss(Character *boss);
+    /** The god who sent the piece (a dream treasure), named like a boss:
+     *  "Varda's malice". */
+    ArmorGenerator & signatureGod(Religion *god);
 
     /** Roll everything. False when the configuration can't serve this slot. */
     bool run();
