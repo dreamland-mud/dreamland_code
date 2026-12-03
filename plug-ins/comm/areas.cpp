@@ -89,6 +89,11 @@ CMDRUNP( areas )
         
         bool isMansion = area_is_mansion(pArea);
         bool isClan = area_is_clan(pArea);    
+
+        // A level query is about leveling zones: clan halls and suburbs
+        // have no levels worth showing there.
+        if ((level != -1 || (minLevel != -1 && maxLevel != -1)) && (isMansion || isClan))
+            continue;
         ostringstream &str =  isMansion ? mansionBuf : isClan ? clanBuf : areaBuf;
         int &cnt = isMansion ? mcnt : isClan ? ccnt : acnt;
         const char *nameFmt = (isMansion || isClan) ? "%-40.40s " : "%-23.23s ";
