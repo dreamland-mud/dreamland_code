@@ -60,48 +60,6 @@ CLAN(invader);
  *-------------------------------------------------------------------------*/
 
 
-SPELL_DECL(EyesOfIntrigue);
-VOID_SPELL(EyesOfIntrigue)::run(Character *ch, const DLString &args, int sn, int level)
-{
-    Character *victim;
-
-    if ((victim = get_char_world(ch, args, FFIND_DOPPEL)) == 0 || DIGGED(victim))
-    {
-        ch->pecho(_("Тьма не может обнаружить это существо."));
-        return;
-    }
-
-    if (is_safe_nomessage(ch, victim))
-    {
-        ch->pecho(_("Тьма не может проникнуть туда, где скрывается это существо."));
-        return;
-    }
-
-    if ( (victim->is_npc()) && (IS_SET(victim->act, ACT_NOEYE)) )
-    {
-        ch->pecho(_("Это существо защищено от твоего взора."));
-        return;
-    }
-   
-    if (victim->isAffected(gsn_golden_aura))
-    {
-        if (saves_spell(level, victim, DAM_OTHER, ch, DAMF_MAGIC))
-        {
-            ch->pecho(_("У тебя не хватает силы приказать темноте."));
-            return;
-        }
-
-        victim->pecho(_("На миг тебя окружает темнота, из которой на тебя смотрит огромный глаз.\n\r"
-                      "...И тихий звон {Yзолотой ауры{x рождает имя -- {D%#^C1{x."),
-                      ch);
-    }
-
-    Room *was_in = ch->in_room;
-    ch->in_room = victim->in_room;
-    interpret_raw(ch, "look", "auto");
-    ch->in_room = was_in;
-}
-
 SPELL_DECL(Shadowlife);
 VOID_SPELL(Shadowlife)::run(Character *ch, Character *victim, int sn, int level)
 {
