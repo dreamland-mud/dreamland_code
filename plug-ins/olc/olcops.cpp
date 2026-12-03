@@ -3418,7 +3418,8 @@ static bool home_archives(OlcOpContext &ctx, const Json::Value &op, Json::Value 
 
 /** 'home forget' {plot, dry}: an archive dropped and its vnums let go, for
  *  test cleanup and capacity. The dir moves to homes-archive/forgotten/
- *  <plot>-<time>. The immortal profile only. */
+ *  <plot>-<time>, the plot's object prototypes are deleted. The immortal
+ *  profile only. */
 static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &res, int &vnum,
                         DLString &error)
 {
@@ -3453,6 +3454,35 @@ static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
     archive_answer(res, plot, r.rooms.size(), meta["items"].isInt() ? meta["items"].asInt() : 0, 0,
                    r.street, r.door);
 
+    // The prototypes go with the archive, unless a room of the plot still
+    // stands (an archive stopped half way, a restore whose area save failed):
+    // that home still uses them. Left stamped, they would join a new plot
+    // claimed on the same vnum.
+    std::set<int> objs, standing;
+    plot_objs(plot, objs);
+    plot_rooms(plot, standing);
+    for (int v: r.rooms)
+        if (get_room_index(v))
+            standing.insert(v);
+
+    if (!standing.empty() && !objs.empty()) {
+        op_warning(ctx, DLString((int)standing.size()) + " room(s) of plot " + DLString(plot)
+                        + " still in the world: its " + DLString((int)objs.size())
+                        + " object prototype(s) stay");
+        objs.clear();
+    }
+
+    int copies = 0;
+    for (Object *obj = object_list; obj; obj = obj->next)
+        if (obj->pIndexData && objs.count(obj->pIndexData->vnum))
+            copies++;
+
+    if (copies > 0)
+        op_warning(ctx, DLString(copies) + " item(s) in the world are made from these prototypes:"
+                        " they vanish at the next boot");
+
+    res["objs"] = (int)objs.size();
+
     if (dry)
         return true;
 
@@ -3475,10 +3505,30 @@ static bool home_forget(OlcOpContext &ctx, const Json::Value &op, Json::Value &r
         if (!get_room_index(v))
             unlink_room_saves(v);
 
-    // No OLC journal line: no area file changes, and a journal line no area
-    // save follows holds olc-push off that area.
+    // A tombstone until the next boot, as oedit delete leaves it, without its
+    // stamp: a plot claimed on this vnum before then must not count it. The
+    // rooms get no journal line: their removal was the archive's.
+    std::set<AreaIndexData *> areas;
+    for (int v: objs) {
+        OBJ_INDEX_DATA *pObj = get_obj_index(v);
+        const PlotKind *kind = plot_kind_of(pObj->props);
+
+        SET_BIT(pObj->extra_flags, ITEM_DELETED);
+        if (kind)
+            pObj->props.removeMember(kind->key);
+        if (pObj->area)
+            areas.insert(pObj->area);
+        op_journal(ctx, "obj", v, "delete", "home " + DLString(plot) + " forgotten");
+    }
+
+    // A journal line no area save follows holds olc-push off that area.
+    DLString failed;
+    if (!home_save_areas(areas, &failed))
+        op_warning(ctx, "area " + failed + " did not save, the autosave retries");
+
     LogStream::sendNotice() << "homes: plot " << plot << " archive forgotten by " << ctx.ch->getName()
-                            << ", moved to " << target << endl;
+                            << ", moved to " << target << ", " << objs.size() << " object prototype(s) deleted"
+                            << endl;
     res["changed"] = true;
     return true;
 }
