@@ -101,7 +101,8 @@ enum OlcPolicy {
  *              rooms, items, state, street, dir}]
  *     forget   "plot", "dry", immortal profile only: the archive is moved
  *              aside, its vnums let go, drop files of its rooms not in the
- *              world removed
+ *              world removed, its object prototypes deleted (kept while a
+ *              room of the plot stands). Answers objs
  *     An archive keeps rooms.xml and the mansion (or commons) props as they
  *     were, and meta.json says the kind: a room or plot-prop schema
  *     migration must walk homes-archive/<plot>/ rooms.xml and meta.json too.
