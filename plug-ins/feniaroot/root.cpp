@@ -2814,6 +2814,18 @@ NMI_INVOKE(Root, interpolate, "(x, x1, x2, y1, y2): линейно интерп�
     return Register((int)linear_interpolation(x, x1, x2, y1, y2));
 }
 
+NMI_INVOKE(Root, jsonParse, "(text): a JSON string as Fenia values, the mapping .config uses: an object becomes a structure with fields, an array a list (size(), list[i + 0]), numbers whole; throws on text that is not JSON")
+{
+    DLString text = args2string(args);
+    Json::Value value;
+    Json::Reader reader;
+
+    if (!reader.parse(text, value))
+        throw Scripting::Exception("jsonParse: " + reader.getFormattedErrorMessages());
+
+    return JsonUtils::toRegister(value);
+}
+
 NMI_INVOKE(Root, config, "(name): read-only доступ до конфигурационного json-файла (fedit list)")
 {
     DLString fileName = args2string(args);

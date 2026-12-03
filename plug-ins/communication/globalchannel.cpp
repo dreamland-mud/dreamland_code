@@ -353,27 +353,9 @@ static DLString translation_plain( const DLString &text, Character *viewer )
     return out.str( );
 }
 
-// The speaker's spec in a channel format ("%1$#^C1" on ooc, "%1$^C1" on ic):
-// the translation must name the speaker exactly as the line itself did for
-// that reader -- a real name on ooc, "someone" for an unseen speaker on ic.
-static DLString translation_speaker_spec( const DLString &format )
-{
-    static const DLString fallback = "%1$^C1";
-    static const DLString modifiers = "#-^_.0123456789";
-
-    DLString::size_type start = format.find( "%1$" );
-    if (start == DLString::npos)
-        return fallback;
-
-    DLString::size_type i = start + 3;
-    while (i < format.size( ) && modifiers.find( format[i] ) != DLString::npos)
-        i++;
-
-    if (i + 1 >= format.size( ) || format[i] != 'C' || !isdigit( (unsigned char)format[i + 1] ))
-        return fallback;
-
-    return format.substr( start, i + 2 - start );
-}
+// Where the text goes in a frame: the listener's own line with this in
+// place of what was said. Nothing a channel format adds can look like it.
+static const char *TRANSLATION_SLOT = "@@@";
 
 void GlobalChannel::translationTrigger( Character *ch, const DLString &arg, const DLString &line,
                                         const Listeners &listeners ) const
@@ -401,16 +383,16 @@ void GlobalChannel::translationTrigger( Character *ch, const DLString &arg, cons
         if (!IS_SET(victim->getPC( )->config, CONFIG_TRANSLATE))
             continue;
 
-        // The same format choice as the listener loop in run(), so the name
-        // is the one this reader was just shown.
+        // The same format choice and render as the listener loop in run(),
+        // so the translation reads like the line this reader was just shown:
+        // their language, the speaker as they saw them, the channel's colours.
         bool fMild = (IS_SET(victim->comm, COMM_MILDCOLOR) && !msgOtherMild.empty( ));
-        DLString format = localized( fMild ? msgOtherMild : msgOther, victim );
-        DLString spec = translation_speaker_spec( format );
+        const DLString &fmtVict = fMild ? msgOtherMild : msgOther;
 
         Json::Value reader;
         reader["name"] = victim->getPC( )->getName( );
         reader["lang"] = lang2attr( Player::displayLang( victim ) );
-        reader["speaker"] = translation_plain( fmt( victim, spec.c_str( ), ch ), victim );
+        reader["frame"] = outputVict( ch, victim, fmtVict, TRANSLATION_SLOT );
         readers.append( reader );
     }
 
