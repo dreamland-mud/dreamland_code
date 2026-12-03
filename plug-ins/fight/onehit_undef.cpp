@@ -84,6 +84,7 @@ GSN(cross_block);
 GSN(deathblow);
 GSN(dodge);
 GSN(forest_fighting);
+GSN(flow_stance);
 GSN(fudoshin);
 GSN(hazukure);
 GSN(hand_block);
@@ -714,6 +715,13 @@ void UndefinedOneHit::damEffectCriticalStrike( )
     if (IS_QUICK(victim)) {
         chance -= 5;
         d.log(chance, "quick");
+    }
+
+    // The fencer's flow stance, the daring one: points added to the chance
+    // (fight/subclasses.json fencer.stance.flow.crit).
+    if (!ch->is_npc( ) && ch->isAffected( gsn_flow_stance )) {
+        chance += subclass_rules( "fencer" )["stance"]["flow"]["crit"].asInt( );
+        d.log(chance, "flow stance");
     }
     
     d.log(chance, "final chance");

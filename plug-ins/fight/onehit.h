@@ -44,6 +44,7 @@ public:
     virtual void calcDamage( );
     void damNormalize( );
     void damApplyPosition( );
+    void damApplyStance( );
     void damApplyDamroll( );
     void damApplyAttitude( );
     
