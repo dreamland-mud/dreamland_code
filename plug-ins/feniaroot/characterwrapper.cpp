@@ -6027,13 +6027,21 @@ static void ga_grantHitWeapon( obj_index_data *pProto, ::Object *inst, ::Object 
 // Vampire form adds a share of the char's damroll on top (Fenia skillcommand/vampire/run:
 // damroll/2, damroll*11/10 for Karmina's marked followers), so gear damroll is worth that
 // much more to a vampire, in form or not. item_value.json shared form_damroll_*.
+// A bloodline's form_damroll_pct (fight/subclasses.json, the Bruja) adds its points
+// to the share the same way the form does (.tmp.subclass.knob: no ethos key on it).
 static double ga_formDamrollMult( Character *target )
 {
     if (target == 0 || target->is_npc( ) || target->getProfession( )->getName( ) != "vampire")
         return 1.0;
+    double mult;
     if (target->getReligion( ) == god_karmina && get_eq_char( target, wear_tattoo ))
-        return item_value( "shared", "form_damroll_karmina", 2.1 );
-    return item_value( "shared", "form_damroll_vampire", 1.5 );
+        mult = item_value( "shared", "form_damroll_karmina", 2.1 );
+    else
+        mult = item_value( "shared", "form_damroll_vampire", 1.5 );
+    const Json::Value &rules = subclass_rules( target );
+    if (rules.isObject( ) && rules["form_damroll_pct"].isNumeric( ))
+        mult += rules["form_damroll_pct"].asDouble( ) / 100.0;
+    return mult;
 }
 
 static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_data *pProto,
