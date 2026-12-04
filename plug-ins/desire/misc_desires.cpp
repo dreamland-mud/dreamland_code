@@ -73,14 +73,23 @@ void BloodlustDesire::damage( PCharacter *ch )
         if (!IS_AWAKE(ch))
             interpret_raw( ch, "stand" );
 
-        if (ch->getReligion() == god_karmina && chance(50)) {
-            Object *tattoo = get_eq_char(ch, wear_tattoo);
-            if (tattoo) {
+        // Karmina's gift: her marked follower, or a vampire who reached
+        // Golkonda (the int attribute subclass_golkonda), who has the gift
+        // without her damage. One roll either way: the Fenia twin is
+        // .tmp.vampire.karminaGift.
+        Object *tattoo = get_eq_char(ch, wear_tattoo);
+        bool marked = ch->getReligion() == god_karmina && tattoo != 0;
+        bool golkonda = ch->getAttributes().isAvailable("subclass_golkonda");
+
+        if ((marked || golkonda) && chance(50)) {
+            if (marked) {
                 ch->pecho(_("{rКармина{x утоляет твою жажду, предотвращая безумие."));
                 ch->recho(_("%^O1 на челе %C2 вспыхивает {rбагряным{x."), tattoo, ch);
-                ch->desires[getIndex( )] = 40;
-                return;
+            } else {
+                ch->pecho(_("Что-то тише голода удерживает тебя от безумия."));
             }
+            ch->desires[getIndex( )] = 40;
+            return;
         }
 
         for (vch = ch->in_room->people; vch != 0 && ch->fighting == 0; vch = vch_next) {
