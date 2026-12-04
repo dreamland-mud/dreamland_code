@@ -20,6 +20,9 @@
 #include "clanreference.h"
 
 #include "fight.h"
+#include "subclass.h"
+#include "weaponcalculator.h"
+#include "itemflags.h"
 #include "tohit.h"
 #include "skill_utils.h"
 #include "loadsave.h"
@@ -121,6 +124,13 @@ void WeaponOneHit::damBase( )
     } else if (wield) {
         // PC weapon
         dam = weaponDamage;
+
+    } else if (int tier = subclass_rules( ch )["claw_tier"].asInt( )) {
+        // PC claws (subclass record claw_tier, the Bruja): the dice of a sword of
+        // that tier at the char's level, so bare claws hit like a weapon but carry
+        // none of its affixes, sharpness or shield bonus.
+        WeaponCalculator calc( tier, URANGE( 1, ch->getModifyLevel( ), MAX_LEVEL ), WEAPON_SWORD );
+        dam = dice( calc.getValue1( ), calc.getValue2( ) ) * skill / 100;
 
     } else {
         // PC hand to hand

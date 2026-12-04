@@ -129,7 +129,9 @@ UndefinedOneHit::UndefinedOneHit( Character *ch, Character *victim, bool seconda
  * passive race skill (race-aptitudes/<skill>.xml says which races have it) and an
  * attack: a bare-handed plain swing of a PC who knows the skill may become that
  * attack instead of a punch, e.g. felar sharp claws rake with "claw" (slash).
- * Only the attack noun and damage type change, the bare-hands dice stay. Skill
+ * An optional offhand_attack is what the off hand swings instead (the Bruja's
+ * claws: slash in the main hand, pierce in the off hand). Only the attack noun
+ * and damage type change, the bare-hands dice stay. Skill
  * strikes never roll (they are not UndefinedOneHit), nor do NPCs: they already
  * swing their race attacks (fight_core attacks.cpp mob_index_attacks).
  *
@@ -141,6 +143,7 @@ struct NaturalAttack {
     DLString skillName;
     int sn;
     int attack;
+    int offhandAttack;
     int chance;
     bool warned;
 };
@@ -168,18 +171,29 @@ CONFIGURABLE_LOADED(fight, natural_attacks)
             continue;
         }
 
+        int offhandAttack = attack;
+        if (row.isMember( "offhand_attack" )) {
+            DLString offhandName = row["offhand_attack"].asString( );
+            offhandAttack = weapon_flags.value( offhandName );
+
+            if (offhandAttack == NO_FLAG || offhandAttack == DAMW_NONE) {
+                LogStream::sendError( ) << "natural_attacks: " << name << ": unknown offhand_attack '" << offhandName << "'" << endl;
+                continue;
+            }
+        }
+
         if (chance < 1 || chance > 100) {
             LogStream::sendError( ) << "natural_attacks: " << name << ": chance " << chance << " is outside 1..100" << endl;
             continue;
         }
 
-        naturalAttacks.push_back( { name, skillManager->lookup( name ), attack, chance, false } );
+        naturalAttacks.push_back( { name, skillManager->lookup( name ), attack, offhandAttack, chance, false } );
     }
 }
 
 /* The natural attack a bare-handed PC swing becomes, or -1 to punch as usual.
  * The row chance is the odds at 100% learned and scales with the skill. */
-static int natural_attack( Character *ch, Character *victim )
+static int natural_attack( Character *ch, Character *victim, bool secondary )
 {
     for (auto &row: naturalAttacks) {
         Skill *skill = skillManager->find( row.sn );
@@ -199,7 +213,7 @@ static int natural_attack( Character *ch, Character *victim )
             continue;
 
         skill->improve( ch, true, victim );
-        return row.attack;
+        return secondary ? row.offhandAttack : row.attack;
     }
 
     return -1;
@@ -212,7 +226,7 @@ void UndefinedOneHit::init( )
     if (wield || attackOverride >= 0 || ch->is_npc( ) || naturalAttacks.empty( ))
         return;
 
-    int natural = natural_attack( ch, victim );
+    int natural = natural_attack( ch, victim, secondary );
     if (natural < 0)
         return;
 

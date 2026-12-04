@@ -110,6 +110,7 @@
 #include "onehit_undef.h"
 #include "damage_impl.h"
 #include "fight.h"
+#include "subclass.h"
 #include "lang.h"
 #include "material.h"
 #include "def.h"
@@ -832,6 +833,14 @@ void second_weapon_hit( Character *ch, Character *victim, int chance )
     weapon = get_eq_char(ch, wear_second_wield);
  
     int chance_modifier = second_weapon_chance(ch->getProfession().getElement(), weapon);
+
+    // An empty off hand of a subclass that fights with claws (record
+    // claw_offhand_pct, the Bruja) rolls at its own rate, not the class row.
+    if (!weapon) {
+        int claws = subclass_rules( ch )["claw_offhand_pct"].asInt( );
+        if (claws > 0)
+            chance_modifier = claws;
+    }
      
     chance = chance * chance_modifier / 100;
 
