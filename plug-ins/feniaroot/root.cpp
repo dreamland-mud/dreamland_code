@@ -2405,7 +2405,7 @@ NMI_INVOKE(Root, craftRollArmor, "(obj, ch, tier, slot, minCm, maxCm[, force, pr
     return Register(ok ? gen.total() : -1);
 }
 
-NMI_INVOKE(Root, itemWindowCurve, "(level, kind[, profile]): множитель окна аффиксов лута в тысячных: кривая уровня, для kind \"armor\" еще armor_budget_mult по профилю (\"caster\" или melee)")
+NMI_INVOKE(Root, itemWindowCurve, "(level, kind[, profile]): множитель окна аффиксов лута в тысячных: кривая уровня, для kind \"armor\" еще armor_budget_mult по профилю (\"caster\" или melee, agile здесь считается melee)")
 {
     int level = argnum2number(args, 1);
     DLString kind = argnum2string(args, 2);
@@ -2599,9 +2599,9 @@ NMI_INVOKE(Root, weaponBase, "(tier, level, wclass, shareMille): базовые 
 
 // Gear-sage scorer in characterwrapper.cpp, shared with gearAdvice.
 double ga_item_points( ::Object *o, bool caster );
-double ga_item_score( Character *target, ::Object *o, bool caster );
+double ga_item_score( Character *target, ::Object *o, ItemProfile profile );
 
-NMI_INVOKE(Root, itemOneM, "(level, profile[, slot]): одна мера M в очках оценки (dr + hr + 10 hp + 10 mana за бросок, броски = level / коэффициент слота); profile caster|melee")
+NMI_INVOKE(Root, itemOneM, "(level, profile[, slot]): одна мера M в очках оценки (dr + hr + 10 hp + 10 mana за бросок, броски = level / коэффициент слота); profile caster|melee (agile здесь считается melee)")
 {
     int level = URANGE(1, argnum2number(args, 1), MAX_LEVEL);
     DLString profile = argnum2string(args, 2);
@@ -2610,7 +2610,7 @@ NMI_INVOKE(Root, itemOneM, "(level, profile[, slot]): одна мера M в о�
     return Register((int)std::round(item_one_m(level, profile == "caster", slot)));
 }
 
-NMI_INVOKE(Root, itemPoints, "(obj, profile): базовая ценность предмета в очках оценки, без поправок на персонажа (AC на уровне предмета); profile caster|melee")
+NMI_INVOKE(Root, itemPoints, "(obj, profile): базовая ценность предмета в очках оценки, без поправок на персонажа (AC на уровне предмета); profile caster|melee (agile здесь считается melee)")
 {
     ::Object *obj = argnum2item(args, 1);
     DLString profile = argnum2string(args, 2);
@@ -2618,7 +2618,7 @@ NMI_INVOKE(Root, itemPoints, "(obj, profile): базовая ценность п
     return Register((int)std::round(ga_item_points(obj, profile == "caster")));
 }
 
-NMI_INVOKE(Root, itemApplyPoints, "(apply, modifier, level, profile): очки оценки одного аффекта: apply из .tables.apply_flags с модификатором modifier по весам модели (fight/item_value.json) на уровне level, округлено; передай modifier x100, чтобы получить сотые доли очка; profile caster|melee")
+NMI_INVOKE(Root, itemApplyPoints, "(apply, modifier, level, profile): очки оценки одного аффекта: apply из .tables.apply_flags с модификатором modifier по весам модели (fight/item_value.json) на уровне level, округлено; передай modifier x100, чтобы получить сотые доли очка; profile caster|melee (agile здесь считается melee)")
 {
     int location = argnum2number(args, 1);
     int modifier = argnum2number(args, 2);
@@ -2630,7 +2630,7 @@ NMI_INVOKE(Root, itemApplyPoints, "(apply, modifier, level, profile): очки �
     return Register((int)std::round(item_apply_points(location, modifier, w)));
 }
 
-NMI_INVOKE(Root, itemFlagPoints, "(flags, level, profile): очки оценки флагов оружия flags (маска из .tables.weapon_type2) на уровне level по item_affixes.json flag.points_by_level, без поправки на персонажа, округлено; profile caster|melee")
+NMI_INVOKE(Root, itemFlagPoints, "(flags, level, profile): очки оценки флагов оружия flags (маска из .tables.weapon_type2) на уровне level по item_affixes.json flag.points_by_level, без поправки на персонажа, округлено; profile caster|melee (agile здесь считается melee)")
 {
     int flags = argnum2number(args, 1);
     int level = URANGE(1, argnum2number(args, 2), MAX_LEVEL);
@@ -2684,19 +2684,19 @@ NMI_INVOKE(Root, itemAutoCost, "(obj): цена прототипа (или пр�
     return Register( item_auto_cost( obj ? obj->pIndexData : pObj ) );
 }
 
-NMI_INVOKE(Root, itemScore, "(obj, ch, profile): ценность предмета для персонажа ch так, как ее считает мудрец (service advice): база с поправками на статы, навыки и уже имеющиеся флаги; profile caster|melee")
+NMI_INVOKE(Root, itemScore, "(obj, ch, profile): ценность предмета для персонажа ch так, как ее считает мудрец (service advice): база с поправками на статы, навыки и уже имеющиеся флаги; profile caster|melee|agile, остальное считается melee")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
     DLString profile = argnum2string(args, 3);
 
-    return Register((int)std::round(ga_item_score(ch, obj, profile == "caster")));
+    return Register((int)std::round(ga_item_score(ch, obj, item_profile_parse(profile))));
 }
 
 // Combat proc helpers (fight_core damage_impl.cpp, skills_impl feniaskillaction.cpp).
 double spell_proc_tier_value( const DLString &spellName, int level );
 
-NMI_INVOKE(Root, itemCombatPoints, "(dmgPerRound, controlPct, level, profile): очки оценки боевого эффекта: dmgPerRound доп. урона за раунд и controlPct процентов снятого входящего урона, по эталонному игроку fight/pc_baseline; profile caster|melee")
+NMI_INVOKE(Root, itemCombatPoints, "(dmgPerRound, controlPct, level, profile): очки оценки боевого эффекта: dmgPerRound доп. урона за раунд и controlPct процентов снятого входящего урона, по эталонному игроку fight/pc_baseline; profile caster|melee (agile здесь считается melee)")
 {
     double dmg = argnum2number(args, 1);
     double control = argnum2number(args, 2) / 100.0;
@@ -2706,7 +2706,7 @@ NMI_INVOKE(Root, itemCombatPoints, "(dmgPerRound, controlPct, level, profile): �
     return Register((int)std::round(item_combat_points(dmg, control, level, profile == "caster")));
 }
 
-NMI_INVOKE(Root, itemProcPoints, "(spell, chance, level, profile): очки оценки боевого прока: ожидаемый урон заклинания на уровне предмета (тир или явное значение) x шанс за раунд, по эталонному игроку; profile caster|melee")
+NMI_INVOKE(Root, itemProcPoints, "(spell, chance, level, profile): очки оценки боевого прока: ожидаемый урон заклинания на уровне предмета (тир или явное значение) x шанс за раунд, по эталонному игроку; profile caster|melee (agile здесь считается melee)")
 {
     DLString spell = argnum2string(args, 1);
     double chance = argnum2number(args, 2);

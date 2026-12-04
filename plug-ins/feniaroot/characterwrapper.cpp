@@ -5051,10 +5051,13 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         // Weapon flags at the generator's price, x the alignment fit, only for a
         // weapon the char can swing (its flags fire on hits). The price is a melee
         // price, so scale it by this profile's weapon weight against melee's, like
-        // the dice: a caster's swings are worth a third, and so are their procs.
+        // the dice: a caster's swings are worth a third, and so are their procs. The
+        // agile weight is lower only for the agile dice bonus (fight.cpp damapply_class),
+        // which flags do not get, so agile keeps the melee price.
         if (eff > 0) {
             int wflags = inst != 0 ? inst->value4( ) : pProto->value[4];
-            double flagScale = w.weaponWeight / max( 0.1, item_value( "melee", "weapon_weight", 12.0 ) );
+            double flagScale = w.caster
+                ? w.weaponWeight / max( 0.1, item_value( "melee", "weapon_weight", 12.0 ) ) : 1.0;
             double pts = item_weapon_flag_points( wflags, itemLevel, w.caster, target ) * flagScale;
             ga_note( "weapon_flags", pts, wflags );
             s += pts;
@@ -6803,20 +6806,27 @@ double ga_proto_points( obj_index_data *pObj, bool caster )
 // scores a candidate (base x fit): same weights, stat caps, spell factor, weapon skill,
 // and the flags and resists the char already holds from perma affects and worn gear
 // outside this item's slot (self, the item being scored, is skipped when worn).
-static void ga_itemContext( Character *target, int mySlot, ::Object *self, bool caster,
-                            GAWeights &w, int rawStat[6], int capStat[6] )
+// The sage's weights for one char: the profile weights at the char's level, then the
+// per-char clauses on top. gearAdvice and the one-item scorers below share it.
+static void ga_charWeights( Character *target, ItemProfile profile, GAWeights &w )
 {
-    w.caster = caster;
-    item_weights( w, caster, target->getRealLevel( ) );
+    item_weights( w, profile, target->getRealLevel( ) );
+    w.charVuln = ga_charVuln( target );
     ga_poolScales( target, w );
     w.dr *= ga_formDamrollMult( target );
     ga_modelHitroll( target, w );
+    // slevel only counts as far as the char really casts.
     w.spellFactor = ga_spellFactor( target );
     w.curWeaponSwing = ga_curWeaponSwing( target, w );
+}
+
+static void ga_itemContext( Character *target, int mySlot, ::Object *self, ItemProfile profile,
+                            GAWeights &w, int rawStat[6], int capStat[6] )
+{
+    ga_charWeights( target, profile, w );
 
     w.heldFlags = ga_permaFlags( target );
     ga_permaResist( target, w.heldImm, w.heldRes );
-    w.charVuln = ga_charVuln( target );
     for (::Object *wo = target->carrying; wo; wo = wo->next_content) {
         if (wo == self || wo->wear_loc == wear_none)
             continue;
@@ -6840,7 +6850,8 @@ static void ga_itemContext( Character *target, int mySlot, ::Object *self, bool 
 
 // One item scored for one char -- a live object o, or a prototype pObj (a candidate
 // the sage names) when o is null -- optionally filing the score's terms into terms.
-static double ga_item_terms( Character *target, ::Object *o, obj_index_data *pObj, bool caster, GATerms *terms )
+static double ga_item_terms( Character *target, ::Object *o, obj_index_data *pObj, ItemProfile profile,
+                             GATerms *terms )
 {
     GAWeights w;
     int rawStat[6], capStat[6];
@@ -6848,7 +6859,7 @@ static double ga_item_terms( Character *target, ::Object *o, obj_index_data *pOb
     int mySlot = proto->wear_flags;
     REMOVE_BIT( mySlot, ITEM_TAKE );
     bool worn = o != 0 && o->carried_by == target && o->wear_loc != wear_none;
-    ga_itemContext( target, mySlot, o, caster, w, rawStat, capStat );
+    ga_itemContext( target, mySlot, o, profile, w, rawStat, capStat );
 
     // Only this item's own ga_score files terms; the context above scored other gear.
     struct TermsScope {
@@ -6859,12 +6870,12 @@ static double ga_item_terms( Character *target, ::Object *o, obj_index_data *pOb
                   : ga_score( target, pObj, w, rawStat, capStat, false );
 }
 
-double ga_item_score( Character *target, ::Object *o, bool caster )
+double ga_item_score( Character *target, ::Object *o, ItemProfile profile )
 {
-    return ga_item_terms( target, o, 0, caster, 0 );
+    return ga_item_terms( target, o, 0, profile, 0 );
 }
 
-NMI_INVOKE( CharacterWrapper, gearTerms, "(obj, profile): what the sage's score of obj (an object or a prototype) is made of for this char, as a list of [key, points, raw]: key = apply name ('hit', 'move', 'saves', 'str', 'learned:illusion'), a flag table with its bits ('res_flags:4096'), or dice/weapon_flags/armor/worn_buff/extra_flags/material/special; points = score points, rounded; raw = summed modifier (dice average, armor class average, flag bits). Unscored terms are left out. profile caster|melee" )
+NMI_INVOKE( CharacterWrapper, gearTerms, "(obj, profile): what the sage's score of obj (an object or a prototype) is made of for this char, as a list of [key, points, raw]: key = apply name ('hit', 'move', 'saves', 'str', 'learned:illusion'), a flag table with its bits ('res_flags:4096'), or dice/weapon_flags/armor/worn_buff/extra_flags/material/special; points = score points, rounded; raw = summed modifier (dice average, armor class average, flag bits). Unscored terms are left out. profile caster|melee|agile (anything else reads as melee)" )
 {
     checkTarget( );
     const Register &r = argnum( args, 1 );
@@ -6880,7 +6891,7 @@ NMI_INVOKE( CharacterWrapper, gearTerms, "(obj, profile): what the sage's score 
         obj = arg2item( r );
 
     GATerms terms;
-    ga_item_terms( target, obj, pObj, profile == "caster", &terms );
+    ga_item_terms( target, obj, pObj, item_profile_parse( profile ), &terms );
 
     RegList::Pointer rc( NEW );
     for (auto &t: terms) {
@@ -6894,7 +6905,7 @@ NMI_INVOKE( CharacterWrapper, gearTerms, "(obj, profile): what the sage's score 
     return wrap( rc );
 }
 
-NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]): [pct, optimal, best, dual] -- dual = [state(0 n/a/1 second weapon not yet learned/2 verdict), unlockLevel, dualScore(best off-hand weapon build), keepScore(best shield + held item build), entry(an optimal-style entry for a better off-hand weapon, or null)]. best gear the char can wear now, ranked. best is retired (always empty, kept for shape): the chase list 'optimal' now carries the single best-obtainable pick per slot, no dream list beside it. Each optimal/best entry is [objW, method(0kill/1buy/2pickup/3quest/4unknown/5inpack/6request -- 5 = an upgrade the char already carries unworn, render says put it on; 6 = a good char can politely ask a good, roughly-peer mob for it with no fight), aux(holder/shop/quest vnum), roomVnum, cost, guardLevel, aggrosOnWay, lockedDoorsOnWay, flyRequired, band(0easy/1med/2hard/3deadly -- guard level plus its mob tier), scoreGain(profile-weighted score improvement over the worn item, rounded), fillsFree(1 if this pick adds to a still-empty position of a multi-position slot -- second ring/bracelet or dual-wield off-hand -- rather than replacing a worn item; 0 otherwise), present(1 if the route is actionable now; 0 only for a limited item with no reachable copy and no quest route -> render says whereabouts unknown), replaceVnum(vnum of the worn item this pick replaces when it is the weaker of two in a paired finger/neck/wrist slot; 0 = a fill or a single-slot swap -> render names the worn piece via its own slot lookup)]. profile=caster|melee; lockedSlots=wear_flags bitmask of complete-set slots to skip; slotFilter=single wear_flags bit (or GA_SLOT_LIGHT = 1<<30 for the light slot, which has no wear bit) -> optimal is the top-5 for that slot only (pct 0, best empty)" )
+NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]): [pct, optimal, best, dual] -- dual = [state(0 n/a/1 second weapon not yet learned/2 verdict), unlockLevel, dualScore(best off-hand weapon build), keepScore(best shield + held item build), entry(an optimal-style entry for a better off-hand weapon, or null)]. best gear the char can wear now, ranked. best is retired (always empty, kept for shape): the chase list 'optimal' now carries the single best-obtainable pick per slot, no dream list beside it. Each optimal/best entry is [objW, method(0kill/1buy/2pickup/3quest/4unknown/5inpack/6request -- 5 = an upgrade the char already carries unworn, render says put it on; 6 = a good char can politely ask a good, roughly-peer mob for it with no fight), aux(holder/shop/quest vnum), roomVnum, cost, guardLevel, aggrosOnWay, lockedDoorsOnWay, flyRequired, band(0easy/1med/2hard/3deadly -- guard level plus its mob tier), scoreGain(profile-weighted score improvement over the worn item, rounded), fillsFree(1 if this pick adds to a still-empty position of a multi-position slot -- second ring/bracelet or dual-wield off-hand -- rather than replacing a worn item; 0 otherwise), present(1 if the route is actionable now; 0 only for a limited item with no reachable copy and no quest route -> render says whereabouts unknown), replaceVnum(vnum of the worn item this pick replaces when it is the weaker of two in a paired finger/neck/wrist slot; 0 = a fill or a single-slot swap -> render names the worn piece via its own slot lookup)]. profile=caster|melee|agile (anything else reads as melee); lockedSlots=wear_flags bitmask of complete-set slots to skip; slotFilter=single wear_flags bit (or GA_SLOT_LIGHT = 1<<30 for the light slot, which has no wear bit) -> optimal is the top-5 for that slot only (pct 0, best empty)" )
 {
     checkTarget( );
 
@@ -6904,34 +6915,18 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     REMOVE_BIT( lockedSlots, ITEM_TAKE );   // never let the TAKE bit false-match a real slot
     int slotFilter = (ai != args.end( )) ? (int)((ai++)->toNumber( )) : 0;
     REMOVE_BIT( slotFilter, ITEM_TAKE );    // slot-browse mode: rank only this wear slot
-    GAWeights w;
-    if (profile == "melee" || profile == "agile" || profile == "hybrid") {
-        // saves: priced by level (item_value.json shared.saves_by_level, the flat
-        // melee/caster saves as fallback) and, under saves model 1, at the char's own
-        // svs on the curve (ga_svsPoints).
-        w.caster = false;   // weights: config/fight/item_value.json "melee", defaults = the old constants
-    } else {                                    // caster (default)
-        w.caster = true;    // weights: config/fight/item_value.json "caster"
-    }
     // Stat weights, applies, AC at the char's level: one table with the generators
-    // (fight_core/itemmodel.cpp item_weights). Melee values weapon output like its
-    // damroll; a caster well under it.
-    item_weights( w, w.caster, target->getRealLevel( ) );
-    w.charVuln = ga_charVuln( target );
-    ga_poolScales( target, w );
-    w.dr *= ga_formDamrollMult( target );
-    ga_modelHitroll( target, w );
-
-    w.curWeaponSwing = ga_curWeaponSwing( target, w );
+    // (fight_core/itemmodel.cpp item_weights), plus the per-char clauses. Melee values
+    // weapon output like its damroll; a caster well under it. saves: priced by level
+    // (item_value.json shared.saves_by_level) and, under saves model 1, at the char's
+    // own svs on the curve (ga_svsPoints).
+    GAWeights w;
+    ga_charWeights( target, item_profile_parse( profile ), w );
 
     int chLevel  = target->getRealLevel( );
     int levelGap = target->getModifyLevel( ) - chLevel;
     // Aggressive mobs never touch a vampire, so they add no danger to its routes.
     bool isVampire = target->getProfession( )->getName( ) == "vampire";
-
-    // slevel only counts as far as the char really casts (ac/slevel/level/beats
-    // weights: item_weights above; flag/res values are level-independent).
-    w.spellFactor     = ga_spellFactor( target );   // scales slevel by real spell knowledge
 
     // Redundancy discount (bug: unicorn horn out-ranked lion paw on a sanctuary the
     // char already wore). A flag the char already has for free is worth 0 on a

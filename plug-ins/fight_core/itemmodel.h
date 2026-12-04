@@ -15,6 +15,19 @@
 namespace Json { class Value; }
 class Character;
 
+/** Weight profiles of item_value.json. Melee and caster are the two columns the
+ *  ruler M, the generators and the prices read. Agile is the gear sage's own: a sparse
+ *  "agile" block whose missing keys fall back to "melee", and the melee column of
+ *  every [melee, caster] table. */
+enum ItemProfile {
+    ITEM_PROFILE_MELEE = 0,
+    ITEM_PROFILE_CASTER = 1,
+    ITEM_PROFILE_AGILE = 2,
+};
+
+/** "caster" and "agile" by name, anything else (hybrid included) melee. */
+ItemProfile item_profile_parse(const DLString &name);
+
 /** Per-point weights of one profile. The char-dependent fields (spellFactor,
  *  heldFlags, curWeaponSwing, learn*) are the sage's to fill. */
 struct ItemWeights {
@@ -22,7 +35,8 @@ struct ItemWeights {
     double weaponWeight = 0;   // per average weapon damage, split from dr so a caster
                                // can value a weapon's melee output below its damroll
     double stat[6] = {};       // str, int, wis, dex, con, cha
-    bool   caster = false;
+    bool   caster = false;     // the caster profile: every [melee, caster] table reads column 1
+    ItemProfile profile = ITEM_PROFILE_MELEE;
     double acExotic = 0;       // share of incoming damage the exotic column answers
     double ac = 0, slevel = 0, level = 0, skillLevel = 0, skillLevelSkill = 0, move = 0, beats = 0;
     double spellFactor = 1.0;  // slevel discount for a char with few/no spells (0..1)
@@ -56,6 +70,10 @@ struct ItemWeights {
 /** Fill the profile weights. acLevel is the level the level-dependent weights (AC,
  *  saves_by_level) are taken at: the asking char's level in the sage, the item's level
  *  for a base price. */
+void item_weights(ItemWeights &w, ItemProfile profile, int acLevel);
+
+/** The two-column view: M, the generators and the prices call this one, so they can
+ *  never read the agile block. */
 void item_weights(ItemWeights &w, bool caster, int acLevel);
 
 /** Value multiplier of +N% to one skill, item_value.json shared.learn_skill_value
