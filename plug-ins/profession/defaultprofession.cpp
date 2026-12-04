@@ -500,6 +500,28 @@ const DLString & DefaultProfession::getTitle( const PCMemoryInterface *pcm, lang
     return titles->build( pcm, lang );
 }
 
+/* The form of a subclass record with form_name (the vampire bloodlines):
+ * form_name[lang], gender form_gender[lang]. EN has no noun gender, so it keeps
+ * the player's own sex, as the default name does. */
+bool DefaultProfession::formNoun( const PCMemoryInterface *pcm, lang_t lang, DLString &name, Grammar::MultiGender &mg ) const
+{
+    const Json::Value &rules = subclass_rules_pcm( const_cast<PCMemoryInterface *>( pcm ) );
+    DLString code = lang2attr( lang );
+    const Json::Value &formName = rules["form_name"][code];
+
+    if (!formName.isString( ) || formName.asString( ).empty( ))
+        return false;
+
+    name = formName.asString( );
+
+    if (lang == LANG_EN)
+        mg = Grammar::MultiGender( pcm->getSex( ), Grammar::Number::SINGULAR );
+    else
+        mg = Grammar::MultiGender( rules["form_gender"][code].asString( ).c_str( ) );
+
+    return true;
+}
+
 const Flags & DefaultProfession::getSex( ) const
 {
     return sex;

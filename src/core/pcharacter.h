@@ -74,6 +74,10 @@ public:
 struct CachedNoun {
     void update( PCharacter * );
     void clear( );
+    /** Build vampire and vampire2 of lang from the char's form name
+     *  (Profession::formNoun, else Child of the Night). Called at every look
+     *  so a new bloodline shows at once; resets a form only when it changed. */
+    void updateVampire( PCharacter *, lang_t );
 
     map<lang_t, InflectedString::Pointer> name;
     map<lang_t, InflectedString::Pointer> vampire;
@@ -290,7 +294,8 @@ private:
     XML_VARIABLE XMLInteger start_room;
     XML_VARIABLE XMLIntegerNoEmpty        loyalty;          // real ethos - dynamic
 
-    CachedNoun cachedNoun;
+    // Mutable: toNoun refreshes the vampire form name on the fly.
+    mutable CachedNoun cachedNoun;
 
 public:
     XML_VARIABLE XMLGlobalArray      desires;

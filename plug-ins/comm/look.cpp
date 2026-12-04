@@ -48,6 +48,7 @@
 #include "itemutils.h"
 #include "desire.h"
 #include "fight.h"
+#include "subclassrules.h"
 #include "screenreader.h"
 #include "stringlist.h"
 #include "dl_ctype.h"
@@ -999,9 +1000,20 @@ static void show_char_description( Character *ch, Character *vict )
 {
     if(IS_VAMPIRE(vict)){
         ostringstream buf;
-        buf << fmt(ch, _("Монстр в своем ужасающем обличии. Нечисть и порождение тьмы.")) << endl
-            << fmt(ch, _("Пара ярко-красных глаз и ослепительно острых клыков сверкают на фоне обсидиановой, почти черной, как ночь, кожи.")) << endl
-            << fmt(ch, _("Огромное и мускулистое тело ночно%1$Gго|го|й хищни%1$Gка|ка|цы, обрамленное крыльями, какие есть у летучих мышей, замерло в ожидании.\n\r"), vict);
+        // The bloodline's own form (subclass record form_desc), else the plain one.
+        const Json::Value &formDesc = subclass_rules( vict )["form_desc"][lang2attr( Player::lang( ch ) )];
+
+        if (formDesc.isString( ) && !formDesc.asString( ).empty( ))
+            buf << formDesc.asString( ) << endl;
+        else
+            buf << fmt(ch, _("Монстр в своем ужасающем обличии. Нечисть и порождение тьмы.")) << endl
+                << fmt(ch, _("Пара ярко-красных глаз и ослепительно острых клыков сверкают на фоне обсидиановой, почти черной, как ночь, кожи.")) << endl
+                << fmt(ch, _("Огромное и мускулистое тело ночно%1$Gго|го|й хищни%1$Gка|ка|цы, обрамленное крыльями, какие есть у летучих мышей, замерло в ожидании.\n\r"), vict);
+
+        // Golkonda this life (int attribute subclass_golkonda, dies at remort).
+        if (!vict->is_npc( ) && vict->getPC( )->getAttributes( ).isAvailable( "subclass_golkonda" ))
+            buf << fmt(ch, _("В этих глазах нет голода совсем, и почему-то от этого только страшнее.")) << endl;
+
         ch->send_to(buf);
         return;  
     }

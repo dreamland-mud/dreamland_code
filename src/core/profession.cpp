@@ -118,6 +118,11 @@ const DLString & Profession::getTitle( const PCMemoryInterface *, lang_t ) const
     return DLString::emptyString;
 }
 
+bool Profession::formNoun( const PCMemoryInterface *, lang_t, DLString &, Grammar::MultiGender & ) const
+{
+    return false;
+}
+
 bool Profession::isPlayed( ) const
 {
     return false;

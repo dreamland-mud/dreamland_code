@@ -25,6 +25,7 @@
 #include "clanreference.h"
 
 #include "pcharacter.h"
+#include "profession.h"
 #include "npcharacter.h"
 #include "pcharactermemory.h"
 #include "xmlstring.h"
@@ -145,14 +146,49 @@ void CachedNoun::clear( )
     allForms.clear();
 }
 
+void CachedNoun::updateVampire( PCharacter *ch, lang_t lang )
+{
+    static map<lang_t, DLString> defaultNames = {
+        {LANG_EN, "Child of the Night"},
+        {LANG_RU, "Создани|е|я|ю|е|ем|и ночи"},
+        {LANG_UA, "Створінн|я|я|ю|я|ям|і ночі"}
+    };
+    DLString form;
+    MultiGender mg;
+
+    if (!ch->getProfession( )->formNoun( ch, lang, form, mg )) {
+        form = defaultNames[lang];
+        /* "Создание ночи" is a neuter noun: verbs agree with it, not with the
+           hidden char ("Создание ночи улетело"). EN keeps the char's gender. */
+        mg = (lang == LANG_EN) ? MultiGender( ch->getSex( ), Number::SINGULAR )
+                               : MultiGender( MultiGender::NEUTER );
+    }
+
+    /* as visible to non-vampires */
+    DLString full = "{D" + form + "{x";
+    /* as visible to immortals */
+    DLString full2 = full + " [" + name[lang]->getFullForm( ) + "]";
+
+    if (vampire.find( lang ) == vampire.end( ))
+        vampire[lang] = InflectedString::Pointer( NEW, full, mg );
+    else {
+        if (vampire[lang]->getFullForm( ) != full)
+            vampire[lang]->setFullForm( full );
+        vampire[lang]->setGender( mg );
+    }
+
+    if (vampire2.find( lang ) == vampire2.end( ))
+        vampire2[lang] = InflectedString::Pointer( NEW, full2, mg );
+    else {
+        if (vampire2[lang]->getFullForm( ) != full2)
+            vampire2[lang]->setFullForm( full2 );
+        vampire2[lang]->setGender( mg );
+    }
+}
+
 void CachedNoun::update( PCharacter *ch )
 {
     // TODO externalise translations
-    map<lang_t, DLString> vampireNames = {
-        {LANG_EN, "{DChild of the Night{x"},
-        {LANG_RU, "{DСоздани|е|я|ю|е|ем|и ночи{x"},
-        {LANG_UA, "{DСтворінн|я|я|ю|я|ям|і ночі{x"}
-    };
     map<lang_t, DLString> immortalNames = {
         {LANG_EN, "{CImmortal{x"},
         {LANG_RU, "{CБожеств|о{x|а{x|у{x|о{x|ом{x|е{x"},
@@ -200,29 +236,11 @@ void CachedNoun::update( PCharacter *ch )
 
     for (int l = LANG_MIN; l < LANG_MAX; l++) {
         lang_t lang = (lang_t)l;
-        /* "Создание ночи" and "Божество" are neuter nouns: verbs agree with
-           them, not with the hidden char ("Создание ночи улетело"). EN keeps
-           the char's gender. */
+        /* "Божество" is a neuter noun: verbs agree with it, not with the
+           hidden char. EN keeps the char's gender. */
         MultiGender nounMg = (lang == LANG_EN) ? mg : MultiGender( MultiGender::NEUTER );
 
-        /* vampire as visible to non-vampires */
-        if (vampire.find(lang) == vampire.end()) {
-            vampire[lang] = InflectedString::Pointer( NEW, vampireNames[lang], nounMg );
-        }
-        else {
-            vampire[lang]->setGender( nounMg );
-        }
-        
-        /* vampire as visible to immortals */
-        DLString v2name = vampireNames[lang] + " [" + name[lang]->getFullForm() + "]";
-
-        if (vampire2.find(lang) == vampire2.end()) {
-            vampire2[lang] = InflectedString::Pointer( NEW, v2name, nounMg );
-        }
-        else {
-            vampire2[lang]->setFullForm( v2name );
-            vampire2[lang]->setGender( nounMg );
-        }
+        updateVampire( ch, lang );
         
         /* immortals under wizinvis */
         if (immortal.find(lang) == immortal.end()) {
@@ -863,6 +881,8 @@ Noun::Pointer PCharacter::toNoun( const DLObject *forWhom, int flags ) const
         }
                 
         if (is_vampire( ) && !wch->is_vampire( )) {
+            cachedNoun.updateVampire( const_cast<PCharacter *>( this ), lang );
+
             if (cfg.holy) 
                 return cachedNoun.vampire2.find(lang)->second;
             else

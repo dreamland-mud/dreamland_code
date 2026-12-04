@@ -70,7 +70,14 @@ const Json::Value & subclass_rules( Character *ch )
 {
     if (!ch || ch->is_npc( ))
         return Json::Value::null;
-    return subclass_rules( get_string_attribute( ch->getPC( ), ATTR_SUBCLASS ) );
+    return subclass_rules_pcm( ch->getPC( ) );
+}
+
+const Json::Value & subclass_rules_pcm( PCMemoryInterface *pcm )
+{
+    if (!pcm)
+        return Json::Value::null;
+    return subclass_rules( get_string_attribute( pcm, ATTR_SUBCLASS ) );
 }
 
 Flags subclass_archetype( const Flags &flags, CharacterMemoryInterface *player )

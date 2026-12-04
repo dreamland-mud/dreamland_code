@@ -55,6 +55,10 @@ public:
     virtual const DLString & getTitle( const PCMemoryInterface *, lang_t lang = LANG_DEFAULT ) const;
     virtual GlobalBitvector toVector( CharacterMemoryInterface * = NULL ) const;
     virtual Flags getFlags( CharacterMemoryInterface * = NULL ) const;
+    /** The vampire form name of this player in lang, without colour, and the
+     *  grammatical gender verbs agree with. False when the class has none for
+     *  the player: the engine keeps its default (Child of the Night). */
+    virtual bool formNoun( const PCMemoryInterface *, lang_t, DLString &, Grammar::MultiGender & ) const;
     
     virtual bool isPlayed( ) const;
     virtual const Flags & getSex( ) const;
