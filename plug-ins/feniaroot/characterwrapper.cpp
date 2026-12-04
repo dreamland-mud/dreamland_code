@@ -61,6 +61,7 @@
 #include "armorgenerator.h"
 #include "skill_utils.h"
 #include "stats_apply.h"
+#include "configurable.h"
 #include "tohit.h"
 #include "rageoath.h"
 #include "areaquestutils.h"
@@ -3489,6 +3490,14 @@ static double ac_ref_hitroll_eff( int level )
     return level * AC_REF_SKILL / 100.0;
 }
 
+// The reference attacker's accuracy under the armor model (OneHit::calcAccuracy).
+static double ac_ref_accuracy( int level )
+{
+    int classBase = max( 1, 20 - interpolate( level, prof_mobile->getThac00( 0 ),
+                                              prof_mobile->getThac32( 0 ) ) );
+    return to_hit_accuracy( classBase, ac_ref_hitroll_eff( level ) );
+}
+
 static int ac_miss_permille( Character *target )
 {
     int level = target->getModifyLevel( );
@@ -3497,8 +3506,7 @@ static int ac_miss_permille( Character *target )
     int dexDefensive = IS_AWAKE(target) ? get_dex_app( target ).defensive : 0;
 
     if (to_hit_model( ) == 1) {
-        int classBase = max( 1, 20 - interpolate( level, thac00, thac32 ) );
-        double accuracy = to_hit_accuracy( classBase, ac_ref_hitroll_eff( level ) );
+        double accuracy = ac_ref_accuracy( level );
         double evasion = to_hit_evasion( level, dexDefensive );
         return 1000 - (int)lround( to_hit_chance( accuracy, evasion ) * 1000 );
     }
@@ -4050,6 +4058,21 @@ struct GAWeights : public ItemWeights {
     // wielded weapon passes: the multiplier on a non-weapon item's damroll.
     double strikeHits[GA_STRIKE_GATES] = {};
     double strikeMult = 1.0;
+    // Dex model (ga_dexSetup, item_value.json shared.dodge_model): dex priced by what it
+    // changes in the melee damage the char takes (dodge, evasion, deflect parry) instead
+    // of the flat stat weight.
+    bool   dexModel = false;
+    double dexPoints = 0;      // points per unit share of the melee blows past the hit roll removed
+    double dodgeBase = -1;     // dodge success % without its dex and haste terms; < 0 no dodge
+    double dodgeQuick = 0;     // the haste term the char has now
+    double mobDex = 0;         // the attacker's dex at the char's level
+    double parryNow = 0;       // share parried today (the off-hand model's), no stat term
+    double parryBase = -1;     // deflect parry success % without its stat term; < 0 no deflect
+    double mobParryStat = 0;   // the attacker's max(str, dex) at the char's level
+    double blockReach = 1.0;   // share of blows past shield and cross block
+    double evadeAcc = 0;       // reference attacker accuracy; 0 = no evasion term
+    int    evadeLevel = 0;
+    double hasteDodge = 0;     // haste's dodge in points, added to the haste bit
 };
 
 struct GACand {
@@ -4167,6 +4190,76 @@ static double ga_statgain( int base, int delta, int cap )
 
 // ga_score's stat[] weight order (str,int,wis,dex,con,cha) -> STAT_ index.
 static const int ga_statMap[6] = { STAT_STR, STAT_INT, STAT_WIS, STAT_DEX, STAT_CON, STAT_CHA };
+
+// dex_app.defensive at a dex value (fight/dex_app.json, indexed by the stat).
+static int ga_dexDefensive( int dex )
+{
+    Configurable::Pointer cfg = configReg ? configReg->get( "fight/dex_app" ) : Configurable::Pointer( );
+    if (!cfg)
+        return 0;
+    const Json::Value &t = cfg->getValue( );
+    if (!t.isArray( ) || t.empty( ))
+        return 0;
+    const Json::Value &row = t[(Json::ArrayIndex)URANGE( 0, dex, (int)t.size( ) - 1 )];
+    return row["defensive"].isNumeric( ) ? row["defensive"].asInt( ) : 0;
+}
+
+// The reference attacker's hit chance against the char at dex d (OneHit::calcEvasion),
+// 1 without the armor model.
+static double ga_dexHit( const GAWeights &w, int d )
+{
+    if (w.evadeAcc <= 0)
+        return 1.0;
+    return to_hit_chance( w.evadeAcc, to_hit_evasion( w.evadeLevel, ga_dexDefensive( d ) ) );
+}
+
+// Melee damage the char takes at dex d, as a share of the blows a reference attacker
+// swings: hit roll (evasion) x past the blocks x not parried x not dodged. quick = the
+// dodge haste term (dodge/run: +20).
+static double ga_dexTaken( const GAWeights &w, int d, double quick )
+{
+    double hit = ga_dexHit( w, d );
+
+    double parry = w.parryNow;
+    if (w.parryBase >= 0) {
+        // parry/run toParry: (stat - attacker's max(str, dex)) x number_range(1, 2), +-10.
+        double x = d - w.mobParryStat;
+        double term = 0.5 * URANGE( -10.0, x, 10.0 ) + 0.5 * URANGE( -10.0, 2 * x, 10.0 );
+        parry = URANGE( 15.0, w.parryBase + term, 85.0 ) / 100.0;
+    }
+
+    double dodge = 0;
+    if (w.dodgeBase >= 0) {
+        // dodge/run: (dex - attacker's dex) x 3, +-15; success 1..85.
+        double term = URANGE( -15.0, (d - w.mobDex) * 3, 15.0 );
+        dodge = URANGE( 1.0, w.dodgeBase + quick + term, 85.0 ) / 100.0;
+    }
+    return hit * w.blockReach * (1 - parry) * (1 - dodge);
+}
+
+// Points of +delta dex from base under the dex model: the share of today's melee blows
+// past the hit roll it removes, at the sage's price of that share. Dex past the cap is
+// worth nothing, as in ga_statgain.
+static double ga_dexPoints( const GAWeights &w, int base, int delta, int cap )
+{
+    int before = URANGE( MIN_STAT, base, cap );
+    int after  = URANGE( MIN_STAT, base + delta, cap );
+    if (after == before)
+        return 0;
+    double hit = ga_dexHit( w, before );
+    if (hit <= 0)
+        return 0;
+    double removed = (ga_dexTaken( w, before, w.dodgeQuick ) - ga_dexTaken( w, after, w.dodgeQuick )) / hit;
+    return removed * w.dexPoints;
+}
+
+// One primary stat's points: the dex model for dex when it is on, else the flat weight.
+static double ga_statPoints( const GAWeights &w, int k, int base, int delta, int cap )
+{
+    if (k == 3 && w.dexModel)
+        return ga_dexPoints( w, base, delta, cap );
+    return w.stat[k] * ga_statgain( base, delta, cap );
+}
 
 // Is vnum listed in the item_value.json shared array `key`?
 static bool ga_vnumListed( const char *key, int vnum )
@@ -4913,6 +5006,10 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
                 s += item_flag_points( mitBits, w.caster, target, heldF, itemLevel, selfCast ) * w.mitScale;
             if (restBits != 0)
                 s += item_flag_points( restBits, w.caster, target, heldF, itemLevel, selfCast );
+            // Haste's dodge (dodge/run +20) under the dex model, held and self-cast the
+            // way item_flag_points treats the flag itself.
+            if (w.hasteDodge > 0 && IS_SET( restBits, AFF_HASTE ) && !IS_SET( heldF, AFF_HASTE ))
+                s += w.hasteDodge * (target != 0 && selfCast( "haste" ) ? 0.1 : 1.0);
         }
         else if (ft == &detect_flags)
             s += item_detect_points( bits, w.caster, target, selfCast );
@@ -5040,10 +5137,10 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         s += pts;
     }
     for (int k = 0; k < 6; k++) {
-        if (statDelta[k] == 0 || w.stat[k] == 0)
+        if (statDelta[k] == 0 || (w.stat[k] == 0 && !(k == 3 && w.dexModel)))
             continue;
         int base = rawStat[k] - (worn ? statDelta[k] : 0);
-        double pts = w.stat[k] * ga_statgain( base, statDelta[k], capStat[k] );
+        double pts = ga_statPoints( w, k, base, statDelta[k], capStat[k] );
         static const char *statKey[6] = { "str", "int", "wis", "dex", "con", "cha" };
         ga_note( statKey[k], pts, statDelta[k] );
         s += pts;
@@ -6591,9 +6688,9 @@ static double ga_setValue( Character *target, SetBehavior *sb, const GAWeights &
     s += ga_svsPoints( target, w, svsDelta, -1 );
     s += ga_beatsPoints( target, w, beatsDelta, -1 );
     for (int k = 0; k < 6; k++) {
-        if (statDelta[k] == 0 || w.stat[k] == 0)
+        if (statDelta[k] == 0 || (w.stat[k] == 0 && !(k == 3 && w.dexModel)))
             continue;
-        s += w.stat[k] * ga_statgain( rawStat[k], statDelta[k], capStat[k] );
+        s += ga_statPoints( w, k, rawStat[k], statDelta[k], capStat[k] );
     }
     return s;
 }
@@ -6872,6 +6969,94 @@ static void ga_modelHitroll( Character *target, GAWeights &w )
     w.hr = URANGE( 0.5, weight, item_value( "shared", "hitroll_weight_cap", 30 ) );
 }
 
+// Dex model: dex is worth what it removes from the melee damage the char takes. Dodge
+// (dodge/run: effective / 2, the dex term against the attacker's dex, size, skill level
+// bonus, archetype, haste; 1..85), evasion (the armor model's hit chance of a normal mob
+// of the char's level) and, for an agile or samurai parrier with a weapon in hand,
+// deflect parry (parry/run reads dex there instead of str). The attacker's dex and
+// max(str, dex) come from the live mob census (shared.mob_dex_by_level,
+// mob_str_dex_by_level). A removed share of the blows is priced at the sanctuary rate
+// (flags_by_level sanctuary removes half of all damage: its price / 50 per 1%, x
+// mitScale) times the melee share of a mob's damage (1 - grant_skill.opp_active_share).
+// Haste's +20 dodge is priced the same way and added to the haste bit. dodge_model: 0
+// off, 1 the agile profile only, 2 every char with dodge trained.
+static void ga_dexSetup( Character *target, GAWeights &w )
+{
+    w.dexModel = false;
+    w.hasteDodge = 0;
+    int model = (int)item_value( "shared", "dodge_model", 0 );
+    if (model <= 0 || target == 0 || target->is_npc( ))
+        return;
+    if (model == 1 && w.profile != ITEM_PROFILE_AGILE)
+        return;
+    int level = target->getModifyLevel( );
+    double mobDex = item_points_by_level( item_value_object( "shared", "mob_dex_by_level" ), level );
+    if (mobDex <= 0)
+        return;   // no mob census: the flat weight stays
+    double mobStat = item_points_by_level( item_value_object( "shared", "mob_str_dex_by_level" ), level );
+    if (mobStat <= 0)
+        mobStat = mobDex;
+
+    Skill *dodge = skillManager->findExisting( "dodge" );
+    int dodgeEff = dodge != 0 ? dodge->getEffective( target ) : 0;
+    if (model == 2 && dodgeEff <= 1)
+        return;
+
+    const Flags &pf = target->getProfession( )->getFlags( target );
+    w.dodgeBase = -1;
+    if (dodgeEff > 1) {   // an untrained dodge does not defend
+        double base = dodgeEff * 50 / 100 + URANGE( -15, (2 - target->size) * 5, 15 )
+                    + skill_level( *dodge, target ) - level;
+        if (pf.isSet( PROF_CASTER ))
+            base -= 10;
+        if (pf.isSet( PROF_HYBRID ))
+            base -= 10;
+        if (pf.isSet( PROF_AGILE ))
+            base += 10;
+        w.dodgeBase = base;
+    }
+    w.dodgeQuick = IS_QUICK( target ) ? 20 : 0;
+    w.mobDex = mobDex;
+
+    Wearlocation *wieldLoc = wearlocationManager->findExisting( "wield" );
+    Wearlocation *offLoc = wearlocationManager->findExisting( "second_wield" );
+    Wearlocation *shieldLoc = wearlocationManager->findExisting( "shield" );
+    ::Object *wield = wieldLoc ? wieldLoc->find( target ) : 0;
+    GAOffhand om = ga_offhandModel( target, w, wield );
+    w.parryNow = 1.0 - om.reachNow;
+    w.parryBase = -1;
+    bool deflect = wield != 0
+        && (pf.isSet( PROF_AGILE ) || target->getProfession( )->getName( ) == "samurai");
+    if (deflect && w.parryNow > 0) {
+        w.parryBase = w.parryNow * 100 - 5;   // parry/run: deflect is always 5 harder
+        w.mobParryStat = mobStat;
+    }
+    double block = 0, cross = 0;
+    if (om.reach > 0) {
+        if (shieldLoc != 0 && shieldLoc->find( target ) != 0)
+            block = om.pShield / om.reach;
+        if (wield != 0 && offLoc != 0 && offLoc->find( target ) != 0)
+            cross = om.pCross / om.reach;
+    }
+    w.blockReach = (1 - block) * (1 - cross);
+
+    w.evadeAcc = 0;
+    if (to_hit_model( ) == 1) {
+        w.evadeAcc = ac_ref_accuracy( level );
+        w.evadeLevel = level;
+    }
+    double meleeShare = 1 - ga_gkOppActive( level );
+    w.dexPoints = 100 * meleeShare * item_flag_base( AFF_SANCTUARY, w.caster, level ) / 50 * w.mitScale;
+    w.dexModel = true;
+
+    if (w.dodgeBase >= 0) {
+        int d = target->getCurrStat( STAT_DEX );
+        double hit = ga_dexHit( w, d );
+        if (hit > 0)
+            w.hasteDodge = (ga_dexTaken( w, d, 0 ) - ga_dexTaken( w, d, 20 )) / hit * w.dexPoints;
+    }
+}
+
 // Permanent (duration < 0) affect_flags: the slot-independent floor of heldFlags.
 // Temp spell buffs excluded.
 static bitstring_t ga_permaFlags( Character *target )
@@ -7008,6 +7193,7 @@ static void ga_charWeights( Character *target, ItemProfile profile, GAWeights &w
     w.spellFactor = ga_spellFactor( target );
     w.curWeaponSwing = ga_curWeaponSwing( target, w );
     ga_strikeSetup( target, w );
+    ga_dexSetup( target, w );
 }
 
 static void ga_itemContext( Character *target, int mySlot, ::Object *self, ItemProfile profile,
