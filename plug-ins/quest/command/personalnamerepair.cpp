@@ -78,8 +78,11 @@ static bool personal_slot_needs_repair( Object *obj, lang_t lang )
  *  purchase time is recorded nowhere else, so read it back off the Russian name.
  *  Returns 0 when the name starts with none of them, which is the signal to
  *  leave the object alone rather than guess. */
-static const LangText * personal_engraved_adjective( const DLString &shortRu )
+static const LangText * personal_engraved_adjective( const DLString &shortRuRaw )
 {
+    // A coloured name (the Bruja Hero Ring) is still an engraving.
+    DLString shortRu = shortRuRaw.colourStrip( );
+
     for (int a = 0; a < 3; a++)
         for (int g = 0; g < 3; g++) {
             DLString adjective = HERO_ADJECTIVES[a][g].ru;
