@@ -357,7 +357,6 @@ protected:
         Json::Value jsonTime( Descriptor *d, Character *ch );
         Json::Value jsonDate( Descriptor *d, Character *ch );
         Json::Value jsonWeather( Descriptor *d, Character *ch );
-        bool canSeeSunlight( Character *ch );
         bool canSeeTime( Character *ch );
         bool canSeeWeather( Character *ch );
 };
@@ -366,11 +365,6 @@ protected:
 bool CalendarWebPromptListener::canSeeTime( Character *ch )
 {
     return ch->in_room && !IS_SET(ch->in_room->room_flags, ROOM_NO_TIME);
-}
-
-bool CalendarWebPromptListener::canSeeSunlight( Character *ch )
-{
-    return ch->in_room && RoomUtils::isOutside(ch);
 }
 
 bool CalendarWebPromptListener::canSeeWeather( Character *ch )
@@ -420,8 +414,7 @@ Json::Value CalendarWebPromptListener::jsonWeather( Descriptor *d, Character *ch
     else
         msg += lmsg(lang, ", cold wind", ", холодный ветер", ", холодний вітер");
 
-    DLString sl = sunlight( );
-    if (sl == "светло" || sl == "светает") 
+    if (weather_info.sunlight == SUN_LIGHT || weather_info.sunlight == SUN_RISE)
         icon = icon_day;
     else 
         icon = icon_night;
@@ -475,8 +468,8 @@ Json::Value CalendarWebPromptListener::jsonTime( Descriptor *d, Character *ch )
     lang_t lang = Player::displayLang( ch );
     time["h"] = hour_of_day( );
     time["tod"] = time_of_day( lang );
-    if (canSeeSunlight( ch ))
-        time["l"] = sunlight( lang );
+    // Part of the day (night, dawn, day, dusk), indoors too.
+    time["l"] = daypart( lang );
     return time;
 }    
 

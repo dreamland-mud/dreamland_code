@@ -28,8 +28,7 @@ void make_date( ostringstream & );
 DLString time_of_day( );
 DLString time_of_day( lang_t lang );
 int hour_of_day( );
-DLString sunlight( );
-DLString sunlight( lang_t lang );
+DLString daypart( lang_t lang );
 DLString calendar_month( );
 DLString calendar_month( lang_t lang );
 
