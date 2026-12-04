@@ -56,24 +56,19 @@ BONUS(experience);
 BONUS(mana);
 BONUS(learning);
 
-const char * sunlight_ru [4] = {
-    "темно",
-    "светает",
-    "светло",
-    "сумерки"
-};    
+// The sun's phase as a room's Fenia onTime key (SUN_DARK..SUN_SET).
 const char * sunlight_en [4] = {
     "dark",
     "sunrise",
     "light",
     "sunset"
 };
-const char * sunlight_ua [4] = {
-    "темно",
-    "світає",
-    "світло",
-    "сутінки"
-};
+
+// The part of the day for time and the web clock, indoors too: night,
+// dawn, day, dusk by weather_info.sunlight.
+static const char * daypart_en [4] = { "night", "dawn", "day", "dusk" };
+static const char * daypart_ru [4] = { "ночь", "рассвет", "день", "сумерки" };
+static const char * daypart_ua [4] = { "ніч", "світанок", "день", "сутінки" };
 
 const struct season_info season_table [4] = {
     { SEASON_WINTER, "winter", "зима",  "зим|а|ы|е|у|ой|е",  "зимнего",   "winter", "зимового",  "winter", "зими",  'C' },
@@ -565,25 +560,16 @@ void sunlight_update( )
     }
 }
 
-DLString sunlight( )
+DLString daypart( lang_t lang )
 {
-    if (weather_info.sunlight >= SUN_DARK && weather_info.sunlight <= SUN_SET)
-        return sunlight_ru[weather_info.sunlight];
+    if (weather_info.sunlight < SUN_DARK || weather_info.sunlight > SUN_SET)
+        return DLString::emptyString;
 
-    return DLString::emptyString;
-}
-
-DLString sunlight( lang_t lang )
-{
-    if (weather_info.sunlight >= SUN_DARK && weather_info.sunlight <= SUN_SET) {
-        switch (lang) {
-            case LANG_EN: return sunlight_en[weather_info.sunlight];
-            case LANG_UA: return sunlight_ua[weather_info.sunlight];
-            default:      return sunlight_ru[weather_info.sunlight];
-        }
+    switch (lang) {
+        case LANG_EN: return daypart_en[weather_info.sunlight];
+        case LANG_UA: return daypart_ua[weather_info.sunlight];
+        default:      return daypart_ru[weather_info.sunlight];
     }
-
-    return DLString::emptyString;
 }
 
 /*
@@ -738,19 +724,12 @@ CMDRUN( time )
     lang_t lang = viewerLang(ch);
     ostringstream buf;
 
-    // Time of day (and sunlight when outdoors).
-    if (RoomUtils::isOutside(ch))
-        buf << fmt(0, lmsg(lang,
-                       "It is now %d %s, %s. ",
-                       "Сейчас %d %s, %s. ",
-                       "Зараз %d %s, %s. "),
-                   hour_of_day(), time_of_day(lang).c_str(), sunlight(lang).c_str());
-    else
-        buf << fmt(0, lmsg(lang,
-                       "It is now %d %s. ",
-                       "Сейчас %d %s. ",
-                       "Зараз %d %s. "),
-                   hour_of_day(), time_of_day(lang).c_str());
+    // Hour and part of the day, indoors too.
+    buf << fmt(0, lmsg(lang,
+                   "It is now %d %s, %s. ",
+                   "Сейчас %d %s, %s. ",
+                   "Зараз %d %s, %s. "),
+               hour_of_day(), time_of_day(lang).c_str(), daypart(lang).c_str());
 
     // Day of the week, day, season, month, year.
     int day = time_info.day + 1;
