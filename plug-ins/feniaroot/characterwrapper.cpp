@@ -4097,12 +4097,15 @@ static int ga_candValue4( const GACand &c )
 // both wrists -- second_weapon_hit (fight.cpp) skips the off-hand swing without them.
 // A warrior subclass that keeps the off hand free of a weapon (the fencer's single
 // sword, the sentinel's shield arm) has one weapon position, whatever its skills say.
+// So does a clawed subclass (claw_offhand_pct, the Bruja): its empty off hand claws
+// far more often than an off-hand weapon swings (fight.cpp second_weapon_hit).
 static bool ga_dualBody( Character *ch )
 {
     Skill *sk = skillManager->findExisting( "second weapon" );
     if (sk == 0 || !sk->usable( ch, false ))
         return false;
-    if (subclass_one_hand( subclass_rules( ch ) ))
+    const Json::Value &rules = subclass_rules( ch );
+    if (subclass_one_hand( rules ) || rules["claw_offhand_pct"].asInt( ) > 0)
         return false;
     const char *locs[] = { "second_wield", "hands", "wrist_l", "wrist_r" };
     for (int i = 0; i < 4; i++) {
