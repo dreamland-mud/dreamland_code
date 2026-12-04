@@ -100,6 +100,8 @@ void CircleOneHit::calcDamage( )
     damapply_class(ch, dam);
     damApplyDamroll( );
 
+    // The gear sage prices this divisor from item_value.json shared.strikes.circle.div:
+    // change both together.
     int slevel = skill_level(*gsn_circle, ch);    
     dam = ( slevel / 40 + 1 ) * dam + slevel;
 
