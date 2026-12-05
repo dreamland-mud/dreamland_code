@@ -106,32 +106,56 @@ static bool item_shared_by_level(const char *key, int level, bool caster, double
     return true;
 }
 
+ItemProfile item_profile_parse(const DLString &name)
+{
+    if (name == "caster")
+        return ITEM_PROFILE_CASTER;
+    if (name == "agile")
+        return ITEM_PROFILE_AGILE;
+    return ITEM_PROFILE_MELEE;
+}
+
+/** A profile key: the agile block holds only what differs from melee, so a key it
+ *  lacks reads the melee block, then the compiled melee default. */
+static double item_profile_value(ItemProfile profile, const char *key, double def)
+{
+    if (profile == ITEM_PROFILE_AGILE)
+        return item_value("agile", key, item_value("melee", key, def));
+    return item_value(profile == ITEM_PROFILE_CASTER ? "caster" : "melee", key, def);
+}
+
 void item_weights(ItemWeights &w, bool caster, int acLevel)
 {
-    const char *pf = caster ? "caster" : "melee";
+    item_weights(w, caster ? ITEM_PROFILE_CASTER : ITEM_PROFILE_MELEE, acLevel);
+}
+
+void item_weights(ItemWeights &w, ItemProfile profile, int acLevel)
+{
+    bool caster = profile == ITEM_PROFILE_CASTER;
     bool c = caster;
 
     w.caster       = caster;
-    w.hp           = item_value(pf, "hp",           1.0);
-    w.mana         = item_value(pf, "mana",         c ? 0.5 : 0.1);
-    w.manaGain     = item_value(pf, "mana_gain",    c ? 0.6 : 0.05);
-    w.healGain     = item_value(pf, "heal_gain",    c ? 0.15 : 0.3);
-    w.dr           = item_value(pf, "damroll",      c ? 6.0 : 12.0);
-    w.hr           = item_value(pf, "hitroll",      c ? 2.0 : 6.0);
-    w.saves        = item_value(pf, "saves",        c ? 5.0 : 3.0);
+    w.profile      = profile;
+    w.hp           = item_profile_value(profile, "hp",           1.0);
+    w.mana         = item_profile_value(profile, "mana",         c ? 0.5 : 0.1);
+    w.manaGain     = item_profile_value(profile, "mana_gain",    c ? 0.6 : 0.05);
+    w.healGain     = item_profile_value(profile, "heal_gain",    c ? 0.15 : 0.3);
+    w.dr           = item_profile_value(profile, "damroll",      c ? 6.0 : 12.0);
+    w.hr           = item_profile_value(profile, "hitroll",      c ? 2.0 : 6.0);
+    w.saves        = item_profile_value(profile, "saves",        c ? 5.0 : 3.0);
     // svs is worth very different amounts by level (spell share of incoming damage, band
     // hp, where band svs sits on the saves curve): the level table wins over the flat one.
     item_shared_by_level("saves_by_level", acLevel, caster, w.saves);
     w.savesPerPct = 0;
     item_shared_by_level("saves_pts_per_pct", acLevel, caster, w.savesPerPct);
     w.valueLevel = acLevel;
-    w.weaponWeight = item_value(pf, "weapon_weight", c ? 4.0 : 12.0);
-    w.stat[0]      = item_value(pf, "str", c ? 1 : 3);
-    w.stat[1]      = item_value(pf, "int", c ? 2 : 1);
-    w.stat[2]      = item_value(pf, "wis", c ? 3 : 1);
-    w.stat[3]      = item_value(pf, "dex", c ? 1 : 2);
-    w.stat[4]      = item_value(pf, "con", 3);
-    w.stat[5]      = item_value(pf, "cha", 0);
+    w.weaponWeight = item_profile_value(profile, "weapon_weight", c ? 4.0 : 12.0);
+    w.stat[0]      = item_profile_value(profile, "str", c ? 1 : 3);
+    w.stat[1]      = item_profile_value(profile, "int", c ? 2 : 1);
+    w.stat[2]      = item_profile_value(profile, "wis", c ? 3 : 1);
+    w.stat[3]      = item_profile_value(profile, "dex", c ? 1 : 2);
+    w.stat[4]      = item_profile_value(profile, "con", 3);
+    w.stat[5]      = item_profile_value(profile, "cha", 0);
 
     // shared.ac_weight: armor is worth the same at every level under the armor model.
     double acFlat = item_value("shared", "ac_weight", -1);
@@ -142,19 +166,19 @@ void item_weights(ItemWeights &w, bool caster, int acLevel)
         double acZero = item_value("shared", "ac_zero_level", 40);
         w.ac          = item_value("shared", "ac_base", 0.5) * max(0.0, acZero - acLevel) / max(1.0, acZero - 1);
         // A caster still values AC past ac_zero_level (no parry, hit by everything).
-        w.ac = max(w.ac, item_value(pf, "ac_floor", 0));
+        w.ac = max(w.ac, item_profile_value(profile, "ac_floor", 0));
     }
-    w.acExotic = item_value(pf, "ac_exotic", c ? 0.25 : 0.1);
-    w.slevel          = item_value(pf, "slevel", c ? 25.0 : 4.0);
-    w.level           = item_value(pf, "level", c ? 40.0 : 14.0);
-    w.skillLevel      = item_value(pf, "skill_level_group", c ? 18.0 : 8.0);
-    w.skillLevelSkill = item_value(pf, "skill_level_skill", c ? 9.0 : 4.0);
+    w.acExotic = item_profile_value(profile, "ac_exotic", c ? 0.25 : 0.1);
+    w.slevel          = item_profile_value(profile, "slevel", c ? 25.0 : 4.0);
+    w.level           = item_profile_value(profile, "level", c ? 40.0 : 14.0);
+    w.skillLevel      = item_profile_value(profile, "skill_level_group", c ? 18.0 : 8.0);
+    w.skillLevelSkill = item_profile_value(profile, "skill_level_skill", c ? 9.0 : 4.0);
     w.move            = item_value("shared", "move", 0.05);
     // Moves are a melee fighter's mana (Kit 2026-10-04).
-    w.move = item_value(pf, "move", w.move);
+    w.move = item_profile_value(profile, "move", w.move);
     // beats = percent cut of skill lag: central for casters (every action is a
     // lag-gated cast), a token for melee whose damage is the violence round.
-    w.beats           = item_value(pf, "beats", c ? 6.0 : 1.0);
+    w.beats           = item_profile_value(profile, "beats", c ? 6.0 : 1.0);
     w.learnSkill      = item_value("shared", "learn_skill", 2.0);
     w.learnGroup      = item_value("shared", "learn_group", 3.0);
     w.learnAll        = item_value("shared", "learn_all", 4.0);
