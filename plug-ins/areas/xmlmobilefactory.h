@@ -45,7 +45,6 @@ public:
     XML_VARIABLE XMLFlagsDiff detection;
 
     XML_VARIABLE XMLStringNoEmpty spec;
-    XML_VARIABLE XMLGlobalBitvector practicer;
     XML_VARIABLE XMLGlobalBitvector professions;
     XML_VARIABLE XMLGlobalBitvector religion;
     XML_VARIABLE XMLGlobalBitvector affects;

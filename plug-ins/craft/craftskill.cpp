@@ -103,24 +103,6 @@ bool CraftSkill::canPractice( PCharacter *ch, std::ostream &buf ) const
     return available(ch);
 }
 
-bool CraftSkill::canTeach( NPCharacter *mob, PCharacter *ch, bool verbose )
-{
-    if (!mob) {
-        if (verbose)
-            ch->pecho( _("Тебе не с кем практиковаться здесь.") );
-        return false;
-    }
-    
-    if (mob->pIndexData->practicer.isSetAny(getGroups()))
-        return true;
-
-    if (verbose)
-        ch->pecho( _("%1$^C1 не может научить тебя искусству '%2$s'.\n"
-               "Учителя можно найти, прочитав справку по этому умению."), 
-               mob, getNameFor( ch ).c_str( ) );
-    return false;
-}
-
 void CraftSkill::show( PCharacter *ch, std::ostream &buf ) const
 {
     buf << print_what(this, ch) << " "

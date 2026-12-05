@@ -132,7 +132,7 @@ const struct olc_help_type help_table[] =
 
     {"{YУмения и команды{x", NULL, NULL, NULL}, 
     {"spells", &skill_table, "Имена всех заклинаний."},
-    {"practicer", &group_table, "Все группы умений (для поля practicer)."},
+    {"practicer", &group_table, "Все группы умений."},
     {"target_table", &target_table, "Цели для заклинаний (поле target)."},
     {"spell_types", &spell_types, "Типы заклинаний (поле type)."},
     {"spell_flags", &spell_flags, "Флаги заклинаний (поле flags)."},

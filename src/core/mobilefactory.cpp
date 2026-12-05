@@ -23,8 +23,7 @@ MOB_INDEX_DATA * mob_index_hash[1024];
 
 
 mob_index_data::mob_index_data( ) 
-                     : practicer( skillGroupManager ), 
-                       professions( professionManager ),
+                     : professions( professionManager ),
                        religion( religionManager ),
                        affects(skillManager),
                        affectsDel(skillManager),

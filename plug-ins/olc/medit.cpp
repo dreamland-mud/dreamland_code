@@ -257,8 +257,6 @@ void OLCStateMobile::copyParameters( MOB_INDEX_DATA *original )
     mob.form             = original->form;
     mob.parts            = original->parts;
     mob.size             = original->size;
-    mob.practicer.clear( );
-    mob.practicer.set( original->practicer );
     mob.professions.clear();
     mob.professions.set(original->professions);
     mob.religion.clear();
@@ -431,8 +429,6 @@ void OLCStateMobile::commit()
     original->material         = mob.material;
     original->behavior         = mob.behavior;
     mob.behavior = 0;    
-    original->practicer.clear( );
-    original->practicer.set( mob.practicer );
     original->professions.clear();
     original->professions.set(mob.professions);
     original->religion.clear();
@@ -613,8 +609,6 @@ MEDIT(show)
             web_list_menu(showWeb, spec_function_names("clear"), "spec", mob.spec_fun.name).c_str());
     }
     ptc(ch, "{CGroup:{x       [{W%d{x]\n\r", mob.group);
-    ptc(ch, "{CPracticer:{x   %s {D(? groups){x\n\r",
-        web_bitvector_menu(showWeb, mob.practicer, "practicer", mob.practicer.toString( )).c_str( ));
     if (!mob.professions.empty() || webMenus)
         ptc(ch, "{CProfessions:{x %s {D(professions, ? classes){x\n\r",
             web_bitvector_menu(showWeb, mob.professions, "professions", mob.professions.toString()).c_str());
@@ -1330,16 +1324,9 @@ MEDIT(group)
     return numberEdit(0, 100000, mob.group);
 }
 
-// Registered before practicer: the chain is prepended, so practicer stays
-// the first match for a "pr" prefix.
 MEDIT(professions)
 {
     return globalBitvectorEdit<Profession>(mob.professions);
-}
-
-MEDIT(practicer)
-{
-    return globalBitvectorEdit<SkillGroup>(mob.practicer);
 }
 
 MEDIT(affects)
