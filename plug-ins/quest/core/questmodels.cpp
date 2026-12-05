@@ -520,7 +520,7 @@ bool VictimQuestModel::checkMobileVictim( PCharacter *pch, NPCharacter *mob )
     if (IS_SET( mob->imm_flags, IMM_SPELL|IMM_WEAPON ))
         return false;
 
-    if (mob->behavior && mob->behavior->getOccupation( ) & OCC_PRACTICER)
+    if (mob_has_occupation( mob, OCC_PRACTICER ))
         return false;
 
     if (mob->fighting)

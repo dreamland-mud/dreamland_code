@@ -23,7 +23,6 @@
 
 GROUP(card_pack);
 // Fenia behavior of the card sharp (behaviors/card seller).
-static BehaviorReference bhv_card_seller("card seller");
 static GlobalBitvector cardGroups(skillGroupManager, group_card_pack);
 
 CardSkill::CardSkill( )
@@ -68,21 +67,6 @@ int CardSkill::getLearned( Character *ch ) const
 bool CardSkill::canPractice( PCharacter * ch, std::ostream & ) const
 {
     return available( ch );
-}
-
-bool CardSkill::canTeach( NPCharacter *mob, PCharacter *ch, bool verbose ) 
-{
-    if (mob && mob->pIndexData->behaviors.isSet(bhv_card_seller))
-        return true;
-
-    if (verbose) {    
-        if (mob)
-            ch->pecho( _("%^C1 не разбирается в картах."), mob );
-        else
-            ch->pecho( _("Поищи кого-то, кто разбирается в картах.") );
-    }
-
-    return false;
 }
 
 /* The face a card skill starts appearing at, in the genitive the sentence needs. */

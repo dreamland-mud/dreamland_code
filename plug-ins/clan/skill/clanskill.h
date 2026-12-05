@@ -47,7 +47,6 @@ public:
     virtual MobSkillData *getMobSkillData();
     
     virtual bool canPractice( PCharacter *, std::ostream & ) const;
-    virtual bool canTeach( NPCharacter *, PCharacter *, bool );
 
     virtual void show( PCharacter *, std::ostream & ) const; 
 

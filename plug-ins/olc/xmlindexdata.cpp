@@ -63,7 +63,6 @@ XMLMobIndexData::XMLMobIndexData(const MOB_INDEX_DATA &mob)
     off_flags        = mob.off_flags;
     parts            = mob.parts;
     keyword          = mob.keyword;
-    practicer        = mob.practicer;
     religion         = mob.religion;
     affects          = mob.affects;
     race             = mob.race;

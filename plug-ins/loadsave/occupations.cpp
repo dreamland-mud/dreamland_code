@@ -78,6 +78,9 @@ static const char * occ_behavior_name( int occType )
     if (occType == OCC_QUEST_TRADER)
         return "questtrader";
 
+    if (occType == OCC_PRACTICER)
+        return "teacher";
+
     return occ_type2name( occType );
 }
 
@@ -116,6 +119,18 @@ static int occ_behavior_index( int occType )
     return index[occType];
 }
 
+// A teacher with an empty group list only trains stats: practice finds
+// nothing to teach there, so it is not a practicer.
+static bool mob_index_teaches_groups( MOB_INDEX_DATA *pMob )
+{
+    const Json::Value &props = pMob->props;
+    if (!props.isObject( ) || !props["teacher"].isObject( ))
+        return false;
+
+    const Json::Value &groups = props["teacher"]["groups"];
+    return groups.isString( ) && !DLString( groups.asString( ) ).stripWhiteSpace( ).empty( );
+}
+
 bool mob_has_occupation( NPCharacter *mob, int occType )
 {
     if (!occ_behavior_name(occType))
@@ -123,7 +138,8 @@ bool mob_has_occupation( NPCharacter *mob, int occType )
 
     // Mob behaviors: the behavior called after the occupation, if assigned
     int ndx = occ_behavior_index( occType );
-    if (ndx >= 0 && mob->pIndexData->behaviors.isSet( ndx ))
+    if (ndx >= 0 && mob->pIndexData->behaviors.isSet( ndx )
+        && (occType != OCC_PRACTICER || mob_index_teaches_groups( mob->pIndexData )))
         return true;
 
     // Old-style behavior

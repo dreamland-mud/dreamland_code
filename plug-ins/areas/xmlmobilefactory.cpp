@@ -59,7 +59,6 @@ XMLMobileFactory::XMLMobileFactory( ) :
                           parts(&part_flags),
                           size(NO_FLAG, &size_table),
                           detection(&detect_flags),
-                          practicer(skillGroupManager),
                           professions(professionManager),
                           religion(religionManager),
                           affects(skillManager),
@@ -190,7 +189,6 @@ XMLMobileFactory::init(const mob_index_data *mob)
         c = "";
 
     spec.setValue(c);
-    practicer.set(mob->practicer);
     professions.set(mob->professions);
     religion.set(mob->religion);
     affects.set(mob->affects);
@@ -304,7 +302,6 @@ XMLMobileFactory::compat(mob_index_data *mob)
         }
     }
 
-    mob->practicer.set(practicer);
     mob->professions.set(professions);
     mob->religion.set(religion);
     mob->affects.set(affects);

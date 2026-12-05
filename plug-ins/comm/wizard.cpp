@@ -1529,9 +1529,6 @@ static bool has_nopost(Character *ch)
     if (!victim->ambushing.empty())
         buf << "В засаде на: [" << victim->ambushing << "]" << endl;
     
-    if (npc && !npc->pIndexData->practicer.empty( ))
-        buf << "Обучает: " << npc->pIndexData->practicer.toString( ) << endl;
-
     if (npc && !npc->pIndexData->professions.empty())
         buf << "Доп. классы: " << npc->pIndexData->professions.toString( ) << endl;
 

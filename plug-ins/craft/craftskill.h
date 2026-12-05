@@ -26,7 +26,6 @@ public:
     virtual int getLearned( Character * ) const;
     
     virtual bool canPractice( PCharacter *, std::ostream & ) const;
-    virtual bool canTeach( NPCharacter *, PCharacter *, bool );
     virtual void improve( Character *, bool, Character *victim = NULL, int dam_type = -1, int dam_flags = 0 ) const;
 
     virtual void show( PCharacter *, std::ostream & ) const; 

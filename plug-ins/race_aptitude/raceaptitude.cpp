@@ -81,22 +81,6 @@ MobSkillData *RaceAptitude::getMobSkillData()
 }
 
 
-bool RaceAptitude::canTeach( NPCharacter *mob, PCharacter *ch, bool verbose )
-{
-    if (!mob) {
-        if (verbose)
-            ch->pecho( _("Тебе не с кем практиковаться здесь.") );
-        return false;
-    }
-    
-    if (mob->pIndexData->practicer.isSetAny(getGroups()))
-        return true;
-
-    if (verbose)
-        ch->pecho( _("Ты не можешь практиковать это здесь.") );
-    return false;
-}
-
 void RaceAptitude::show( PCharacter *ch, std::ostream &buf ) const
 {
     buf << print_what(this, ch) << " "

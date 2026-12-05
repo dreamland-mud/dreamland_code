@@ -277,12 +277,6 @@ NMI_GET( MobIndexWrapper, professions, "extra classes on top of the act class fl
     return target->professions.toString( );
 }
 
-NMI_GET( MobIndexWrapper, practicer, "какие группы умений может практиковать (glist или olchelp groups)") 
-{
-    checkTarget( );
-    return target->practicer.toString( );
-}
-
 NMI_GET( MobIndexWrapper, affects, "какие аффекты вешаются при создании (olchelp spell)") 
 {
     checkTarget( );

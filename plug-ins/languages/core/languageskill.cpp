@@ -146,21 +146,6 @@ bool Language::canPractice( PCharacter * ch, std::ostream & ) const
     return available( ch );
 }
 
-bool Language::canTeach( NPCharacter *mob, PCharacter *ch, bool verbose )
-{
-    if (mob && mob->behavior && mob->behavior.getDynamicPointer<Poliglot>( ))
-        return true;
-   
-    if (verbose) { 
-        if (mob)
-            ch->pecho( _("%^C1 отнюдь не полиглот."), mob );
-        else
-            ch->pecho( _("Поищи бродячего монаха.") );
-    }
-
-    return false;
-}
-
 int Language::getAdept( PCharacter *ch ) const
 {
     if (!visible( ch ))
