@@ -462,6 +462,22 @@ double item_res_points_fit(bitstring_t bits, int kind, bitstring_t ownedImm, bit
     return s;
 }
 
+double item_res_vuln_bonus(bitstring_t bits, int kind, bitstring_t vuln, bitstring_t ownedImm, bitstring_t ownedRes)
+{
+    if (kind != 0 && kind != 1)
+        return 0;
+
+    double s = 0;
+    for (auto const &rv: res_values) {
+        if (!(bits & rv.mask) || !(vuln & rv.mask))
+            continue;
+        if ((ownedImm | ownedRes) & rv.mask)
+            continue;                    // already cancelled outside this item
+        s += res_column(rv, kind) * 0.5;
+    }
+    return s;
+}
+
 double item_fit_stat(int base, int delta, int cap)
 {
     int before = URANGE(MIN_STAT, base, cap);

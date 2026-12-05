@@ -4904,6 +4904,11 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
             s += item_res_points_fit( bits, kind, w.heldImm, w.heldRes ) * w.mitScale;
         else if (kind >= 0)
             s += ga_resValue( bits, kind ) * w.mitScale;
+        // A resist that cancels the char's own vuln removes more than a plain one. The
+        // worn baseline gets it too (no held set there): it can only shrink a delta.
+        if (kind >= 0 && target != 0 && w.charVuln != 0)
+            s += item_res_vuln_bonus( bits, kind, w.charVuln,
+                                      held ? w.heldImm : 0, held ? w.heldRes : 0 ) * w.mitScale;
         // Keyed by table and bits, so the render can name them via .tables.X.messages.
         const char *tab = ft == &affect_flags ? "affect_flags" : ft == &detect_flags ? "detect_flags"
                         : kind == 0 ? "res_flags" : kind == 1 ? "imm_flags" : kind == 2 ? "vuln_flags" : 0;
@@ -6701,6 +6706,17 @@ static void ga_permaResist( Character *target, bitstring_t &imm, bitstring_t &re
     }
 }
 
+// Elements the char is vulnerable to: race, every current affect and worn gear (the
+// live vuln_flags), plus the vampire form's vulns even out of form, since the form is
+// how a vampire fights (bits as in dreamland_fenia/skillcommand/vampire/run).
+static bitstring_t ga_charVuln( Character *target )
+{
+    bitstring_t vuln = target->vuln_flags | target->getRace( )->getVuln( ).getValue( );
+    if (target->getProfession( )->getName( ) == "vampire")
+        vuln |= IMM_LIGHT | IMM_HOLY | IMM_SILVER;
+    return vuln;
+}
+
 // affect_flags and imm/res bits an item grants: prototype affects, plus the instance's
 // own when there is one (a worn item, or a rolled item the char carries).
 static void ga_grantBits( obj_index_data *pObj, ::Object *inst,
@@ -6800,6 +6816,7 @@ static void ga_itemContext( Character *target, int mySlot, ::Object *self, bool 
 
     w.heldFlags = ga_permaFlags( target );
     ga_permaResist( target, w.heldImm, w.heldRes );
+    w.charVuln = ga_charVuln( target );
     for (::Object *wo = target->carrying; wo; wo = wo->next_content) {
         if (wo == self || wo->wear_loc == wear_none)
             continue;
@@ -6900,6 +6917,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     // (fight_core/itemmodel.cpp item_weights). Melee values weapon output like its
     // damroll; a caster well under it.
     item_weights( w, w.caster, target->getRealLevel( ) );
+    w.charVuln = ga_charVuln( target );
     ga_poolScales( target, w );
     w.dr *= ga_formDamrollMult( target );
     ga_modelHitroll( target, w );

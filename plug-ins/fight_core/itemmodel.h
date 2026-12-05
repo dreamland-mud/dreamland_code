@@ -37,6 +37,9 @@ struct ItemWeights {
     // imm/res bits the char already has (race + perma affects + worn gear outside the
     // candidate's slot), for the "already have it" clause (decision 6). Model only.
     bitstring_t heldImm = 0, heldRes = 0;
+    // Elements the char is vulnerable to (race, affects, vampire form), so a resist or
+    // immunity that cancels the vuln is priced at what it really removes. Sage-only.
+    bitstring_t charVuln = 0;
     // One swing of the char's wielded weapon in points, for a non-weapon item's
     // combathits. -1 = no usable weapon. Sage-only.
     double curWeaponSwing = -1.0;
@@ -144,6 +147,12 @@ double item_res_points(bitstring_t bits, int kind);
  *  over an owned resist is worth the difference. ownedImm/ownedRes are the char's
  *  flags WITHOUT the item being replaced. Vulns keep their base unless immune. */
 double item_res_points_fit(bitstring_t bits, int kind, bitstring_t ownedImm, bitstring_t ownedRes);
+
+/** Extra points for a resist/immunity (kind 0/1) on an element the char is vulnerable
+ *  to and holds no resist or immunity for outside this item. Vuln adds half the damage
+ *  and resist + vuln resolve to normal (immunity.cpp), so cancelling it removes half the
+ *  base damage where a plain resist removes a third: the bonus is half the base price. */
+double item_res_vuln_bonus(bitstring_t bits, int kind, bitstring_t vuln, bitstring_t ownedImm, bitstring_t ownedRes);
 
 /*
  * Combat-effect model (decisions 8, 9, 12, 15). The reference player comes from
