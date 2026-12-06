@@ -197,6 +197,15 @@ double item_fit_stat(int base, int delta, int cap);
 /** The char knows this spell/skill, so a gear copy of its buff is worth 10%. */
 bool item_fit_self_cast(Character *ch, const char *skillName);
 
+/** Sanctuary, stardust and dark shroud are one shield: the spell code refuses any of
+ *  them while another is up (sanctuary checkActors), and damage.cpp protectSanctuary
+ *  applies only one. */
+bool item_is_shield_spell(const char *spell);
+
+/** The char can raise some shield of that family itself, one its alignment lets work:
+ *  a gear shield of any kind is then worth 10%. */
+bool item_shield_self_cast(Character *ch, const ItemSelfCast &selfCast);
+
 /** Landed share of weapon dice at the char's skill: (20 + skill%) / 100. */
 double item_fit_weapon_skill(Character *ch, int weaponSn);
 

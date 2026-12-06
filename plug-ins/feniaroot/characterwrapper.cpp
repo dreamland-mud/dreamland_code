@@ -4279,9 +4279,14 @@ static bool ga_vnumListed( const char *key, int vnum )
 // without this a transform amulet scored nothing. A worn spell the
 // char can cast itself is worth 10%, as for the item flags (ga_canSelfCast); one
 // the char's alignment shuts off (shared.spell_align) is worth nothing.
+// A shield (sanctuary, stardust, dark shroud) is one boon: 0 when the char holds one
+// outside this slot, 10% when it can raise any of them itself.
 static bool ga_canSelfCast( Character *target, const char *name );
+static double ga_shieldWornM( Character *target, const char *shield, double worn,
+                              bool shieldHeld, const ItemSelfCast &selfCast );
 
-static double ga_triggerSpellsM( obj_index_data *pObj, Character *target )
+static double ga_triggerSpellsM( obj_index_data *pObj, Character *target,
+                                 bool shieldHeld, const ItemSelfCast &selfCast )
 {
     if (pObj == 0)
         return 0;
@@ -4297,6 +4302,10 @@ static double ga_triggerSpellsM( obj_index_data *pObj, Character *target )
             DLString name = v.asString( );
             if (name.compare( 0, 6, "grant:" ) == 0)
                 m += std::max( 0.0, magic_spell_grant( name.substr( 6 ) ) );
+            else if (item_is_shield_spell( name.c_str( ) ))
+                m += ga_shieldWornM( target, name.c_str( ),
+                                     std::max( 0.0, magic_spell_worn( name ) ),
+                                     shieldHeld, selfCast );
             else {
                 double worn = std::max( 0.0, magic_spell_worn( name ) )
                             * item_fit_spell( target, name.c_str( ) );
@@ -4567,6 +4576,64 @@ static bool ga_clericCanCompound( Character *target, ::Object *o )
 static bool ga_canSelfCast( Character *target, const char *name )
 {
     return item_fit_self_cast( target, name );
+}
+
+// A vampire's sun protection, in M (shared.vampire_sun_m). Only dark shroud keeps
+// the sun off (is_bright_for_vampire), and any other shield blocks it: sanctuary
+// checkActors refuses dark shroud while a sanctuary bit or stardust is up. A worn
+// dark shroud adds it, unless the char holds a shield already (another one blocks
+// the shroud, the same one covers the sun) or casts dark shroud itself (10%).
+// A sanctuary or stardust source costs it when the vampire keeps a shroud up now,
+// or could cast one with no other shield in the way.
+static double ga_vampireSunM( Character *target, const char *shield, bool shieldHeld,
+                              const ItemSelfCast &selfCast )
+{
+    if (target == 0 || target->getProfession( )->getName( ) != "vampire")
+        return 0;
+    if (item_fit_spell( target, "dark shroud" ) <= 0)
+        return 0;
+    double m = item_value( "shared", "vampire_sun_m", 1.0 );
+    bool canShroud = selfCast( "dark shroud" );
+    if (strcmp( shield, "dark shroud" ) == 0) {
+        if (shieldHeld)
+            return 0;
+        return canShroud ? m * 0.1 : m;
+    }
+    if (target->isAffected( gsn_dark_shroud ) || (canShroud && !shieldHeld))
+        return -m;
+    return 0;
+}
+
+// A worn shield spell (trigger_spells or a generated worn buff), in M: the spell's
+// worn price under the shield family rule, plus the vampire's sun term.
+static double ga_shieldWornM( Character *target, const char *shield, double worn,
+                              bool shieldHeld, const ItemSelfCast &selfCast )
+{
+    double m = worn * item_fit_spell( target, shield );
+    if (shieldHeld)
+        m = 0;
+    else if (item_shield_self_cast( target, selfCast ))
+        m *= 0.1;
+    return m + ga_vampireSunM( target, shield, shieldHeld, selfCast );
+}
+
+// AFF_SANCTUARY in a held set stands for any shield: a worn item that casts stardust
+// or dark shroud (trigger_spells, a generated worn buff) holds the family too.
+static bitstring_t ga_itemShieldBit( obj_index_data *pObj, ::Object *inst )
+{
+    if (inst != 0 && item_is_shield_spell( inst->getProperty( "wornbuff" ).c_str( ) ))
+        return AFF_SANCTUARY;
+    if (pObj == 0)
+        return 0;
+    const Json::Value &map = item_value_object( "shared", "trigger_spells" );
+    if (!map.isObject( ))
+        return 0;
+    const Json::Value &list = map[DLString( pObj->vnum ).c_str( )];
+    if (list.isArray( ))
+        for (auto const &v: list)
+            if (v.isString( ) && item_is_shield_spell( v.asCString( ) ))
+                return AFF_SANCTUARY;
+    return 0;
 }
 
 // Value of an affect_flags bitvector (sanctuary/haste/stealth; negatives are
@@ -5004,6 +5071,11 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
             bitstring_t restBits = bits & ~mitBits;
             if (mitBits != 0)
                 s += item_flag_points( mitBits, w.caster, target, heldF, itemLevel, selfCast ) * w.mitScale;
+            if (IS_SET( mitBits, AFF_SANCTUARY ) && target != 0) {
+                double sun = ga_vampireSunM( target, "sanctuary", IS_SET( heldF, AFF_SANCTUARY ), selfCast );
+                if (sun != 0)
+                    s += sun * item_one_m( itemLevel >= 0 ? itemLevel : target->getRealLevel( ), w.caster );
+            }
             if (restBits != 0)
                 s += item_flag_points( restBits, w.caster, target, heldF, itemLevel, selfCast );
             // Haste's dodge (dodge/run +20) under the dex model, held and self-cast the
@@ -5226,9 +5298,28 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
     // scale the price was measured on. Generated items are recognised by measure_m.
     bool generated = inst != 0 && !inst->getProperty( "measure_m" ).empty( );
     double t0 = s;
+    // Shield family gate, the way ga_accumAffect gates the sanctuary bit: held
+    // counts for a candidate, or a worn item with heldOnWorn.
+    bool shieldHeld = (!worn || w.heldOnWorn) && IS_SET( w.heldFlags, AFF_SANCTUARY );
+    ItemSelfCast selfCast = [target, gp]( const char *spell ) {
+        if (gp == 0)
+            return item_fit_self_cast( target, spell );
+        Skill *sk = skillManager->findExisting( spell );
+        return sk != 0 && gp->held( sk );
+    };
     if (generated) {
         DLString buff = inst->getProperty( "wornbuff" );
-        if (!buff.empty( )) {
+        if (item_is_shield_spell( buff.c_str( ) )) {
+            double pts = item_wornbuff_points( buff, inst->level, w.caster );
+            double sun = ga_vampireSunM( target, buff.c_str( ), shieldHeld, selfCast );
+            pts *= item_fit_spell( target, buff.c_str( ) );
+            if (shieldHeld)
+                pts = 0;
+            else if (item_shield_self_cast( target, selfCast ))
+                pts *= 0.1;
+            s += pts + sun * item_one_m( inst->level, w.caster );
+        }
+        else if (!buff.empty( )) {
             double pts = item_wornbuff_points( buff, inst->level, w.caster )
                        * item_fit_spell( target, buff.c_str( ) );
             if (ga_canSelfCast( target, buff.c_str( ) ))
@@ -5236,8 +5327,8 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
             s += pts;
         }
     }
-    double triggerM = ga_triggerSpellsM( pProto, target );
-    if (triggerM > 0)
+    double triggerM = ga_triggerSpellsM( pProto, target, shieldHeld, selfCast );
+    if (triggerM != 0)
         s += triggerM * item_one_m( itemLevel, w.caster );
     ga_note( "worn_buff", s - t0, 0 );
     // Extra flags (noremove, bless, anti_good...) and the material, at the
@@ -7111,6 +7202,7 @@ static void ga_grantBits( obj_index_data *pObj, ::Object *inst,
     take( pObj->affected );
     if (inst != 0)
         take( inst->affected );
+    aff |= ga_itemShieldBit( pObj, inst );
 }
 
 // imm/res bits one item grants through its affects (proto + instance).
@@ -7211,6 +7303,7 @@ static void ga_itemContext( Character *target, int mySlot, ::Object *self, ItemP
         if (slot == mySlot)
             continue;
         ga_itemResist( wo, w.heldImm, w.heldRes );
+        w.heldFlags |= ga_itemShieldBit( wo->pIndexData, wo );
         for (auto &paf: wo->pIndexData->affected)
             if (paf->bitvector.getTable( ) == &affect_flags) {
                 bitstring_t hb = paf->bitvector; w.heldFlags |= hb;
@@ -7618,6 +7711,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
         // Record which affect_flags this worn item grants, keyed by its slot, so the
         // per-candidate redundancy set can exclude a candidate's OWN slot (F1).
         if (flagsOwned) {
+            wornFlagsBySlot[slot] |= ga_itemShieldBit( o->pIndexData, o );
             for (auto &paf: o->pIndexData->affected)
                 if (paf->bitvector.getTable( ) == &affect_flags) {
                     bitstring_t hb = paf->bitvector; wornFlagsBySlot[slot] |= hb;
