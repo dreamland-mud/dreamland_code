@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <map>
+#include <cstring>
 #include <jsoncpp/json/json.h>
 
 #include "itemmodel.h"
@@ -391,7 +392,10 @@ double item_flag_points(bitstring_t bits, bool caster, Character *target, bitstr
         // A boon whose effect the char's alignment shuts off is worth nothing.
         if (base > 0 && fv.spell != 0)
             base *= item_fit_spell(target, fv.spell);
-        if (fv.spell != 0 && target != 0 && selfCast(fv.spell))
+        bool own = fv.spell != 0 && target != 0
+                   && (item_is_shield_spell(fv.spell) ? item_shield_self_cast(target, selfCast)
+                                                      : selfCast(fv.spell));
+        if (own)
             s += base * 0.1;
         else
             s += base;
@@ -515,6 +519,28 @@ bool item_fit_self_cast(Character *ch, const char *skillName)
         return false;
     Skill *sk = skillManager->findExisting(skillName);
     return sk != 0 && sk->available(ch);
+}
+
+static const char *shield_spells[] = { "sanctuary", "stardust", "dark shroud" };
+
+bool item_is_shield_spell(const char *spell)
+{
+    if (spell == 0)
+        return false;
+    for (auto const name: shield_spells)
+        if (strcmp(spell, name) == 0)
+            return true;
+    return false;
+}
+
+bool item_shield_self_cast(Character *ch, const ItemSelfCast &selfCast)
+{
+    if (ch == 0)
+        return false;
+    for (auto const name: shield_spells)
+        if (item_fit_spell(ch, name) > 0 && selfCast(name))
+            return true;
+    return false;
 }
 
 double item_fit_weapon_skill(Character *ch, int weaponSn)
