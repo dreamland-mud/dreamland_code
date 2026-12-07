@@ -79,13 +79,17 @@ DLString DefaultDesire::showDots(PCharacter *ch) const
     return dots.str();
 }
 
+int DefaultDesire::getPercent( PCharacter *ch ) const
+{
+    int current = ch->desires[getIndex( )];
+    return URANGE(0, current * 100 / maxValue, 100);
+}
+
 /** Display current desire status as X%. */
 DLString DefaultDesire::showPercent(PCharacter *ch) const
 {
     ostringstream buf;
-    int current = ch->desires[getIndex( )];
-    int progress = current * 100 / maxValue;
-    progress = URANGE(0, progress, 100);
+    int progress = getPercent(ch);
 
     char color = progress <= 40 ? 'R' : progress <= 70 ? 'Y' : 'G';
 

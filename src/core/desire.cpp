@@ -71,6 +71,11 @@ bool Desire::isFull( PCharacter * ) const
     return false;
 }
 
+int Desire::getPercent( PCharacter * ) const
+{
+    return -1;
+}
+
 /*-------------------------------------------------------------------
  * DesireManager
  *------------------------------------------------------------------*/
