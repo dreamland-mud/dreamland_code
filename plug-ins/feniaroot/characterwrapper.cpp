@@ -5215,7 +5215,12 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         int base = rawStat[k] - (worn ? statDelta[k] : 0);
         double pts = ga_statPoints( w, k, base, statDelta[k], capStat[k] );
         static const char *statKey[6] = { "str", "int", "wis", "dex", "con", "cha" };
-        ga_note( statKey[k], pts, statDelta[k] );
+        // A main stat the cap prices at zero still files its raw change: the
+        // sage's line names a lost point even when it is worth nothing here.
+        if (pts == 0 && k < 5 && ga_terms != 0)
+            (*ga_terms)[statKey[k]].raw += statDelta[k];
+        else
+            ga_note( statKey[k], pts, statDelta[k] );
         s += pts;
     }
     // Weapons: the affect loop above already counted a weapon's damroll/hitroll
