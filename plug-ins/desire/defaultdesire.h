@@ -44,6 +44,7 @@ public:
 
     virtual bool canEat( PCharacter * );
     virtual bool isFull( PCharacter * ) const;
+    virtual int getPercent( PCharacter * ) const;
 
 
 protected:

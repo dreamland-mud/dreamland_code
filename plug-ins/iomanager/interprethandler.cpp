@@ -41,8 +41,10 @@
 
 #include "def.h"
 #include "l10n.h"
+#include "desire.h"
 
 LIQ(none);
+DESIRE(bloodlust);
 
 GSN(berserk);
 GSN(frenzy);
@@ -312,6 +314,15 @@ void InterpretHandler::normalPrompt( Character *ch )
 
         case 'n' :
             out << ch->seeName( ch );
+            break;
+
+        case 'f' :
+            // A vampire's bloodlust meter; nothing for everyone else.
+            if (pch && desire_bloodlust->applicable( pch )) {
+                int percent = desire_bloodlust->getPercent( pch );
+                if (percent >= 0)
+                    out << percent << "%";
+            }
             break;
 
         case 'y' :

@@ -46,6 +46,9 @@ public:
     // True when this desire is at its cap, so drinking/eating for it is wasted.
     virtual bool isFull( PCharacter * ) const;
 
+    // How full this desire is, 0..100, or -1 when it has no meter.
+    virtual int getPercent( PCharacter * ) const;
+
 protected:
     DLString name;
 };
