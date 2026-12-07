@@ -4073,6 +4073,9 @@ struct GAWeights : public ItemWeights {
     double evadeAcc = 0;       // reference attacker accuracy; 0 = no evasion term
     int    evadeLevel = 0;
     double hasteDodge = 0;     // haste's dodge in points, added to the haste bit
+    // What the char owns with no gear at all (permanent affects, race imm/res, the
+    // vampire form): the "already have it" floor a WORN item is priced against too.
+    bitstring_t permaFlags = 0, permaImm = 0, permaRes = 0;
 };
 
 struct GACand {
@@ -5053,10 +5056,14 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
     bitstring_t bits = af.bitvector;
     if (ft != 0 && bits != 0) {
         double f0 = s;
-        // Redundancy discount applies to a CANDIDATE only (worn ? 0): never dock the
-        // worn baseline, so a gear delta can only ever shrink, never inflate. The
-        // percentile's flag-once totals opt in for worn items via heldOnWorn.
+        // Redundancy discount: a CANDIDATE is priced against everything the char owns
+        // outside its slot (heldFlags/Imm/Res), a worn item only against the gear-free
+        // floor (permaFlags/Imm/Res), so a delta never shows a flag the char keeps
+        // anyway as lost. The percentile's flag-once totals opt in for worn items via
+        // heldOnWorn.
         bool held = !worn || w.heldOnWorn;
+        bitstring_t ownImm = held ? w.heldImm : w.permaImm;
+        bitstring_t ownRes = held ? w.heldRes : w.permaRes;
         int kind = ft == &res_flags ? 0 : ft == &imm_flags ? 1 : ft == &vuln_flags ? 2 : -1;
         ItemSelfCast selfCast = [target, grants]( const char *spell ) {
             if (grants == 0)
@@ -5067,7 +5074,7 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
         // Mitigation (resists, sanctuary, protection) is priced in shares of incoming
         // damage for a mitigation_ref_hp char: w.mitScale lifts it for a bigger pool.
         if (ft == &affect_flags) {
-            bitstring_t heldF = held ? w.heldFlags : 0;
+            bitstring_t heldF = held ? w.heldFlags : w.permaFlags;
             bitstring_t mitBits = bits & (AFF_SANCTUARY | AFF_PROTECT_EVIL | AFF_PROTECT_GOOD);
             bitstring_t restBits = bits & ~mitBits;
             if (mitBits != 0)
@@ -5088,15 +5095,13 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
             s += item_detect_points( bits, w.caster, target, selfCast );
         // A resist the char already owns outside this slot adds nothing
         // (decision 6). Same gate as heldFlags: candidates, or worn with heldOnWorn.
-        else if (kind >= 0 && held && target != 0)
-            s += item_res_points_fit( bits, kind, w.heldImm, w.heldRes ) * w.mitScale;
+        else if (kind >= 0 && target != 0)
+            s += item_res_points_fit( bits, kind, ownImm, ownRes ) * w.mitScale;
         else if (kind >= 0)
             s += ga_resValue( bits, kind ) * w.mitScale;
-        // A resist that cancels the char's own vuln removes more than a plain one. The
-        // worn baseline gets it too (no held set there): it can only shrink a delta.
+        // A resist that cancels the char's own vuln removes more than a plain one.
         if (kind >= 0 && target != 0 && w.charVuln != 0)
-            s += item_res_vuln_bonus( bits, kind, w.charVuln,
-                                      held ? w.heldImm : 0, held ? w.heldRes : 0 ) * w.mitScale;
+            s += item_res_vuln_bonus( bits, kind, w.charVuln, ownImm, ownRes ) * w.mitScale;
         // Keyed by table and bits, so the render can name them via .tables.X.messages.
         const char *tab = ft == &affect_flags ? "affect_flags" : ft == &detect_flags ? "detect_flags"
                         : kind == 0 ? "res_flags" : kind == 1 ? "imm_flags" : kind == 2 ? "vuln_flags" : 0;
@@ -5304,9 +5309,9 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
     // scale the price was measured on. Generated items are recognised by measure_m.
     bool generated = inst != 0 && !inst->getProperty( "measure_m" ).empty( );
     double t0 = s;
-    // Shield family gate, the way ga_accumAffect gates the sanctuary bit: held
-    // counts for a candidate, or a worn item with heldOnWorn.
-    bool shieldHeld = (!worn || w.heldOnWorn) && IS_SET( w.heldFlags, AFF_SANCTUARY );
+    // Shield family gate, the way ga_accumAffect gates the sanctuary bit: the held set
+    // for a candidate (or a worn item with heldOnWorn), the gear-free floor otherwise.
+    bool shieldHeld = IS_SET( (!worn || w.heldOnWorn) ? w.heldFlags : w.permaFlags, AFF_SANCTUARY );
     ItemSelfCast selfCast = [target, gp]( const char *spell ) {
         if (gp == 0)
             return item_fit_self_cast( target, spell );
@@ -6165,6 +6170,8 @@ static void ga_grantBestWeapons( Character *target, int level, std::map<int, int
             if (IS_SET( pObj->extra_flags, ITEM_ANTI_GOOD )    && IS_GOOD( target ))    continue;
             if (IS_SET( pObj->extra_flags, ITEM_ANTI_NEUTRAL ) && IS_NEUTRAL( target )) continue;
             if (badMaterials != 0 && material_is_typed( pObj->material.c_str( ), badMaterials ))
+                continue;
+            if (material_silver_forbidden( target, pObj->material.c_str( ) ))
                 continue;
             int ml = target->getModifyLevel( );
             if (pObj->limit > 0 && (ml > pObj->level + 20 || ml < pObj->level - 3))
@@ -7154,11 +7161,27 @@ static void ga_dexSetup( Character *target, GAWeights &w )
     }
 }
 
-// Permanent (duration < 0) affect_flags: the slot-independent floor of heldFlags.
-// Temp spell buffs excluded.
+// The vampire form's bits, as dreamland_fenia/skillcommand/vampire/run sets them. The
+// form is how a vampire fights, so the sage counts them as the char's own, in form or
+// not, once the char can take the form. res/imm/vuln share bit positions.
+static void ga_vampireForm( Character *target, bitstring_t &aff, bitstring_t &imm,
+                            bitstring_t &res, bitstring_t &vuln )
+{
+    aff = imm = res = vuln = 0;
+    if (target->getProfession( )->getName( ) != "vampire" || !item_fit_self_cast( target, "vampire" ))
+        return;
+    aff  = AFF_HASTE | AFF_INFRARED | AFF_BERSERK | AFF_FLYING | AFF_SWIM;
+    imm  = IMM_NEGATIVE | IMM_CHARM | IMM_DISEASE;
+    res  = IMM_POISON | IMM_COLD;
+    vuln = IMM_LIGHT | IMM_HOLY | IMM_SILVER;
+}
+
+// Permanent (duration < 0) affect_flags plus the vampire form's: the slot-independent
+// floor of heldFlags. Temp spell buffs excluded.
 static bitstring_t ga_permaFlags( Character *target )
 {
-    bitstring_t perma = 0;
+    bitstring_t perma, fImm, fRes, fVuln;
+    ga_vampireForm( target, perma, fImm, fRes, fVuln );
     for (auto &paf: target->affected)
         if (paf->duration < 0 && paf->bitvector.getTable( ) == &affect_flags) {
             bitstring_t hb = paf->bitvector; perma |= hb;
@@ -7166,11 +7189,14 @@ static bitstring_t ga_permaFlags( Character *target )
     return perma;
 }
 
-// imm/res the char owns regardless of gear: race + permanent affects (decision 6 floor).
+// imm/res the char owns regardless of gear: race + permanent affects + the vampire
+// form (decision 6 floor).
 static void ga_permaResist( Character *target, bitstring_t &imm, bitstring_t &res )
 {
-    imm = target->getRace( )->getImm( ).getValue( );
-    res = target->getRace( )->getRes( ).getValue( );
+    bitstring_t fAff, fImm, fRes, fVuln;
+    ga_vampireForm( target, fAff, fImm, fRes, fVuln );
+    imm = target->getRace( )->getImm( ).getValue( ) | fImm;
+    res = target->getRace( )->getRes( ).getValue( ) | fRes;
     for (auto &paf: target->affected) {
         if (paf->duration >= 0)
             continue;
@@ -7181,14 +7207,12 @@ static void ga_permaResist( Character *target, bitstring_t &imm, bitstring_t &re
 }
 
 // Elements the char is vulnerable to: race, every current affect and worn gear (the
-// live vuln_flags), plus the vampire form's vulns even out of form, since the form is
-// how a vampire fights (bits as in dreamland_fenia/skillcommand/vampire/run).
+// live vuln_flags), plus the vampire form's vulns even out of form.
 static bitstring_t ga_charVuln( Character *target )
 {
-    bitstring_t vuln = target->vuln_flags | target->getRace( )->getVuln( ).getValue( );
-    if (target->getProfession( )->getName( ) == "vampire")
-        vuln |= IMM_LIGHT | IMM_HOLY | IMM_SILVER;
-    return vuln;
+    bitstring_t fAff, fImm, fRes, fVuln;
+    ga_vampireForm( target, fAff, fImm, fRes, fVuln );
+    return target->vuln_flags | target->getRace( )->getVuln( ).getValue( ) | fVuln;
 }
 
 // affect_flags and imm/res bits an item grants: prototype affects, plus the instance's
@@ -7284,6 +7308,8 @@ static void ga_charWeights( Character *target, ItemProfile profile, GAWeights &w
 {
     item_weights( w, profile, target->getRealLevel( ) );
     w.charVuln = ga_charVuln( target );
+    w.permaFlags = ga_permaFlags( target );
+    ga_permaResist( target, w.permaImm, w.permaRes );
     ga_poolScales( target, w );
     w.dr *= ga_formDamrollMult( target );
     ga_modelHitroll( target, w );
@@ -7857,6 +7883,8 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
             continue;
         // Cold iron pins a faery down (no blink): never advise iron or steel to one
         // whose race, permanent affects or worn gear give no iron res/imm.
+        if (material_silver_forbidden( target, pObj->material.c_str( ) ))
+            continue;
         if (material_cold_iron_pins( target, pObj->material.c_str( ), immAll, resAll ))
             continue;
 
@@ -8050,6 +8078,8 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
         if (IS_SET(o->extra_flags, ITEM_ANTI_GOOD)    && IS_GOOD(target))    continue;
         if (IS_SET(o->extra_flags, ITEM_ANTI_NEUTRAL) && IS_NEUTRAL(target)) continue;
         if (badMaterials != 0 && material_is_typed( o->getMaterial( ).c_str( ), badMaterials ))
+            continue;
+        if (material_silver_forbidden( target, o->getMaterial( ).c_str( ) ))
             continue;
         if (material_cold_iron_pins( target, o->getMaterial( ).c_str( ), immAll, resAll ))
             continue;
