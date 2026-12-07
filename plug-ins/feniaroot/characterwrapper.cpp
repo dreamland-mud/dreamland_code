@@ -4082,6 +4082,7 @@ struct GACand {
     double score;
     double obtain;    // 0..1 obtainability
     double value;     // gap * obtain (filled for the 'optimal' ranking)
+    double setShare = 0; // set-completion share counted into the shown gain
     GAAcq  acq;       // how the sage says to get it
     bool   present;   // the acquisition route is actionable now. Only a limited item
                       // (limit>0) can be false: unlimited gear always repops. false ->
@@ -8498,13 +8499,25 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     }
     // Nudge the chase toward completing a worth-it set: a member filling a slot the
     // char has not filled yet earns a share of the completion bonus, so "grab the
-    // last set piece" outranks a marginal individual swap.
-    for (auto &c: cands)
+    // last set piece" outranks a marginal individual swap. The share counts against
+    // the gap: a piece that loses more than its share is never offered.
+    for (auto &c: cands) {
+        double share = 0;
         for (auto &cs: claimedSets) {
             GASet &g = gaSets[cs.first];
             if (c.pObj->behaviors.isSet( cs.first ) && (g.wornSlots & c.slot) == 0)
-                c.value += (g.vset / (g.total > 0 ? g.total : 1)) * c.obtain;
+                share += g.vset / (g.total > 0 ? g.total : 1);
         }
+        if (share <= 0)
+            continue;
+        c.setShare = share;
+        bool fills; int rv;
+        double gap = c.score - gaBar( c.slot, fills, rv );
+        if (gap >= GA_MIN_GAIN)
+            c.value += share * c.obtain;
+        else if (gap + share >= GA_MIN_GAIN)
+            c.value = (gap + share) * c.obtain;
+    }
     // General advice (not a slot browse): merge in the second-copy FILLS. A ring/
     // neck/wrist the char already wears can fill an empty twin position -- the same
     // upgrade "service advice <slot>" surfaces. Score it as a fill (bar 0, so value =
@@ -8992,7 +9005,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
         optSlot[byOpt[k].slot] = byOpt[k].score;
         bool optFills; int optReplace;
         double optBar = gaBar( byOpt[k].slot, optFills, optReplace );
-        double optGain = byOpt[k].score - optBar;
+        double optGain = byOpt[k].score - optBar + byOpt[k].setShare;
         optimal->push_back( ga_buildEntry( byOpt[k], msm, chLevel, isVampire, pathCache, optGain, optFills, optReplace ) );
         nOpt++;
     }
