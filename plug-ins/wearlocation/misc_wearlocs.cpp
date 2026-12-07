@@ -396,13 +396,15 @@ int WieldWearloc::canWear( Character *ch, Object *obj, int flags )
         wear_shield->remove( shield, F_WEAR_VERBOSE );
     }
 
+    // Charmed mobs obey the player's rule: an ordered pet can't hold a
+    // two-hander next to an off-hand weapon. Other mobs keep the reset leeway.
     if (IS_WEAPON_STAT(obj, WEAPON_TWO_HANDS)
-        && !ch->is_npc( )
+        && (!ch->is_npc( ) || IS_CHARMED(ch))
         && ((ch->getRace( )->getSize( ) < SIZE_LARGE && wear_shield->find( ch ))
             || (ch->getRace( )->getSize( ) < SIZE_HUGE && wear_second_wield->find( ch ))))
     {
         if (IS_SET(flags, F_WEAR_VERBOSE)) {
-            ch->pecho(_("Чтобы вооружиться этим, у тебя должны быть свободны обе руки."));
+            echo_master(ch, _("Чтобы вооружиться этим, у тебя должны быть свободны обе руки."));
             ch->recho(_("%1$^C1 пытается вооружиться %2$O4, но %1$P3 не хватает обеих свободных рук."), ch, obj);
         }
         return RC_WEAR_LARGE;

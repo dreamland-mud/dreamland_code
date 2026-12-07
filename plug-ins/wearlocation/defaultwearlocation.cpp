@@ -370,6 +370,12 @@ bool DefaultWearlocation::canEquip( Character *ch, Object *obj )
         ch->recho(_("%1$^C1 безуспешно пытается надеть %2$O4."), ch, obj);
         return false;    
     }
+
+    if (material_silver_forbidden( ch, obj )) {
+        echo_master(ch, _("Ты не сможешь надеть %O4: серебро жжет кожу вампира."), obj);
+        ch->recho(_("%1$^C1 отдергивает руки от %2$O2, будто от раскаленного железа."), ch, obj);
+        return false;
+    }
   
     if (!obj_owner_enforce( obj, ch ))
         return false;
