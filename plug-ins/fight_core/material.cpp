@@ -32,6 +32,7 @@ void material_t::fromJson(const Json::Value &value)
 }
 
 PROF(druid);
+PROF(vampire);
 RACE(faery);
 
 json_vector<material_t> material_table;
@@ -71,6 +72,24 @@ static void
 material_parse( Object *obj,  vector<const material_t *> &result )
 {
     material_parse(obj->getMaterial().c_str(), result);
+}
+
+/** Silver refuses a vampire: the class can't put on anything with silver in
+ *  its material list. Refusal message lives in DefaultWearlocation::canEquip.
+ */
+bool material_silver_forbidden( Character *ch, Object *obj )
+{
+    if (ch->getProfession( ) != prof_vampire)
+        return false;
+
+    vector<const material_t *> result;
+    material_parse( obj->getMaterial( ).c_str( ), result );
+
+    for (auto &mat: result)
+        if (mat->name == "silver")
+            return true;
+
+    return false;
 }
 
 bool material_cold_iron_pins( Character *ch, const char *materials, bitstring_t imm, bitstring_t res )

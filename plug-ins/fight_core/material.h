@@ -15,6 +15,8 @@ bool material_is_typed( const char *, int );
 
 /** Material types this character can never wear or wield, e.g. metal for druids. */
 int material_types_forbidden( Character * );
+/** True when ch is a vampire and obj has silver in its material list. */
+bool material_silver_forbidden( Character *ch, Object *obj );
 
 /** Would iron or steel among these materials pin this char down? A mortal faery
  *  wearing or wielding cold iron can't blink, unless imm/res (the char's imm_flags /
