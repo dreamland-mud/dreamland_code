@@ -79,11 +79,16 @@ material_parse( Object *obj,  vector<const material_t *> &result )
  */
 bool material_silver_forbidden( Character *ch, Object *obj )
 {
+    return material_silver_forbidden( ch, obj->getMaterial( ).c_str( ) );
+}
+
+bool material_silver_forbidden( Character *ch, const char *materials )
+{
     if (ch->getProfession( ) != prof_vampire)
         return false;
 
     vector<const material_t *> result;
-    material_parse( obj->getMaterial( ).c_str( ), result );
+    material_parse( materials, result );
 
     for (auto &mat: result)
         if (mat->name == "silver")
