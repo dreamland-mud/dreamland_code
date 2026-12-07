@@ -405,7 +405,7 @@ int WieldWearloc::canWear( Character *ch, Object *obj, int flags )
     {
         if (IS_SET(flags, F_WEAR_VERBOSE)) {
             echo_master(ch, _("Чтобы вооружиться этим, у тебя должны быть свободны обе руки."));
-            ch->recho(_("%1$^C1 пытается вооружиться %2$O4, но %1$P3 не хватает обеих свободных рук."), ch, obj);
+            ch->recho(_("%1$^C1 пытается вооружиться %2$O5, но %1$P3 не хватает обеих свободных рук."), ch, obj);
         }
         return RC_WEAR_LARGE;
     }
