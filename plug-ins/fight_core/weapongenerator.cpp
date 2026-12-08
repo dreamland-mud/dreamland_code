@@ -1378,6 +1378,11 @@ DLString WeaponGenerator::findMaterial() const
             continue;
 
         auto withType = materials_by_type(type);
+        // A vampire can't wield silver: pick among the type's other materials.
+        if (pch)
+            withType.erase(std::remove_if(withType.begin(), withType.end(),
+                               [this](const material_t *m) { return material_silver_forbidden(pch, m->name.c_str()); }),
+                           withType.end());
 
         if (!withType.empty())
             materials.push_back(

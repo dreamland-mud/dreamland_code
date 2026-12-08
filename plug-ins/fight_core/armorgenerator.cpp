@@ -335,6 +335,8 @@ bool ArmorGenerator::materialAllowed(const DLString &name) const
     if (pch && material_is_metal(name)
             && IS_SET(material_types_forbidden(pch), MAT_METAL))
         return false;
+    if (pch && material_silver_forbidden(pch, name.c_str()))
+        return false;
 
     for (auto const &m: nounConfig["materials"])
         if (m.asString() == name)
@@ -358,7 +360,7 @@ bool ArmorGenerator::pickNoun()
     const Json::Value &configs = armor_names[slot];
     vector<Json::ArrayIndex> allowed;
 
-    // A druid never gets a noun that only comes in metal.
+    // A druid never gets a noun that only comes in metal, a vampire one only in silver.
     for (Json::ArrayIndex i = 0; i < configs.size(); i++) {
         nounConfig = configs[i];
         if (!defaultMaterial().empty() && materialAllowed(defaultMaterial()))
