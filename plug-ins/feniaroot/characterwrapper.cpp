@@ -5486,6 +5486,29 @@ static double ga_mainSwings( Character *target, std::vector<double> *extra = 0 )
     return swings;
 }
 
+// Shield block bonus of a subclass (Fenia utils/sentinel blockBonus): the record's
+// flat block_bonus while primary fits its weapon rules, plus its phalanx.block_bonus
+// scaled by the phalanx skill when primary is a spear. toBlock adds it to both the
+// chance and its 70 cap. The shield half of the weapon rules is the build's own
+// question (pShield only counts where a shield is in it).
+static int ga_blockBonus( Character *target, ::Object *primary )
+{
+    const Json::Value &rules = subclass_rules( target );
+    if (!rules.isObject( ) || !rules["block_bonus"].isNumeric( ))
+        return 0;
+    if (primary == 0 || primary->item_type != ITEM_WEAPON
+        || !subclass_weapon_fits( rules, primary ))
+        return 0;
+    int bonus = rules["block_bonus"].asInt( );
+    const Json::Value &ph = rules["phalanx"];
+    Skill *sk = skillManager->findExisting( "phalanx" );
+    if (ph.isObject( ) && ph["block_bonus"].isNumeric( ) && sk != 0
+        && sk->usable( target, false ) && sk->getLearned( target ) >= 2
+        && get_weapon_class( primary ) == WEAPON_SPEAR)
+        bonus += ph["block_bonus"].asInt( ) * sk->getEffective( target ) / 100;
+    return bonus;
+}
+
 static GAOffhand ga_offhandModel( Character *target, const GAWeights &w, ::Object *primary )
 {
     GAOffhand om;
@@ -5550,7 +5573,8 @@ static GAOffhand ga_offhandModel( Character *target, const GAWeights &w, ::Objec
     Skill *sb = skillManager->findExisting( "shield block" );
     if (sb != 0 && sb->getEffective( target ) > 1) {
         // skillcommand/shield block/run toBlock: 50% of skill scaled by class
-        // (caster 60, agile 80, hybrid 90, melee 110), +2 per level of bonus, 5..70.
+        // (caster 60, agile 80, hybrid 90, melee 110), +2 per level of bonus, 5..70,
+        // a sentinel's block bonus on the chance and the cap alike (ga_blockBonus).
         // The attacker's weapon factor is left out: it depends on who swings.
         const Flags &pf = target->getProfession( )->getFlags( target );
         int mult = 100;
@@ -5563,7 +5587,9 @@ static GAOffhand ga_offhandModel( Character *target, const GAWeights &w, ::Objec
         else if (pf.isSet( PROF_MELEE ))
             mult = 110;
         int c = sb->getEffective( target ) * 50 / 100 * mult / 100;
-        c = URANGE( 5, c + std::min( 15, 2 * skill_level_bonus( *sb, target ) ), 70 );
+        int bonus = ga_blockBonus( target, primary );
+        c = URANGE( 5, c + std::min( 15, 2 * skill_level_bonus( *sb, target ) ) + bonus,
+                    70 + bonus );
         om.pShield = om.reach * ga_pct( c );
     }
     Skill *cb = skillManager->findExisting( "cross block" );
