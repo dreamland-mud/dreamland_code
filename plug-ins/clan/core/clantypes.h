@@ -112,8 +112,9 @@ public:
     
     inline bool hasItem( ) const;
     /** The relic on its altar. fNotify: fire the global onClanRelic when the
-     *  clan regains its power. The boot and plugin-load rescan of the altars
-     *  passes false: it restores a state, nothing changed in the world. */
+     *  clan regains its power. The plugin-load rescan of existing altars
+     *  passes false: it restores a state, nothing changed in the world.
+     *  A newly created altar (ClanArea::createAltar, also at boot) notifies. */
     void setItem( Object *, bool fNotify = true );
     /** The relic left its altar: fires onClanRelic when the clan loses power. */
     void unsetItem( Object * );

@@ -26,6 +26,11 @@
 #include "battlerager.h"
 #include "ruler.h"
 #include "knight.h"
+#include "clanarea.h"
+
+#include "area.h"
+#include "room.h"
+#include "objectfactory.h"
 
 TABLE_LOADER(ClanLoader, "clans", "Clan");
 
@@ -64,6 +69,25 @@ public:
                 notice("...clan item [%d] (%lld) for clan %s is elsewhere", 
                         obj->pIndexData->vnum, obj->getID(), clanItem->clan.getName().c_str());
             }
+        }
+
+        // Relics are not saved, and at boot this pass runs before any clan
+        // hall has had its first reset, so it finds no relic. Put every
+        // missing altar in place now, before anyone can log in: otherwise a
+        // clan stays without its relic (and its power) until its hall resets.
+        // ClanArea::update skips a hall whose relic or altar already exists.
+        for (auto &pAreaIndex: areaIndexes) {
+            if (!pAreaIndex->behavior)
+                continue;
+
+            ClanArea::Pointer clanArea = pAreaIndex->behavior.getDynamicPointer<ClanArea>();
+            if (!clanArea
+                || !get_room_instance(clanArea->roomVnum)
+                || !get_obj_index(clanArea->itemVnum)
+                || !get_obj_index(clanArea->altarVnum))
+                continue;
+
+            clanArea->update();
         }
     }
 };
