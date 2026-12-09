@@ -720,6 +720,17 @@ void item_set_spell_tier_fn(ItemSpellTierFn fn)
     spellTierFn = fn;
 }
 
+double item_override_level_scale(const DLString &spell, int level)
+{
+    double ref = spell_combat_level_ref();
+    if (spellTierFn != 0) {
+        double atRef = spellTierFn(spell, (int)ref);
+        if (atRef > 0)
+            return spellTierFn(spell, level) / atRef;
+    }
+    return level / ref;
+}
+
 double item_proc_points(const DLString &spell, double chance, double count, int level, bool caster)
 {
     if (chance <= 0)
@@ -731,7 +742,7 @@ double item_proc_points(const DLString &spell, double chance, double count, int 
 
     double v = spell_combat_value(spell);
     if (v > 0)
-        v *= level / spell_combat_level_ref();
+        v *= item_override_level_scale(spell, level);
     else if (spellTierFn != 0)
         v = spellTierFn(spell, level) * spell_combat_save_factor();
     if (v <= 0)
