@@ -375,6 +375,20 @@ double item_flag_points(bitstring_t bits, bool caster, Character *target, bitstr
                             [target](const char *spell) { return item_fit_self_cast(target, spell); });
 }
 
+/*
+ * Worn corruption only rots a body that festers: trolls lick their rotting
+ * wounds clean and the disease-immune never catch it (dreamland_fenia
+ * affect/corruption, spell/corruption canCorrupt). For them the curse is free.
+ */
+static bool item_fit_corruption(Character *ch)
+{
+    if (ch == 0)
+        return true;
+    if (ch->getRace()->getName() == "troll")
+        return false;
+    return !IS_SET(ch->imm_flags, IMM_DISEASE);
+}
+
 double item_flag_points(bitstring_t bits, bool caster, Character *target, bitstring_t heldFlags,
                         int level, const ItemSelfCast &selfCast)
 {
@@ -382,6 +396,9 @@ double item_flag_points(bitstring_t bits, bool caster, Character *target, bitstr
 
     for (auto const &fv: flag_values) {
         if (!IS_SET(bits, fv.flag))
+            continue;
+
+        if (fv.flag == AFF_CORRUPTION && !item_fit_corruption(target))
             continue;
 
         double base = flag_base(fv, caster, level);
