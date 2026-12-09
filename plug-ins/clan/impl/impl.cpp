@@ -41,7 +41,7 @@ public:
 
     virtual int getPriority( ) const
     {
-        return SCDP_INITIAL + 10; // Called immediately after the first area update
+        return SCDP_INITIAL + 10; // First pulse: areas are queued for reset, none reset yet
     }
 
     virtual void run( )
