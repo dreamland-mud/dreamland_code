@@ -25,6 +25,9 @@ static std::map<long long, DamageLog> logs;
 
 static Character * damagelog_actor( Character *ch )
 {
+    // A player inside a mob (a druid's spirit) deals that player's damage.
+    if (ch->is_npc( ) && ch->getPC( ))
+        return ch->getPC( );
     if (ch->is_npc( ) && IS_CHARMED(ch))
         return ch->master;
     return ch;

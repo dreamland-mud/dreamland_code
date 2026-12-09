@@ -1146,8 +1146,16 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
 {
     Character *realKiller = ch;
 
+    // A player inside a mob (a druid's spirit, an immortal's switch) kills as
+    // that player: loot, quests and PK go to them. Their body is elsewhere and
+    // has no descriptor, so XP and the kill sound stay with the mob they ride.
+    bool possessed = ch && ch != victim && ch->is_npc() && ch->getPC()
+                     && ch->getPC() != victim;
+
     // Transfer the killer flag to master if killer is a charmed npc.
-    if (ch && ch->is_npc() && ch->master && !ch->master->is_npc() && ch != victim)
+    if (possessed)
+        ch = ch->getPC();
+    else if (ch && ch->is_npc() && ch->master && !ch->master->is_npc() && ch != victim)
         ch = ch->master;
 
     stop_fighting_death( victim );
@@ -1197,8 +1205,9 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
         msp_sound( victim, "combat/death", 100, 1, 100 );
     else if (ch && ch != victim && !ch->is_npc( )) {
         int tier = victim->getNPC( )->getTier( );
-        if (tier >= 1 && tier <= 3)
-            msp_sound( ch, msp_voice( "combat/kill", victim ), 100, 1, 80 );
+        Descriptor *d = possessed ? realKiller->desc : ch->desc;
+        if (d && tier >= 1 && tier <= 3)
+            msp_sound( d, msp_voice( "combat/kill", victim ), 100, 1, 80 );
     }
 
     // Mob behaviors hear about the death only once nothing can cancel it, so a
@@ -1211,7 +1220,7 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
         return;
 
     // A charmed pet or servant dealt the blow that felled a boss.
-    if (realKiller && realKiller != ch && victim->is_npc() && victim->getNPC()->getTier() <= 2)
+    if (realKiller && realKiller != ch && !possessed && victim->is_npc() && victim->getNPC()->getTier() <= 2)
         achievement( ch, "good_boy" );
 
     if (ch && ch != victim)
@@ -1219,9 +1228,9 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
 
     DeathPenalties(ch, victim).run();
 
-    // Experience gain!
+    // Experience gain! A possessed mob's kill earns its rider nothing (Kit 2026-12-08).
     if (ch)
-        group_gain(ch, victim, realKiller);
+        group_gain(possessed ? realKiller : ch, victim, realKiller);
 
     if (!IS_SET(flags, DEATH_MOB_EXTRACT))
         make_corpse( ch, victim, label, damtype );
@@ -1276,7 +1285,7 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
         victim->getClan( )->handleDefeat( victim->getPC( ), ch->getPC( ) );
 
         // A pet's kill flags its master but doesn't count toward clan entry rules.
-        if (realKiller == ch)
+        if (realKiller == ch || possessed)
             pvp_count_kill( ch->getPC( ), victim->getPC( ) );
 
         ch->getPC()->save();

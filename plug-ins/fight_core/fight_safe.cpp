@@ -184,6 +184,17 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
         return true;
     }
 
+    // A player inside a mob (a druid's spirit) attacks players under their own
+    // PK rules (level, range, clan), after the mob's own room passed above.
+    // Mobs stay fair game for the mob itself.
+    if (ch->is_npc()
+        && ch->getPC()
+        && !victim->is_npc()
+        && ch->getPC() != victim)
+    {
+        return is_safe_nomessage(ch->getPC(),victim,verbose);
+    }
+
     /* Ghosts are safe */
     if (IS_GHOST( victim  ) || IS_GHOST( ch ))
     {
