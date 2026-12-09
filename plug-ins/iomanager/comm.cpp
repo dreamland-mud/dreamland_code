@@ -191,7 +191,7 @@ extern Descriptor *widget_capture_desc; // defaultbufferhandler.cpp
 void page_to_char( const char *txt, Character *ch )
 {
     ostringstream out;
-    Descriptor *d = output_desc( ch );
+    Descriptor *d = reader_desc( ch );
 
     if (!d)
         return;
@@ -199,7 +199,7 @@ void page_to_char( const char *txt, Character *ch )
     if (!txt || !*txt)
         return;
     
-    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, ch );
+    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, d == ch->desc ? ch : d->character );
 
     // widget_help captures the whole text at once: a pager left on the input
     // stack would swallow the player's next command.

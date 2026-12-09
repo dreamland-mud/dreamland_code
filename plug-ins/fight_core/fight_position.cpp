@@ -24,6 +24,7 @@
 
 #include "fenia_utils.h"
 #include "merc.h"
+#include "descriptor.h"
 #include "def.h"
 #include "l10n.h"
 #include "msp.h"
@@ -168,18 +169,6 @@ static void sound_fight_start( Character *ch )
  * it, and it stamps the combat/start minute too, so the victim's own entry
  * into the fight right after doesn't add a second cue.
  */
-PCharacter * mob_rider( Character *ch )
-{
-    if (!ch || !ch->is_npc( ))
-        return 0;
-
-    PCharacter *rider = ch->getPC( );
-    if (!rider || rider->is_immortal( ))
-        return 0;
-
-    return rider;
-}
-
 void sound_pk_attacked( Character *ch, Character *victim )
 {
     static std::map<long long, time_t> lastPk;

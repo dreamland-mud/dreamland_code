@@ -28,6 +28,7 @@
 #include "npcharacter.h"
 #include "object.h"
 #include "wiznet.h"
+#include "descriptor.h"
 #include "def.h"
 #include "vnum.h"
 #include "l10n.h"
@@ -216,8 +217,7 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
        a mortal's body left behind for a spirit is not link dead (Kit 2026-12-08) */
     if (!victim->is_npc()
         && !victim->is_adrenalined()
-        && victim->desc == 0
-        && !(victim->getPC()->switchedTo && !victim->is_immortal())
+        && reader_desc( victim ) == 0
         && !IS_VIOLENT( victim )
         && !IS_SET( victim->act, PLR_WANTED ) ) 
     {
@@ -259,7 +259,7 @@ static bool is_safe_rspell( Character *victim )
     if (IS_GHOST( victim ) || IS_DEATH_TIME( victim ))
         return true;
     
-    if (victim->desc == 0 && !IS_VIOLENT( victim ))
+    if (reader_desc( victim ) == 0 && !IS_VIOLENT( victim ))
         return true;
     
     if (victim->getModifyLevel( ) < PK_MIN_LEVEL)

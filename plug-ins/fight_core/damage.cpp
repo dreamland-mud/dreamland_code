@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "damage.h"
+#include "descriptor.h"
 #include "damagelog.h"
 #include "damageflags.h"
 
@@ -697,7 +698,8 @@ void Damage::handlePosition( )
      if (victim == killer)
          return false;
 
-    if (  victim != 0 && !victim->is_npc() && victim->desc == 0 )
+    // A body left behind for a spirit is not link dead: it stands its ground.
+    if (  victim != 0 && !victim->is_npc() && reader_desc( victim ) == 0 )
     {
         if ( number_range( 0, victim->wait ) == 0 )
         {

@@ -619,7 +619,7 @@ void yell_fmt( const MultiMessage &content, ... )
         for (Character *to = char_list; to; to = to->next) {
             if (!to->in_room || to->in_room->area != room->area)
                 continue;
-            if (to->position < POS_RESTING)
+            if (to->position < POS_RESTING || heard_by_rider_in_area( to ))
                 continue;
 
             bool own = (to == yeller.ch);

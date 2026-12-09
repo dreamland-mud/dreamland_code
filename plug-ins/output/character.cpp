@@ -30,31 +30,32 @@ void Character::send_to( ostringstream &stream )
     send_to( stream.str( ).c_str( ) );
 }
 
-Descriptor * output_desc( Character *ch )
+bool heard_by_rider( Character *to )
 {
-    if (ch->desc || ch->is_npc( ) || ch->is_immortal( ))
-        return ch->desc;
+    NPCharacter *mob = rider_mob( to );
+    return mob && mob->in_room == to->in_room;
+}
 
-    // Body and spirit in one room: the spirit already sees it all.
-    NPCharacter *mob = ch->getPC( )->switchedTo;
-    if (!mob || mob->in_room == ch->in_room)
-        return 0;
-
-    return mob->desc;
+bool heard_by_rider_in_area( Character *to )
+{
+    NPCharacter *mob = rider_mob( to );
+    return mob && mob->in_room && to->in_room
+        && mob->in_room->area == to->in_room->area;
 }
 
 /*
- * Write to one char with color
+ * Write to one char with color. A body left behind for a spirit is read
+ * through the spirit's connection, marked up for it (web or telnet).
  */
 void Character::send_to( const char *txt )
 {
     ostringstream out;
-    Descriptor *d = output_desc( this );
+    Descriptor *d = reader_desc( this );
 
     if (!txt || !d)
         return;
 
-    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, this );
+    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, d == desc ? this : d->character );
     d->send( out.str( ).c_str( ) );
 }
 
@@ -198,6 +199,9 @@ void Character::vecho( int pos, int type, Character *vch, const char *f, va_list
         if (type != TO_VICT && type != TO_CHAR)
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
+
+        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+            continue;
         
         if (!needsOutput(to))
             continue;
@@ -318,6 +322,9 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
 
+        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+            continue;
+
         lang_t lg = viewerLang(to);
         if (!done[lg]) {
             // oldact-origin messages carry $-codes -> act_to_fmt per language.
@@ -381,6 +388,9 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
         if (type != TO_VICT && type != TO_CHAR)
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
+
+        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+            continue;
 
         if (!needsOutput(to))
             continue;

@@ -220,4 +220,20 @@ class PCharacter;
  * if the socket moved to pch. */
 bool char_unswitch( PCharacter *pch );
 
+/*
+ * A druid's spirit after 'we are one': a mortal rides a mob, and their body
+ * stays behind with no connection. An immortal's switch is left as it was.
+ */
+class NPCharacter;
+
+// The mortal riding this mob, or null.
+PCharacter * mob_rider( Character *ch );
+
+// The mob a mortal's left-behind body is ridden through, or null.
+NPCharacter * rider_mob( Character *ch );
+
+// The connection that reads ch's output: their own, or for a body left
+// behind, the ridden mob's (Kit 2026-12-08). Null when nobody reads it.
+Descriptor * reader_desc( Character *ch );
+
 #endif

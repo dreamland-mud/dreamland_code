@@ -52,7 +52,7 @@
 #include "act.h"
 #include "loadsave.h"
 #include "fight_extract.h"
-#include "fight_position.h"
+#include "descriptor.h"
 #include "merc.h"
 #include "damage.h"
 #include "fight.h"
@@ -1149,9 +1149,9 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
 
     // A spirit's rider kills as themself: loot, quests and PK go to them. XP
     // and the kill sound stay with the mob they ride. A spirit killing its own
-    // rider's body is a mob kill.
+    // rider's body, or dying by its own hand, is no kill of theirs.
     PCharacter *rider = mob_rider( ch );
-    bool possessed = rider && rider != victim;
+    bool possessed = rider && ch != victim && rider != victim;
 
     // Transfer the killer flag to master if killer is a charmed npc.
     if (possessed)

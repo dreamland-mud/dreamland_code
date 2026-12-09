@@ -3,6 +3,7 @@
  * ruffina, 2004
  */
 #include <jsoncpp/json/json.h>
+#include <set>
 #include <map>
 #include <vector>
 
@@ -228,6 +229,23 @@ void GlobalChannel::writeOffThrough( Character *ch ) const
                                         Json::Value( IS_SET(ch->comm, off) != 0 ), true );
 }
 
+/*
+ * A druid riding a spirit is one reader: the body left behind hears through
+ * the spirit (reader_desc). Drop the spirit when the body listens too (the
+ * body's switches and history apply), and the body when the spirit speaks.
+ */
+static void dedup_riders( Character *ch, GlobalChannel::Listeners &listeners )
+{
+    std::set<Character *> listed( listeners.begin( ), listeners.end( ) );
+
+    listeners.remove_if( [ch, &listed]( Character *l ) {
+        if (rider_mob( l ) && rider_mob( l ) == ch)
+            return true;
+        PCharacter *rider = mob_rider( l );
+        return rider && listed.count( rider ) > 0;
+    } );
+}
+
 void GlobalChannel::run( Character *ch, const DLString &arg )
 {
     Listeners listeners;
@@ -271,6 +289,7 @@ void GlobalChannel::run( Character *ch, const DLString &arg )
     }
 
     findListeners( ch, listeners );
+    dedup_riders( ch, listeners );
 
     DLString argGarbled = arg;
     applyGarble(ch, argGarbled);

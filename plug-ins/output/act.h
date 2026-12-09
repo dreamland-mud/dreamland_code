@@ -17,16 +17,16 @@ using namespace std;
 
 class Character;
 class NPCharacter;
-class Descriptor;
 class Object;
 class PCMemoryInterface;
 
 /*
- * The connection that reads ch's output: their own, or for a mortal riding a
- * mob (a druid's spirit) in another room, the mob's (Kit 2026-12-08). Null
- * when nobody reads it.
+ * A body left behind for a spirit (descriptor.h, reader_desc) whose spirit
+ * stands in the same room, or the same area: a room or area broadcast skips
+ * the body, the spirit hears it already.
  */
-Descriptor * output_desc( Character *ch );
+bool heard_by_rider( Character *to );
+bool heard_by_rider_in_area( Character *to );
 
 /*
  * TO types for act.

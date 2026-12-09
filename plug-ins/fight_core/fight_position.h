@@ -6,13 +6,6 @@
 #define __FIGHT_POSITION_H__
 
 class Character;
-class PCharacter;
-
-/*
- * The mortal player riding this mob (a druid's spirit after 'we are one'), or
- * null. An immortal's switch stays the mob's own doing.
- */
-PCharacter * mob_rider( Character *ch );
 
 void stop_fighting( Character *ch, bool fBoth );
 /** stop_fighting( victim, true ) for a death: the dying victim is not

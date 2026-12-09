@@ -3,7 +3,6 @@
 #include "lasthost.h"
 #include "accountmanager.h"
 #include "pcharacter.h"
-#include "npcharacter.h"
 #include "descriptor.h"
 #include "dreamland.h"
 #include "merc.h"
@@ -53,16 +52,15 @@ bool pvp_count_kill(PCharacter *killer, PCharacter *victim)
         return false;
 
     // A linkdead victim or two chars on one machine is how alts get farmed.
-    // A killer riding a spirit plays through the spirit's connection.
-    Descriptor *kd = killer->desc;
-    if (!kd && killer->switchedTo)
-        kd = killer->switchedTo->desc;
-    if (!kd || !victim->desc)
+    // A player riding a spirit plays through the spirit's connection.
+    Descriptor *kd = reader_desc( killer );
+    Descriptor *vd = reader_desc( victim );
+    if (!kd || !vd)
         return false;
 
     // Same address now, or one they ever shared: either way it may be one
     // player on two chars.
-    if (DLString(kd->getRealHost()) == victim->desc->getRealHost()
+    if (DLString(kd->getRealHost()) == vd->getRealHost()
             || pvp_hosts_shared(killer, victim))
         return false;
 

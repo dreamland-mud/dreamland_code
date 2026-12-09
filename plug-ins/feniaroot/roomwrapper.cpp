@@ -43,6 +43,7 @@
 #include "roomtraverse.h"
 #include "directions.h"
 #include "terrains.h"
+#include "act.h"
 #include "def.h"
 
 using namespace std;
@@ -753,7 +754,8 @@ NMI_INVOKE(RoomWrapper, zecho, "(msg): выведет сообщение msg д�
     // string up front and threw "Invalid cast: got 'OBJECT'" on a ._() wrapper.
     for (wch = char_list; wch; wch = wch->next)
         if (wch->in_room != 0 && wch->in_room->area == target->area
-            && wch->position >= POS_RESTING) // sleepers and below don't hear it
+            && wch->position >= POS_RESTING // sleepers and below don't hear it
+            && !heard_by_rider_in_area( wch ))
             wch->pecho(regfmt(wch, args));
 
     return Register( );
