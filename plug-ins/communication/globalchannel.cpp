@@ -473,6 +473,14 @@ bool GlobalChannel::isGlobalListener( Character *ch, Character *victim ) const
     if (checkIsolator( ch, victim ))
         return false;
 
+    if (honorsIgnore( ) && checkIgnore( ch, victim ))
+        return false;
+
+    return true;
+}
+
+bool GlobalChannel::honorsIgnore( ) const
+{
     return true;
 }
 

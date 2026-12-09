@@ -33,6 +33,12 @@ public:
 protected:
     virtual bool checkIsolator( Character *, Character * ) const;
 
+    /** True when the listener ignores the speaker: the listener's 'ignore'
+     *  attribute (Fenia command 'ignore') names the speaker or another
+     *  character of the speaker's account. Mobs and immortal speakers are
+     *  never ignored. */
+    bool checkIgnore( Character *speaker, Character *listener ) const;
+
     /** True when applyGarble turns this speaker's line into gibberish:
      *  the channel garbles and the speaker has the garble affect. */
     bool garblesMagic( Character * ) const;

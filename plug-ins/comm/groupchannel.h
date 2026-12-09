@@ -25,6 +25,7 @@ protected:
     virtual DLString webKind( ) const;
     virtual void findListeners( Character *, Listeners & ) const;
     virtual bool isGlobalListener( Character *, Character * ) const;
+    virtual bool honorsIgnore( ) const;
     virtual void triggers( Character *, const DLString & ) const;
     virtual bool canTalkGlobally( Character * ) const;
 

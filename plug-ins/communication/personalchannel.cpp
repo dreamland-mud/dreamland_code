@@ -128,7 +128,10 @@ bool PersonalChannel::checkVictimDeaf( Character *ch, Character *victim ) const
     if (ch->is_immortal( ))
         return false;
 
-    if (IS_SET(victim->comm, COMM_QUIET) || IS_SET(victim->comm, COMM_DEAF))
+    // An ignored sender reads the same line as a deaf one: the ignore list
+    // is never revealed to the person on it.
+    if (IS_SET(victim->comm, COMM_QUIET) || IS_SET(victim->comm, COMM_DEAF)
+        || checkIgnore( ch, victim ))
     {
         oldact_p(_("Твое сообщение не дошло $M."), ch, 0, victim, TO_CHAR, position );
         return true;

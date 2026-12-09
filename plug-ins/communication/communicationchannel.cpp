@@ -8,6 +8,8 @@
 #include "skillreference.h"
 #include "pcharacter.h"
 #include "affect.h"
+#include "commonattributes.h"
+#include "accountmanager.h"
 
 #include "mudtags.h"
 
@@ -195,6 +197,41 @@ bool CommunicationChannel::checkIsolator( Character *ch, Character *victim ) con
     return true;
 }
 
+/*
+ * Runs per listener per message, so a listener without a list costs one
+ * attribute lookup. The list keeps only the names the listener typed: the
+ * account match happens here, so the listener never learns which other
+ * characters share that account. An unattached name matches by name only.
+ */
+bool CommunicationChannel::checkIgnore( Character *speaker, Character *listener ) const
+{
+    if (speaker->is_npc( ) || listener->is_npc( ))
+        return false;
+    if (speaker->is_immortal( ))
+        return false;
+
+    XMLStringAttribute::Pointer attr
+        = listener->getPC( )->getAttributes( ).findAttr<XMLStringAttribute>( "ignore" );
+    if (!attr || attr->getValue( ).empty( ))
+        return false;
+
+    DLString speakerName = speaker->getPC( )->getName( ).toLower( );
+    DLString names = attr->getValue( );
+    for (DLString name = names.getOneArgument( ); !name.empty( ); name = names.getOneArgument( ))
+        if (name == speakerName)
+            return true;
+
+    DLString account = AccountManager::accountOf( speaker->getPC( )->getName( ) );
+    if (account.empty( ))
+        return false;
+
+    names = attr->getValue( );
+    for (DLString name = names.getOneArgument( ); !name.empty( ); name = names.getOneArgument( ))
+        if (AccountManager::accountOf( name ) == account)
+            return true;
+
+    return false;
+}
 
 DLString CommunicationChannel::localized( const DLString &format, Character *reader ) const
 {
