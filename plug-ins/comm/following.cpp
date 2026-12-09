@@ -483,6 +483,14 @@ CMDRUN( nofollow )
     }
     else
     {
+      // Dismissing followers mid-fight would un-charm them in place (nuke refuses
+      // in combat, follower_die still strips the charm), turning a charmie into a
+      // free mob that keeps fighting with its full skill set.
+      if (ch->fighting) {
+        ch->pecho(_("Ты сражаешься!"));
+        return;
+      }
+
       ch->pecho(_("Теперь ты не разрешаешь следовать за собой."));
       SET_BIT(ch->act,PLR_NOFOLLOW);
       // Dismiss followers the same way 'выгнать всех' (nuke) does, rather than a
