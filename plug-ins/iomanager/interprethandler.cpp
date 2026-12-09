@@ -365,17 +365,18 @@ void InterpretHandler::normalPrompt( Character *ch )
         case 'T':
             if (!IS_SET(ch->in_room->room_flags, ROOM_NO_TIME)) {
                 int hour = time_info.hour;
+                lang_t tlang = ch->getPC( ) ? Player::displayLang( ch ) : LANG_EN;
 
                 out << ((hour % 12 == 0) ? 12 : hour % 12) << " ";
 
-                if ((hour > 16) && (hour < 24)) 
-                    out << "вечера";
-                if (hour < 4) 
-                    out << "ночи";
-                if ((hour > 3) && (hour < 12)) 
-                    out << "утра";
-                if ((hour > 11) && (hour < 17)) 
-                    out << "дня";
+                if (hour > 16)
+                    out << lmsg(tlang, "pm", "вечера", "вечора");
+                else if (hour < 4)
+                    out << lmsg(tlang, "am", "ночи", "ночі");
+                else if (hour < 12)
+                    out << lmsg(tlang, "am", "утра", "ранку");
+                else
+                    out << lmsg(tlang, "pm", "дня", "дня");
             }
             break;
 
