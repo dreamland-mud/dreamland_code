@@ -2,6 +2,7 @@
 #include <map>
 
 #include "damagelog.h"
+#include "act.h"
 #include "npcharacter.h"
 #include "pcharacter.h"
 #include "dreamland.h"
@@ -25,6 +26,9 @@ static std::map<long long, DamageLog> logs;
 
 static Character * damagelog_actor( Character *ch )
 {
+    // A spirit's damage is its rider's.
+    if (PCharacter *rider = mob_rider( ch ))
+        return rider;
     if (ch->is_npc( ) && IS_CHARMED(ch))
         return ch->master;
     return ch;

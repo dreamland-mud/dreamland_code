@@ -103,7 +103,7 @@ bool PersonalChannel::checkDisconnect( Character *ch, Character *victim, const D
     if (victim->is_npc( ))
         return false;
 
-    if (victim->desc)
+    if (reader_desc( victim ))
         return false;
 
     oldact_p(_("У $C2 нет связи с этим миром, но твое сообщение будет прочитано, когда $E вернется."),

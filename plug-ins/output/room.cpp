@@ -4,6 +4,7 @@
  */
 #include "character.h"
 #include "room.h"
+#include "act.h"
 #include "merc.h"
 #include "def.h"
 
@@ -19,7 +20,7 @@ void Room::echo( int pos, const char *f, ... ) const
 void Room::vecho( int pos, const char *f, va_list av ) const
 {
     for (Character *rch = people; rch; rch = rch->next_in_room)
-        if (rch->position >= pos)
+        if (rch->position >= pos && !rider_has_line( rch ))
             rch->vpecho( f, av );
 }
 
@@ -40,7 +41,7 @@ void Room::vecho( int pos, const MultiMessage &mm, va_list av ) const
     const char *slot[LANG_MAX] = { 0, 0, 0 };
 
     for (Character *rch = people; rch; rch = rch->next_in_room) {
-        if (rch->position < pos)
+        if (rch->position < pos || rider_has_line( rch ))
             continue;
 
         lang_t lg = viewerLang(rch);

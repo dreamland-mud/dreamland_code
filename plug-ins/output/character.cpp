@@ -7,12 +7,14 @@
 #include "lex.h"
 
 #include "npcharacter.h"
+#include "pcharacter.h"
 #include "room.h"
 
 #include "act.h"
 #include "colour.h"
 #include "mudtags.h"
 #include "descriptor.h"
+#include "websocketrpc.h"
 #include "def.h"
 
 
@@ -29,18 +31,93 @@ void Character::send_to( ostringstream &stream )
     send_to( stream.str( ).c_str( ) );
 }
 
+PCharacter * mob_rider( Character *ch )
+{
+    if (!ch || !ch->is_npc( ))
+        return 0;
+
+    PCharacter *rider = ch->getPC( );
+    if (!rider || rider->is_immortal( ))
+        return 0;
+
+    return rider;
+}
+
+NPCharacter * rider_mob( Character *ch )
+{
+    if (!ch || ch->is_npc( ) || ch->desc || ch->is_immortal( ))
+        return 0;
+
+    return ch->getPC( )->switchedTo;
+}
+
+Descriptor * reader_desc( Character *ch )
+{
+    if (!ch)
+        return 0;
+
+    NPCharacter *mob = rider_mob( ch );
+    return mob ? mob->desc : ch->desc;
+}
+
+int reader_markup( Character *ch, Descriptor *d )
+{
+    if (!d || d == ch->desc)
+        return 0;
+
+    return is_websock( d ) ? TAGS_ENFORCE_WEB : TAGS_ENFORCE_NOWEB;
+}
+
 /*
- * Write to one char with color
+ * oldact hands its fourth argument to vecho as vch blindly: for TO_ROOM and
+ * TO_ALL it is often a door name or an object. Only TO_NOTVICT guarantees a
+ * character there, and only TO_ROOM/TO_NOTVICT leave the actor out of the
+ * room (a TO_ALL actor reads the room line itself).
+ */
+static Character * broadcast_target( Character *vch, int type )
+{
+    return type == TO_NOTVICT ? vch : 0;
+}
+
+static Character * broadcast_actor( Character *ch, int type )
+{
+    return (type == TO_ROOM || type == TO_NOTVICT) ? ch : 0;
+}
+
+bool rider_has_line( Character *to, Character *ch, Character *vch )
+{
+    NPCharacter *mob = rider_mob( to );
+    if (mob && mob->in_room == to->in_room)
+        return true;
+
+    if (mob_rider( to ))
+        return (ch && rider_mob( ch ) == to) || (vch && rider_mob( vch ) == to);
+
+    return false;
+}
+
+bool heard_by_rider_in_area( Character *to )
+{
+    NPCharacter *mob = rider_mob( to );
+    return mob && mob->in_room && to->in_room
+        && mob->in_room->area == to->in_room->area;
+}
+
+/*
+ * Write to one char with color. A body left behind for a spirit is read
+ * through the spirit's connection: still rendered for the body (sex, align,
+ * language), marked up for that connection's client.
  */
 void Character::send_to( const char *txt )
 {
     ostringstream out;
+    Descriptor *d = reader_desc( this );
 
-    if (!txt || !desc)
+    if (!txt || !d)
         return;
 
-    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, this );
-    desc->send( out.str( ).c_str( ) );
+    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR|reader_markup( this, d ), this );
+    d->send( out.str( ).c_str( ) );
 }
 
 void Character::vpecho( const char *f, va_list av)
@@ -183,6 +260,9 @@ void Character::vecho( int pos, int type, Character *vch, const char *f, va_list
         if (type != TO_VICT && type != TO_CHAR)
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
+
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, broadcast_actor( this, type ), broadcast_target( vch, type ) ))
+            continue;
         
         if (!needsOutput(to))
             continue;
@@ -303,6 +383,9 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
 
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, broadcast_actor( this, type ), broadcast_target( vch, type ) ))
+            continue;
+
         lang_t lg = viewerLang(to);
         if (!done[lg]) {
             // oldact-origin messages carry $-codes -> act_to_fmt per language.
@@ -366,6 +449,9 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
         if (type != TO_VICT && type != TO_CHAR)
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
+
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, broadcast_actor( this, type ), broadcast_target( vch, type ) ))
+            continue;
 
         if (!needsOutput(to))
             continue;

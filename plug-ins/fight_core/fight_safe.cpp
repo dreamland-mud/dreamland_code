@@ -184,6 +184,12 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
         return true;
     }
 
+    // A spirit attacks players under its rider's PK rules (level, range,
+    // clan), after its own room passed above. Mobs stay fair game for it.
+    PCharacter *rider = mob_rider( ch );
+    if (rider && !victim->is_npc() && rider != victim)
+        return is_safe_nomessage(rider,victim,verbose);
+
     /* Ghosts are safe */
     if (IS_GHOST( victim  ) || IS_GHOST( ch ))
     {
@@ -206,10 +212,11 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
         return true;
     }
 
-    /* link dead players whose adrenalin is not gushing are safe */
+    /* link dead players whose adrenalin is not gushing are safe;
+       a mortal's body left behind for a spirit is not link dead (Kit 2026-12-08) */
     if (!victim->is_npc()
         && !victim->is_adrenalined()
-        && victim->desc == 0
+        && reader_desc( victim ) == 0
         && !IS_VIOLENT( victim )
         && !IS_SET( victim->act, PLR_WANTED ) ) 
     {
@@ -251,7 +258,7 @@ static bool is_safe_rspell( Character *victim )
     if (IS_GHOST( victim ) || IS_DEATH_TIME( victim ))
         return true;
     
-    if (victim->desc == 0 && !IS_VIOLENT( victim ))
+    if (reader_desc( victim ) == 0 && !IS_VIOLENT( victim ))
         return true;
     
     if (victim->getModifyLevel( ) < PK_MIN_LEVEL)

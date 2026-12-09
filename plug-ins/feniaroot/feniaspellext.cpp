@@ -32,6 +32,7 @@
 #include "dreamland.h"
 #include "vnum.h"
 #include "merc.h"
+#include "act.h"
 #include "def.h"
 
 using Scripting::NativeTraits;
@@ -93,6 +94,8 @@ static void msgArea_perViewer(Character *caster, const RegisterList &myArgs)
             continue;
         if (!IS_AWAKE(wch))
             continue;
+        if (heard_by_rider_in_area(wch))
+            continue;
 
         wch->pecho(POS_RESTING, "%s", regfmt(wch, myArgs).c_str());
     }
@@ -129,6 +132,8 @@ NMI_INVOKE(FeniaSpellContext, msgNotVict, "(fmt[,args]): выдать сообщ
             continue;            
         if (!to->can_sense(caster))
             continue;
+        if (rider_has_line(to, caster, victim))
+            continue;
 
         to->pecho(POS_RESTING, "%s", regfmt(to, myArgs).c_str());
     }
@@ -145,6 +150,8 @@ NMI_INVOKE(FeniaSpellContext, msgRoom, "(fmt[,args]): выдать сообще�
         if (to == caster)
             continue;
         if (!to->can_sense(caster))
+            continue;
+        if (rider_has_line(to, caster))
             continue;
 
         to->pecho(POS_RESTING, "%s", regfmt(to, myArgs).c_str());
@@ -164,7 +171,8 @@ NMI_INVOKE(FeniaSpellContext, msgAll, "(fmt[,args]): выдать сообщен
     // players. No can_sense filter: msgAll's contract is "everyone in the room",
     // matching the room->echo it replaces.
     for (Character *to = caster->in_room->people; to; to = to->next_in_room)
-        to->pecho(POS_RESTING, "%s", regfmt(to, myArgs).c_str());
+        if (!rider_has_line(to, caster))
+            to->pecho(POS_RESTING, "%s", regfmt(to, myArgs).c_str());
     return Register();
 }
 

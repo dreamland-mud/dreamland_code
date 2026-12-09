@@ -17,8 +17,39 @@ using namespace std;
 
 class Character;
 class NPCharacter;
+class PCharacter;
+class Descriptor;
 class Object;
 class PCMemoryInterface;
+
+/*
+ * A druid's spirit after 'we are one': a mortal rides a mob, and their body
+ * stays behind with no connection. An immortal's switch is left as it was.
+ */
+
+// The mortal riding this mob, or null.
+PCharacter * mob_rider( Character *ch );
+
+// The mob a mortal's left-behind body is ridden through, or null.
+NPCharacter * rider_mob( Character *ch );
+
+// The connection that reads ch's output: their own, or for a body left
+// behind, the ridden mob's (Kit 2026-12-08). Null when nobody reads it.
+Descriptor * reader_desc( Character *ch );
+
+// mudtags flags for ch's text read through d: none for ch's own connection,
+// else web or telnet markup as d's client needs.
+int reader_markup( Character *ch, Descriptor *d );
+
+// A room broadcast skips `to' when its rider gets the line anyway: `to' is
+// the body left behind and its spirit stands in the room, or `to' is the
+// spirit and its body is the actor ch or the target vch (their own line is
+// routed to the rider). ch and vch must be real characters or null: never
+// pass an oldact argument through unchecked (it may be a string or object).
+bool rider_has_line( Character *to, Character *ch = 0, Character *vch = 0 );
+
+// An area broadcast skips a body whose spirit is in the same area.
+bool heard_by_rider_in_area( Character *to );
 
 /*
  * TO types for act.
