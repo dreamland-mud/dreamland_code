@@ -541,6 +541,7 @@ void MagicItemGenerator::assignFlags()
 {
     obj->setProperty( "tier", tier );
     obj->setProperty( "measure_m", chosenTotal );
+    stampMeasureCap( obj, (int)round( (*tierConfig)["max_m"].asDouble( ) * 100 ) );
 
     Json::Value gen;
     gen["kind"] = kind;

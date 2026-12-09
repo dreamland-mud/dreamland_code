@@ -528,6 +528,7 @@ public:
     const DLString & getMaterial() const { return materialName; }
     const StringSet & getAffixNames() const { return affixNames; }
     int getTotal() const { return chosenTotal; }
+    int getWindowTop() const { return windowTop; }
 
     std::set<DLString> forbidden;
     std::set<DLString> preferred;
@@ -808,6 +809,7 @@ WeaponGenerator & WeaponGenerator::randomAffixes()
         names.insert("two_hands");
     obj->setProperty("affixes", names.toString());
     obj->setProperty("measure_m", roller.getTotal());
+    stampMeasureCap(obj, craftMin >= 0 ? 0 : roller.getWindowTop());
 
     // What craft refit needs to recompute the base at another level
     // (weapon_refit_base): tier, the index bonuses and the two-hand share,

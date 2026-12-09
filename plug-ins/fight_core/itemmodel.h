@@ -14,6 +14,7 @@
 
 namespace Json { class Value; }
 class Character;
+class Object;
 
 /** Weight profiles of item_value.json. Melee and caster are the two columns the
  *  ruler M, the generators and the prices read. Agile is the gear sage's own: a sparse
@@ -93,6 +94,11 @@ double item_level_curve(int level);
 
 /** Gold value of a generated item: measure.cost_k x M x level (decision 14). */
 int item_model_cost(int measureCm, int level);
+
+/** Prop measure_cap: the top of the tier window a random roll filled, on the
+ *  measure_m scale (level curve, two-hand share and armor profile included).
+ *  0 removes it: a craft roll has no loot window, and a stale cap would lie. */
+void stampMeasureCap(Object *obj, int cap);
 
 /** {"20": v, "40": v, ...} interpolated at level, clamped at the ends; a value
  *  that is an array is read at col ([melee, caster]). 0 when empty. */
