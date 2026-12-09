@@ -2,7 +2,7 @@
 #include <map>
 
 #include "damagelog.h"
-#include "descriptor.h"
+#include "act.h"
 #include "npcharacter.h"
 #include "pcharacter.h"
 #include "dreamland.h"

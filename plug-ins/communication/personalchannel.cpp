@@ -5,7 +5,6 @@
 #include <sstream>
 
 #include "personalchannel.h"
-#include "descriptor.h"
 #include "channels.h"
 #include "chatframe.h"
 #include "replay.h"

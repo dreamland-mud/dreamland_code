@@ -335,6 +335,9 @@ void DefaultSpell::showFlavour( Character *ch, Character *victim, const CastFlav
     for (Character *rch = ch->in_room->people; rch; rch = rch->next_in_room) {
         if (rch == ch)
             continue;
+        // The victim's own line always goes: a body left behind reads it.
+        if (rch != victim && rider_has_line( rch, ch, victim ))
+            continue;
 
         const DLString &msg = (rch == victim && !f.vict.empty( )) ? f.vict : f.room;
         if (msg.empty( ))
@@ -393,7 +396,8 @@ void DefaultSpell::utterPrayer(Character *ch)
         ch->pecho(_("Ты возносишь молитву %N3."), god->getNameFor(ch).c_str());
 
         for (Character *rch = ch->in_room->people; rch; rch = rch->next_in_room)
-            if (rch != ch && rch->position >= POS_RESTING && rch->can_sense(ch))
+            if (rch != ch && rch->position >= POS_RESTING && rch->can_sense(ch)
+                && !rider_has_line(rch, ch))
                 rch->pecho(_("%^C1 возносит молитву %N3."), ch, god->getNameFor(rch).c_str());
     }
 }
@@ -405,7 +409,7 @@ void DefaultSpell::utterGarbled(Character *ch)
     MultiMessage pat = _("$c1 бормочет '$t'.");
 
     for (rch = ch->in_room->people; rch; rch = rch->next_in_room) {
-        if (rch != ch) {
+        if (rch != ch && !rider_has_line( rch, ch )) {
             int chance = (gsn_spell_craft->getEffective( rch ) * 9) / 10;
 
             if (chance < number_percent( ))
@@ -422,7 +426,7 @@ void DefaultSpell::utterRecognized(Character *ch)
     MultiMessage pat = _("$c1 бормочет '$t'.");
 
     for (rch = ch->in_room->people; rch; rch = rch->next_in_room) {
-        if (rch == ch)
+        if (rch == ch || rider_has_line( rch, ch ))
             continue;
 
         int chance = (gsn_spell_craft->getEffective( rch ) * 9) / 10;

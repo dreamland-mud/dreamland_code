@@ -78,14 +78,10 @@ bool msp_sound( Descriptor *d, const DLString &name, int volume, int loops, int 
 
 bool msp_sound( Character *ch, const DLString &name, int volume, int loops, int priority )
 {
-    if (!ch || ch->is_npc( ))
+    if (!ch || ch->is_npc( ) || !ch->desc)
         return false;
 
-    Descriptor *d = reader_desc( ch );
-    if (!d)
-        return false;
-
-    return msp_sound( d, name, volume, loops, priority );
+    return msp_sound( ch->desc, name, volume, loops, priority );
 }
 
 DLString msp_voice( const DLString &slot, Character *ch )

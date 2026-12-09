@@ -52,7 +52,6 @@
 #include "act.h"
 #include "loadsave.h"
 #include "fight_extract.h"
-#include "descriptor.h"
 #include "merc.h"
 #include "damage.h"
 #include "fight.h"

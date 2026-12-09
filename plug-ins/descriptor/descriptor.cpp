@@ -118,35 +118,6 @@ void Descriptor::associate( Character *ch )
     character = ch;
 }
 
-PCharacter * mob_rider( Character *ch )
-{
-    if (!ch || !ch->is_npc( ))
-        return 0;
-
-    PCharacter *rider = ch->getPC( );
-    if (!rider || rider->is_immortal( ))
-        return 0;
-
-    return rider;
-}
-
-NPCharacter * rider_mob( Character *ch )
-{
-    if (!ch || ch->is_npc( ) || ch->desc || ch->is_immortal( ))
-        return 0;
-
-    return ch->getPC( )->switchedTo;
-}
-
-Descriptor * reader_desc( Character *ch )
-{
-    if (!ch)
-        return 0;
-
-    NPCharacter *mob = rider_mob( ch );
-    return mob ? mob->desc : ch->desc;
-}
-
 bool char_unswitch( PCharacter *pch )
 {
     NPCharacter *mob = pch->switchedTo;

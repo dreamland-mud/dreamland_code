@@ -2626,6 +2626,8 @@ NMI_INVOKE( CharacterWrapper, recho, "(fmt, args): выводит отформа
             continue;
         if (!to->can_sense(target))
             continue;
+        if (rider_has_line(to, target))
+            continue;
 
         to->pecho(POS_RESTING, "%s", regfmt(to, args).c_str());
     }
@@ -2647,6 +2649,8 @@ NMI_INVOKE( CharacterWrapper, rvecho, "(vict, fmt, args...): выводит от
         if (to == target || to == vict)
             continue;            
         if (!to->can_sense(target))
+            continue;
+        if (rider_has_line(to, target, vict))
             continue;
 
         to->pecho(POS_RESTING, "%s", regfmt(to, myArgs).c_str());

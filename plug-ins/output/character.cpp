@@ -14,6 +14,7 @@
 #include "colour.h"
 #include "mudtags.h"
 #include "descriptor.h"
+#include "websocketrpc.h"
 #include "def.h"
 
 
@@ -30,10 +31,53 @@ void Character::send_to( ostringstream &stream )
     send_to( stream.str( ).c_str( ) );
 }
 
-bool heard_by_rider( Character *to )
+PCharacter * mob_rider( Character *ch )
+{
+    if (!ch || !ch->is_npc( ))
+        return 0;
+
+    PCharacter *rider = ch->getPC( );
+    if (!rider || rider->is_immortal( ))
+        return 0;
+
+    return rider;
+}
+
+NPCharacter * rider_mob( Character *ch )
+{
+    if (!ch || ch->is_npc( ) || ch->desc || ch->is_immortal( ))
+        return 0;
+
+    return ch->getPC( )->switchedTo;
+}
+
+Descriptor * reader_desc( Character *ch )
+{
+    if (!ch)
+        return 0;
+
+    NPCharacter *mob = rider_mob( ch );
+    return mob ? mob->desc : ch->desc;
+}
+
+int reader_markup( Character *ch, Descriptor *d )
+{
+    if (!d || d == ch->desc)
+        return 0;
+
+    return is_websock( d ) ? TAGS_ENFORCE_WEB : TAGS_ENFORCE_NOWEB;
+}
+
+bool rider_has_line( Character *to, Character *ch, Character *vch )
 {
     NPCharacter *mob = rider_mob( to );
-    return mob && mob->in_room == to->in_room;
+    if (mob && mob->in_room == to->in_room)
+        return true;
+
+    if (mob_rider( to ))
+        return (ch && rider_mob( ch ) == to) || (vch && rider_mob( vch ) == to);
+
+    return false;
 }
 
 bool heard_by_rider_in_area( Character *to )
@@ -45,7 +89,8 @@ bool heard_by_rider_in_area( Character *to )
 
 /*
  * Write to one char with color. A body left behind for a spirit is read
- * through the spirit's connection, marked up for it (web or telnet).
+ * through the spirit's connection: still rendered for the body (sex, align,
+ * language), marked up for that connection's client.
  */
 void Character::send_to( const char *txt )
 {
@@ -55,7 +100,7 @@ void Character::send_to( const char *txt )
     if (!txt || !d)
         return;
 
-    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, d == desc ? this : d->character );
+    mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR|reader_markup( this, d ), this );
     d->send( out.str( ).c_str( ) );
 }
 
@@ -200,7 +245,7 @@ void Character::vecho( int pos, int type, Character *vch, const char *f, va_list
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
 
-        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, this, vch ))
             continue;
         
         if (!needsOutput(to))
@@ -322,7 +367,7 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
 
-        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, this, vch ))
             continue;
 
         lang_t lg = viewerLang(to);
@@ -389,7 +434,7 @@ void Character::vecho( int pos, int type, Character *vch, const MultiMessage &mm
             if (!to->can_sense( this ) || (vch && !to->can_sense( vch )))
                 continue;
 
-        if (type != TO_VICT && type != TO_CHAR && heard_by_rider( to ))
+        if (type != TO_VICT && type != TO_CHAR && rider_has_line( to, this, vch ))
             continue;
 
         if (!needsOutput(to))

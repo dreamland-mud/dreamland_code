@@ -4,6 +4,7 @@
 #include "accountmanager.h"
 #include "pcharacter.h"
 #include "descriptor.h"
+#include "act.h"
 #include "dreamland.h"
 #include "merc.h"
 

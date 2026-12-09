@@ -5,7 +5,6 @@
 #include <string.h>
 
 #include "damage.h"
-#include "descriptor.h"
 #include "damagelog.h"
 #include "damageflags.h"
 

@@ -28,7 +28,6 @@
 #include "npcharacter.h"
 #include "object.h"
 #include "wiznet.h"
-#include "descriptor.h"
 #include "def.h"
 #include "vnum.h"
 #include "l10n.h"

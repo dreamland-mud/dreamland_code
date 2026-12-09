@@ -24,7 +24,6 @@
 
 #include "fenia_utils.h"
 #include "merc.h"
-#include "descriptor.h"
 #include "def.h"
 #include "l10n.h"
 #include "msp.h"
