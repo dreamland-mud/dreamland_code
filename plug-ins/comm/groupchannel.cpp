@@ -51,6 +51,12 @@ bool GroupChannel::isGlobalListener( Character *ch, Character *victim ) const
     return GlobalChannel::isGlobalListener( ch, victim );
 }
 
+// Joining a group is a choice, like sharing a room: a groupmate's gtell stays audible.
+bool GroupChannel::honorsIgnore( ) const
+{
+    return false;
+}
+
 void GroupChannel::findListeners( Character *ch, Listeners &listeners ) const
 {
     Character *gch;
