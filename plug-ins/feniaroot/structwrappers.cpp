@@ -1288,7 +1288,13 @@ NMI_GET( ClanWrapper, itemVnum , "vnum святыни (или 0)")
         return Register( clanArea->itemVnum );
 }
 
-NMI_GET( ClanWrapper, altarVnum , "vnum алтаря (или 0)") 
+NMI_GET( ClanWrapper, hasRelic, "true, если святыня клана стоит на своем алтаре (клан в силе)")
+{
+    ClanData *data = clanManager->find( name )->getData( );
+    return Register( data != 0 && data->hasItem( ) );
+}
+
+NMI_GET( ClanWrapper, altarVnum , "vnum алтаря (или 0)")
 { 
     ClanArea::Pointer clanArea = get_clan_area(name);
     if (!clanArea)

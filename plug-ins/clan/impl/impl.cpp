@@ -56,7 +56,7 @@ public:
                      obj->getID(), clanItem->clan.getName().c_str());
 
             } else if (obj->in_obj && obj->in_obj->behavior && obj->in_obj->behavior.getDynamicPointer<ClanAltar>()) {
-                clanItem->clan->getData()->setItem(obj);
+                clanItem->clan->getData()->setItem(obj, false);
                 notice("...assigned item [%d] (%lld) to clan %s", 
                         obj->pIndexData->vnum, obj->getID(), clanItem->clan.getName().c_str());
 
@@ -124,6 +124,7 @@ extern "C"
         Plugin::registerPlugin<ClanItemRefreshPlugin>( ppl );
         Plugin::registerPlugin<ClanTenureTask>( ppl );
         Plugin::registerPlugin<ClanDecayTask>( ppl );
+        Plugin::registerPlugin<ArtificerRelicDecayTask>( ppl );
         Plugin::registerPlugin<ClanLoginListener>( ppl );
 
         return ppl;

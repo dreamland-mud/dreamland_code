@@ -7,6 +7,12 @@
 #include "dreamland.h"
 #include "logstream.h"
 #include "date.h"
+#include "object.h"
+#include "merc.h"
+#include "clanreference.h"
+#include "clantypes.h"
+
+CLAN(artificer);
 
 /** How often online clan members get their tenure banked and ranks checked. */
 static const int TENURE_PERIOD = 5 * 60;
@@ -60,6 +66,41 @@ int ClanDecayTask::getPriority( ) const
 void ClanDecayTask::after( )
 {
     DLScheduler::getThis( )->putTaskInSecond( Date::SECOND_IN_DAY, Pointer( this ) );
+}
+
+/** What a minute without the relic takes off a crafted item's timer: an hour. */
+static const int RELIC_DECAY_TICKS = 60;
+
+void ArtificerRelicDecayTask::run( )
+{
+    ClanData *data = clan_artificer->getData( );
+    if (!data || data->hasItem( ))
+        return;
+
+    for (Object *obj = object_list; obj; obj = obj->next) {
+        // At 1 the next object update crumbles it the usual way.
+        if (obj->timer <= 1)
+            continue;
+
+        Character *ch = obj->getCarrier( );
+        if (!ch || ch->is_npc( ) || ch->is_immortal( ) || ch->getClan( ) != clan_artificer)
+            continue;
+
+        if (obj->getProperty( "craft_made" ).empty( ))
+            continue;
+
+        obj->timer = max( 1, obj->timer - RELIC_DECAY_TICKS );
+    }
+}
+
+int ArtificerRelicDecayTask::getPriority( ) const
+{
+    return SCDP_ROUND + 91;
+}
+
+void ArtificerRelicDecayTask::after( )
+{
+    DLScheduler::getThis( )->putTaskInSecond( Date::SECOND_IN_MINUTE, Pointer( this ) );
 }
 
 void ClanLoginListener::run( int oldState, int newState, Descriptor *d )
