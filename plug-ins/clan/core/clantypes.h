@@ -111,7 +111,11 @@ public:
     inline ClanBank::Pointer getBank( ) const;
     
     inline bool hasItem( ) const;
-    void setItem( Object * );
+    /** The relic on its altar. fNotify: fire the global onClanRelic when the
+     *  clan regains its power. The boot and plugin-load rescan of the altars
+     *  passes false: it restores a state, nothing changed in the world. */
+    void setItem( Object *, bool fNotify = true );
+    /** The relic left its altar: fires onClanRelic when the clan loses power. */
     void unsetItem( Object * );
     
     int getDiplomacy( Clan * ) const;

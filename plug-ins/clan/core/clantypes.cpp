@@ -8,6 +8,7 @@
 #include "object.h"
 #include "objectmanager.h"
 #include "clanreference.h"
+#include "fenia_utils.h"
 
 /*-----------------------------------------------------------------
  * ClanData 
@@ -93,17 +94,23 @@ void ClanData::load( )
         bank.setPointer( new ClanBank );
 }
 
-void ClanData::setItem( Object *obj )
+void ClanData::setItem( Object *obj, bool fNotify )
 {
+    bool had = hasItem( );
+
     itemID = obj->getID( );
     save( );
+
+    if (fNotify && !had && hasItem( ))
+        gprog( "onClanRelic", "si", name.c_str( ), 1 );
 }
 
 void ClanData::unsetItem( Object *obj )
 {
-    if (obj->getID( ) == itemID) {
+    if (obj->getID( ) == itemID && hasItem( )) {
         itemID = 0;
         save( );
+        gprog( "onClanRelic", "si", name.c_str( ), 0 );
     }
 }
 
