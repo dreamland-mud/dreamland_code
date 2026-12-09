@@ -4234,9 +4234,11 @@ static double ga_dexTaken( const GAWeights &w, int d, double quick )
 
     double dodge = 0;
     if (w.dodgeBase >= 0) {
-        // dodge/run: (dex - attacker's dex) x 3, +-15; success 1..85.
+        // dodge/run: (dex - attacker's dex) x 3, +-15; rating 1..85. The real dodge
+        // rate is min(rating, 10 + 0.3 x rating), dodge/run's connect roll.
         double term = URANGE( -15.0, (d - w.mobDex) * 3, 15.0 );
-        dodge = URANGE( 1.0, w.dodgeBase + quick + term, 85.0 ) / 100.0;
+        double rating = URANGE( 1.0, w.dodgeBase + quick + term, 85.0 );
+        dodge = std::min( rating, 10 + 0.3 * rating ) / 100.0;
     }
     return hit * w.blockReach * (1 - parry) * (1 - dodge);
 }
@@ -7101,7 +7103,7 @@ static void ga_modelHitroll( Character *target, GAWeights &w )
 
 // Dex model: dex is worth what it removes from the melee damage the char takes. Dodge
 // (dodge/run: effective / 2, the dex term against the attacker's dex, size, skill level
-// bonus, archetype, haste; 1..85), evasion (the armor model's hit chance of a normal mob
+// bonus, archetype, haste; a rating 1..85, dodging min(rating, 10 + 0.3 x rating) %), evasion (the armor model's hit chance of a normal mob
 // of the char's level) and, for an agile or samurai parrier with a weapon in hand,
 // deflect parry (parry/run reads dex there instead of str). The attacker's dex and
 // max(str, dex) come from the live mob census (shared.mob_dex_by_level,
