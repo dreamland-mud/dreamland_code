@@ -188,6 +188,7 @@ protected:
     std::vector<Candidate> pool;
     std::map<int, int> chosen;          // pool index -> stack count
     int chosenTotal;                    // centi-M actually spent
+    int windowTop;                      // top of the window pickAffixes filled
 
     Flags extraFlags;
     std::list<Affect> affects;

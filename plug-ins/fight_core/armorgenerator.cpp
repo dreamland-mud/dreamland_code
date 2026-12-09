@@ -97,7 +97,7 @@ static int proc_chance(int tierFloor)
  *-------------------------------------------------------------------------*/
 ItemAffixRoller::ItemAffixRoller(Object *obj, PCharacter *pch, int tier, const DLString &kind, const DLString &slot)
         : crafted(false), rollsOverride(0), noMagic(false), obj(obj), pch(pch), tier(tier), kind(kind), slot(slot), isCaster(false), align(ALIGN_NONE),
-          sigPool(false), chosenTotal(0), extraFlags(0, &extra_flags)
+          sigPool(false), chosenTotal(0), windowTop(0), extraFlags(0, &extra_flags)
 {
 }
 
@@ -635,6 +635,14 @@ bool ItemAffixRoller::fitAllowed(const DLString &secName, const Json::Value &aff
     return true;
 }
 
+void stampMeasureCap(Object *obj, int cap)
+{
+    if (cap > 0)
+        obj->setProperty("measure_cap", cap);
+    else
+        obj->removeProperty("measure_cap");
+}
+
 double affix_window_curve(int level, const DLString &kind, bool caster)
 {
     double curve = item_level_curve(level);
@@ -1046,6 +1054,7 @@ int ItemAffixRoller::craftAttempts()
 void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minAffixesM, int maxAffixesM,
                                   int maxNegativesM, const std::map<int, int> &forced, int attempts)
 {
+    windowTop = maxM;
     // A refit replay (window 0..0) only re-applies its forced picks.
     if (maxM <= 0)
         attempts = 1;
@@ -1861,6 +1870,7 @@ void ArmorGenerator::assignFlags()
     obj->setProperty("affixes", affixNames.toString());
     // What the affixes cost, in centi-M: diagnostics, and the base an enchant tops up from.
     obj->setProperty("measure_m", chosenTotal);
+    stampMeasureCap(obj, crafted ? 0 : windowTop);
 
     SET_BIT(obj->extra_flags, extraFlags.getValue());
     SET_BIT(obj->extra_flags, t.extra.getValue());
