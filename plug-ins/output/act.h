@@ -44,7 +44,8 @@ int reader_markup( Character *ch, Descriptor *d );
 // A room broadcast skips `to' when its rider gets the line anyway: `to' is
 // the body left behind and its spirit stands in the room, or `to' is the
 // spirit and its body is the actor ch or the target vch (their own line is
-// routed to the rider). ch and vch may be null.
+// routed to the rider). ch and vch must be real characters or null: never
+// pass an oldact argument through unchecked (it may be a string or object).
 bool rider_has_line( Character *to, Character *ch = 0, Character *vch = 0 );
 
 // An area broadcast skips a body whose spirit is in the same area.
