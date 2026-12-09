@@ -7,6 +7,7 @@
 #include "lex.h"
 
 #include "npcharacter.h"
+#include "pcharacter.h"
 #include "room.h"
 
 #include "act.h"
@@ -29,18 +30,32 @@ void Character::send_to( ostringstream &stream )
     send_to( stream.str( ).c_str( ) );
 }
 
+Descriptor * output_desc( Character *ch )
+{
+    if (ch->desc || ch->is_npc( ) || ch->is_immortal( ))
+        return ch->desc;
+
+    // Body and spirit in one room: the spirit already sees it all.
+    NPCharacter *mob = ch->getPC( )->switchedTo;
+    if (!mob || mob->in_room == ch->in_room)
+        return 0;
+
+    return mob->desc;
+}
+
 /*
  * Write to one char with color
  */
 void Character::send_to( const char *txt )
 {
     ostringstream out;
+    Descriptor *d = output_desc( this );
 
-    if (!txt || !desc)
+    if (!txt || !d)
         return;
 
     mudtags_convert( txt, out, TAGS_CONVERT_VIS|TAGS_CONVERT_COLOR, this );
-    desc->send( out.str( ).c_str( ) );
+    d->send( out.str( ).c_str( ) );
 }
 
 void Character::vpecho( const char *f, va_list av)

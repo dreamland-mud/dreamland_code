@@ -184,16 +184,11 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
         return true;
     }
 
-    // A player inside a mob (a druid's spirit) attacks players under their own
-    // PK rules (level, range, clan), after the mob's own room passed above.
-    // Mobs stay fair game for the mob itself.
-    if (ch->is_npc()
-        && ch->getPC()
-        && !victim->is_npc()
-        && ch->getPC() != victim)
-    {
-        return is_safe_nomessage(ch->getPC(),victim,verbose);
-    }
+    // A spirit attacks players under its rider's PK rules (level, range,
+    // clan), after its own room passed above. Mobs stay fair game for it.
+    PCharacter *rider = mob_rider( ch );
+    if (rider && !victim->is_npc() && rider != victim)
+        return is_safe_nomessage(rider,victim,verbose);
 
     /* Ghosts are safe */
     if (IS_GHOST( victim  ) || IS_GHOST( ch ))
@@ -217,10 +212,12 @@ bool is_safe_nomessage(Character *ch, Character *victim, bool verbose )
         return true;
     }
 
-    /* link dead players whose adrenalin is not gushing are safe */
+    /* link dead players whose adrenalin is not gushing are safe;
+       a mortal's body left behind for a spirit is not link dead (Kit 2026-12-08) */
     if (!victim->is_npc()
         && !victim->is_adrenalined()
         && victim->desc == 0
+        && !(victim->getPC()->switchedTo && !victim->is_immortal())
         && !IS_VIOLENT( victim )
         && !IS_SET( victim->act, PLR_WANTED ) ) 
     {

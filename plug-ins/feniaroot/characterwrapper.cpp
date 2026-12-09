@@ -3289,7 +3289,7 @@ NMI_INVOKE( CharacterWrapper, is_safe_msg, "(vict): то же, что is_safe, �
     return ::is_safe_attack( target, arg2character( get_unique_arg( args ) ) );
 }
 
-NMI_INVOKE( CharacterWrapper, damageLog, "(): who hurt this champion/boss/legend in the current fight, most damage first: list of [ch, name, dam], ch = the player if still in the world, else null; dam = hit points taken off (a charmed pet's count for its master, overkill not counted). Empty for other mobs and players" )
+NMI_INVOKE( CharacterWrapper, damageLog, "(): who hurt this champion/boss/legend in the current fight, most damage first: list of [ch, name, dam], ch = the player if still in the world, else null; dam = hit points taken off (a charmed pet's count for its master, a spirit's for the player riding it, overkill not counted). Empty for other mobs and players" )
 {
     checkTarget( );
     std::list<DamageLogEntry> entries = damagelog_get( target );

@@ -52,6 +52,7 @@
 #include "act.h"
 #include "loadsave.h"
 #include "fight_extract.h"
+#include "fight_position.h"
 #include "merc.h"
 #include "damage.h"
 #include "fight.h"
@@ -1146,15 +1147,15 @@ void raw_kill( Character* victim, bitstring_t flags, Character* ch, const DLStri
 {
     Character *realKiller = ch;
 
-    // A player inside a mob (a druid's spirit, an immortal's switch) kills as
-    // that player: loot, quests and PK go to them. Their body is elsewhere and
-    // has no descriptor, so XP and the kill sound stay with the mob they ride.
-    bool possessed = ch && ch != victim && ch->is_npc() && ch->getPC()
-                     && ch->getPC() != victim;
+    // A spirit's rider kills as themself: loot, quests and PK go to them. XP
+    // and the kill sound stay with the mob they ride. A spirit killing its own
+    // rider's body is a mob kill.
+    PCharacter *rider = mob_rider( ch );
+    bool possessed = rider && rider != victim;
 
     // Transfer the killer flag to master if killer is a charmed npc.
     if (possessed)
-        ch = ch->getPC();
+        ch = rider;
     else if (ch && ch->is_npc() && ch->master && !ch->master->is_npc() && ch != victim)
         ch = ch->master;
 

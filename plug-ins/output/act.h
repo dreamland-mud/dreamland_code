@@ -17,8 +17,16 @@ using namespace std;
 
 class Character;
 class NPCharacter;
+class Descriptor;
 class Object;
 class PCMemoryInterface;
+
+/*
+ * The connection that reads ch's output: their own, or for a mortal riding a
+ * mob (a druid's spirit) in another room, the mob's (Kit 2026-12-08). Null
+ * when nobody reads it.
+ */
+Descriptor * output_desc( Character *ch );
 
 /*
  * TO types for act.

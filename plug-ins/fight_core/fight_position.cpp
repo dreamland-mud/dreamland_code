@@ -168,9 +168,25 @@ static void sound_fight_start( Character *ch )
  * it, and it stamps the combat/start minute too, so the victim's own entry
  * into the fight right after doesn't add a second cue.
  */
+PCharacter * mob_rider( Character *ch )
+{
+    if (!ch || !ch->is_npc( ))
+        return 0;
+
+    PCharacter *rider = ch->getPC( );
+    if (!rider || rider->is_immortal( ))
+        return 0;
+
+    return rider;
+}
+
 void sound_pk_attacked( Character *ch, Character *victim )
 {
     static std::map<long long, time_t> lastPk;
+
+    // A spirit's attack is its rider's: the victim hears the PK alarm.
+    if (PCharacter *rider = mob_rider( ch ))
+        ch = rider;
 
     if (ch == victim || ch->is_npc( ) || victim->is_npc( ))
         return;
@@ -261,6 +277,10 @@ void update_pos( Character *victim )
 void set_violent( Character *ch, Character *victim, bool fAlways )
 {
     ostringstream buf;
+
+    // A spirit's attack makes its rider violent, as their own would.
+    if (PCharacter *rider = mob_rider( ch ))
+        ch = rider;
 
     if (ch == victim || ch->is_npc( ))
         return;

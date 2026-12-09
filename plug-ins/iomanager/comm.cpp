@@ -191,7 +191,7 @@ extern Descriptor *widget_capture_desc; // defaultbufferhandler.cpp
 void page_to_char( const char *txt, Character *ch )
 {
     ostringstream out;
-    Descriptor *d = ch->desc; 
+    Descriptor *d = output_desc( ch );
 
     if (!d)
         return;
