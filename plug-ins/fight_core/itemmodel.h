@@ -154,9 +154,14 @@ double item_material_points(const DLString &material, int level, bool caster);
 double item_wornbuff_points(const DLString &buff, int level, bool caster);
 
 /** A combat spell proc: expected damage per round (spell_combat_value override scaled
- *  to the item level, else the spell's damage tier at the item level x save factor)
- *  x chance% x count, through item_combat_points (decision 9). */
+ *  to the item level by item_override_level_scale, else the spell's damage tier at the
+ *  item level x save factor) x chance% x count, through item_combat_points (decision 9). */
 double item_proc_points(const DLString &spell, double chance, double count, int level, bool caster);
+
+/** Level scale for a spell_combat_value override, priced at _level_ref: the spell's own
+ *  damage-tier curve tier(level)/tier(ref) when it has a tier, so an override grows like
+ *  the tier-derived nukes it sits next to; level/ref for a tierless spell (heals, buffs). */
+double item_override_level_scale(const DLString &spell, int level);
 
 /** Damage-tier lookup lives in skills_impl, which registers it here on load and
  *  clears it on unload. Unset -> procs without an override value score 0. */

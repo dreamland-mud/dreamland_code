@@ -247,6 +247,8 @@ DLString damage_noun(int dam_type, lang_t lang)
  * of config/fight/spell_combat_value.json: %HP or HP-of-wearer damage, multi-hit,
  * DoT, align-gated anti-evil (the scorer is blind to the wearer's alignment), and
  * tierless effect/buff/heal spells. spell_combat_value() returns the override or 0.
+ * An override is priced at _level_ref; the model scales it to the item level along
+ * the spell's own tier curve, or linearly for a tierless spell (item_override_level_scale).
  * _global maps expected damage to gear-score currency, _level_ref is the reference
  * item level, _save_factor is the damage kept after an average save (derived values
  * only). COMBAT_PROC_SCORING.md.

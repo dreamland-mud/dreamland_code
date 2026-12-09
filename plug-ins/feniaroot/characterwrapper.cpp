@@ -5976,7 +5976,7 @@ static int ga_grantSpellLevel( Character *ch, Skill *skill, int mlevel, bool cas
 // of fights it can be cast in x targets, at most one cast per lag, as many as a share of
 // the mana pool pays for over a fight. One cast = the spell_combat_value override when
 // the spell has one (gated or odd nukes: ray of truth, dispel evil, harm...; overrides
-// bake in their saves), scaled to the spell level like item_proc_points, else the tier
+// bake in their saves), scaled to the spell level by item_override_level_scale, else the tier
 // damage x the average save. 0 for a spell with neither, or a prayer no god answers.
 static double ga_nukeRound( Character *target, Skill *sk, int lvl, bool caster )
 {
@@ -5989,7 +5989,7 @@ static double ga_nukeRound( Character *target, Skill *sk, int lvl, bool caster )
     double cond = (d != 0 && d->kind == GK_NUKE) ? ga_gkSkill( "nuke_cond", *d, d->a ) : 1.0;
     double per = spell_combat_value( sk->getName( ) );
     if (per > 0)
-        per *= slevel / spell_combat_level_ref( );
+        per *= item_override_level_scale( sk->getName( ), slevel );
     else
         per = spell_proc_tier_value( sk->getName( ), slevel ) * spell_combat_save_factor( );
     per *= cond;
