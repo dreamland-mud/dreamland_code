@@ -25,6 +25,11 @@ void RoomChannel::findListeners( Character *ch, Listeners &listeners ) const
             listeners.push_back( rch );
 }
 
+bool RoomChannel::honorsIgnore( ) const
+{
+    return false;
+}
+
 void RoomChannel::postOutput( Character *outputTo, const DLString &message, Character *speaker ) const
 {
     if (!outputTo->is_npc())

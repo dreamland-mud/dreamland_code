@@ -23,6 +23,9 @@ protected:
     virtual bool canTalkGlobally( Character * ) const;
     virtual void findListeners( Character *, Listeners & ) const = 0;
     virtual bool isGlobalListener( Character *, Character * ) const;
+    /** Does a listener's ignore list mute this channel? Room channels say
+     *  no: one can simply walk away from a speaker in the same room. */
+    virtual bool honorsIgnore( ) const;
     virtual void triggers( Character *, const DLString & ) const;
 
     virtual bool checkNoChannel( Character * ) const;
