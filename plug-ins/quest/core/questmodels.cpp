@@ -431,16 +431,31 @@ void ItemQuestModel::destroy( Object *obj )
 /*--------------------------------------------------------------------
  * MobileQuestModel 
  *--------------------------------------------------------------------*/
+bool mob_is_plain_shopkeeper( NPCharacter *mob )
+{
+    static const DLString basicName( "BasicMobileBehavior" );
+
+    if (!mob_has_occupation( mob, OCC_SHOPPER ))
+        return false;
+
+    if (mob_index_has_pet_destiny( mob->pIndexData ))
+        return false;
+
+    return !mob->behavior || mob->behavior->getType( ) == basicName;
+}
+
 bool MobileQuestModel::checkMobile( PCharacter *pch, NPCharacter *mob )
 {
     if (IS_CHARMED(mob))
         return false;
 
-    if (mob->behavior && mob->behavior->hasDestiny( ))
-        return false;
+    if (!(mobileAllowsShopkeeper( ) && mob_is_plain_shopkeeper( mob ))) {
+        if (mob->behavior && mob->behavior->hasDestiny( ))
+            return false;
 
-    if (mob_has_occupation( mob, OCC_SHOPPER ))
-        return false;
+        if (mob_has_occupation( mob, OCC_SHOPPER ))
+            return false;
+    }
     
     if (IS_SET( mob->pIndexData->area->area_flag, AREA_NOQUEST ))
         return false;

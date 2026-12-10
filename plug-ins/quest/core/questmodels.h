@@ -68,6 +68,11 @@ protected:
     template<typename T> inline void destroyItem( );
 };
 
+/** A shopkeeper with nothing on top of the default mob behavior: no pet-shop
+ *  stock, no questor or other C++ destiny. The only kind of destiny-bearing mob
+ *  a quest may take over without destroying something (allowShopkeepers). */
+bool mob_is_plain_shopkeeper( NPCharacter * );
+
 /*
  * MobileQuestModel
  */
@@ -80,6 +85,7 @@ protected:
     virtual void destroy( NPCharacter * );
     virtual void clear( NPCharacter * );
     virtual bool checkMobile( PCharacter *, NPCharacter * );
+    virtual bool mobileAllowsShopkeeper( ) const { return false; }
     virtual bool isMobileVisible( NPCharacter *, PCharacter * );
     static NPCharacter * getRandomMobile( MobileList & );
     static mob_index_data * getRandomMobIndex( MobIndexMap & );
