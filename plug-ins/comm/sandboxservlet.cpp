@@ -30,6 +30,8 @@
 #include "execcapture.h"
 #include "commonattributes.h"
 #include "xmlattributestatistic.h"
+#include "class.h"
+#include "exceptionclassnotfound.h"
 #include "dlscheduler.h"
 #include "iconvmap.h"
 #include "pcharacter.h"
@@ -214,8 +216,22 @@ static DLString sandbox_start(Room *room, int level, const DLString &race,
     ch->setPassword(create_secure_nonce(32));
     ch->lines = 0;
     // One past the isNewbie limit of 50 wins. Gone with the actor: it is never saved.
-    if (!newbie)
-        ch->getAttributes().getAttr<XMLAttributeStatistic>("questdata")->setVictories("sandbox", 51);
+    // Quest code reads "questdata" as XMLAttributeQuestData (quest plugin, a
+    // Statistic subclass): a plain Statistic there is a null deref on the first
+    // quest. comm can't include quest headers, so allocate it by class name.
+    if (!newbie) {
+        try {
+            AllocateClass::Pointer p = Class::allocateClass("XMLAttributeQuestData");
+            XMLAttribute::Pointer attr(p.getDynamicPointer<XMLAttribute>());
+            XMLAttributeStatistic *stat = p.getDynamicPointer<XMLAttributeStatistic>();
+            if (attr && stat) {
+                ch->getAttributes().addAttribute(attr, "questdata");
+                stat->setVictories("sandbox", 51);
+            }
+        } catch (const ExceptionClassNotFound &) {
+            LogStream::sendWarning() << "sandbox: quest plugin not loaded, TestBot stays a newbie" << endl;
+        }
+    }
     d->associate(ch);           // early, so the raise below is captured too
     ch->setRace(race);
     ch->setProfession(prof);
