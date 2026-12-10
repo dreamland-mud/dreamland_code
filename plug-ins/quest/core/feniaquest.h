@@ -114,6 +114,8 @@ protected:
     virtual bool checkRoomClient( PCharacter *, Room * );
     virtual bool victimNeedsExits( ) const { return !selectParams.allowNoExits; }
     virtual bool victimRefusesNoTrack( ) const { return !selectParams.allowNoTrack; }
+    virtual bool victimRefusesSameAlign( ) const { return !selectParams.allowSameAlign; }
+    virtual bool victimSkipsRoomCheck( NPCharacter * ) const;
     virtual bool victimNeedsPath( ) const { return !selectParams.allowUnreachable; }
 
     bool passesParams( PCharacter *, NPCharacter * );
