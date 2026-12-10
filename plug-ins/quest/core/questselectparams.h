@@ -29,7 +29,7 @@ struct QuestSelectParams {
           carriedByNpc( false ), requireActFlag( 0 ), requireForm( 0 ),
           roomNoCast( false ),
           allowNoTrack( false ), allowNoExits( false ),
-          allowUnreachable( false )
+          allowUnreachable( false ), allowSameAlign( false )
     {
     }
 
@@ -134,6 +134,13 @@ struct QuestSelectParams {
     bool allowNoExits;      /**< accept victims in rooms with no normal exits */
     bool allowUnreachable;  /**< skip the questor-to-victim path check: lairs
                              *   reached by a scripted way in, not a door */
+    bool allowSameAlign;    /**< accept victims of the hero's own alignment:
+                             *   a raid boss is loot, not an enemy of the faith */
+
+    /** Victim prototypes whose room is not checked at all (safe, no_quest,
+     *  underwater...). Boss Hunt lists bosses a hero drags out of a lair no
+     *  quest could send anyone into, e.g. the Lady of the Lake by her necklace. */
+    std::set<int> anyRoomVnums;
 };
 
 #endif

@@ -580,6 +580,11 @@ bool FeniaQuest::checkMobileVictim( PCharacter *pch, NPCharacter *mob )
     return passesParams( pch, mob );
 }
 
+bool FeniaQuest::victimSkipsRoomCheck( NPCharacter *mob ) const
+{
+    return selectParams.anyRoomVnums.count( mob->pIndexData->vnum ) > 0;
+}
+
 bool FeniaQuest::checkMobileClient( PCharacter *pch, NPCharacter *mob )
 {
     if (!ClientQuestModel::checkMobileClient( pch, mob ))

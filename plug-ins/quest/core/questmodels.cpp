@@ -526,7 +526,8 @@ bool VictimQuestModel::checkMobileVictim( PCharacter *pch, NPCharacter *mob )
     if (mob->fighting)
         return false;
     
-    if ((IS_EVIL(mob) && IS_EVIL(pch)) || (IS_GOOD(mob) && IS_GOOD(pch)))
+    if (victimRefusesSameAlign( )
+        && ((IS_EVIL(mob) && IS_EVIL(pch)) || (IS_GOOD(mob) && IS_GOOD(pch))))
         return false;
 
     if (mob->in_room->areaIndex() != mob->pIndexData->area)
@@ -534,6 +535,9 @@ bool VictimQuestModel::checkMobileVictim( PCharacter *pch, NPCharacter *mob )
 
     if (mob->getRealLevel( ) != mob->pIndexData->level)
         return false;
+
+    if (victimSkipsRoomCheck( mob ))
+        return true;
 
     return checkRoomVictim( pch, mob->in_room, mob );
 }

@@ -742,6 +742,50 @@ NMI_SET( QuestSelectWrapper, allowUnreachable, "брать в жертвы мо�
     params.allowUnreachable = arg.toBoolean( );
 }
 
+NMI_GET( QuestSelectWrapper, allowSameAlign, "брать в жертвы мобов того же характера, что и герой (злой на злого, добрый на доброго)" )
+{
+    return Register( params.allowSameAlign );
+}
+
+NMI_SET( QuestSelectWrapper, allowSameAlign, "брать в жертвы мобов того же характера, что и герой (злой на злого, добрый на доброго)" )
+{
+    params.allowSameAlign = arg.toBoolean( );
+}
+
+NMI_GET( QuestSelectWrapper, anyRoomVnums, "КОПИЯ списка внумов жертв, чью комнату не проверяют (safe, no_quest, под водой)" )
+{
+    RegList::Pointer list( NEW );
+
+    for (std::set<int>::const_iterator v = params.anyRoomVnums.begin( ); v != params.anyRoomVnums.end( ); v++)
+        list->push_back( Register( *v ) );
+
+    return wrapList( list );
+}
+
+NMI_SET( QuestSelectWrapper, anyRoomVnums, "заменить список внумов жертв, чью комнату не проверяют, готовым List" )
+{
+    params.anyRoomVnums.clear( );
+
+    if (arg.type == Register::NONE)
+        return;
+
+    if (arg.type != Register::OBJECT)
+        throw Scripting::Exception( "anyRoomVnums wants a List of vnums" );
+
+    Scripting::Object *obj = arg.toObject( );
+
+    if (!obj || !obj->hasHandler( ))
+        throw Scripting::Exception( "anyRoomVnums wants a List of vnums" );
+
+    RegList *list = obj->getHandler( ).getDynamicPointer<RegList>( );
+
+    if (!list)
+        throw Scripting::Exception( "anyRoomVnums wants a List of vnums" );
+
+    for (RegList::const_iterator v = list->begin( ); v != list->end( ); v++)
+        params.anyRoomVnums.insert( v->toNumber( ) );
+}
+
 NMI_INVOKE( QuestSelectWrapper, addVnum, "(vnum): добавить внум прототипа в список допустимых" )
 {
     const Register &reg = argnum( args, 1 );
