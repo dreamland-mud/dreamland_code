@@ -2870,6 +2870,13 @@ NMI_INVOKE(Root, savesChanceAt, "(victimLevel, castLevel, svs[, shift[, model]])
     return Register(saves_chance_at(victimLevel, castLevel, svs, shift, model));
 }
 
+NMI_INVOKE(Root, savesDispelChance, "(dispelLevel, affectLevel): chance in percent (0..100) that an affect of affectLevel holds against a dispel of dispelLevel, no roll. Duration and own-debuff adjustments are the caller's")
+{
+    int disLevel = argnum2number(args, 1);
+    int affLevel = argnum2number(args, 2);
+    return Register(savesDispelChance(disLevel, affLevel));
+}
+
 NMI_INVOKE(Root, savesModel, "(): the saves model C++ actually rolls: 1 curve, 0 legacy. 0 also when fight/saves.json asks for 1 but a curve knob is missing or out of range")
 {
     return Register(saves_model());

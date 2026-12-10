@@ -218,24 +218,29 @@ NMI_INVOKE(FeniaSpellContext, savesSpell, "([damtype,damflags]): уменьши�
     return Register(false);
 }
 
-NMI_INVOKE(FeniaSpellContext, checkDispel, "(skill): попробовать сбить с victim аффект с указанным именем")
+NMI_INVOKE(FeniaSpellContext, checkDispel, "(skill): попробовать сбить с victim аффект с указанным именем; если аффект устоял и ослаб, dispelWorn растет на 1")
 {
     if (vict.type == Register::NONE)
         return Register(false);
 
     Character *myVict = arg2character(vict);
     Skill *skill = argnum2skill(args, 1);
-    // The dispeller, so saves model 1 can spare his own debuffs on an enemy.
-    // Null on caster-less runs or a dead caster: the dispel itself must still go through.
+    // The dispeller: spares his own debuffs on an enemy and sets the wear-down
+    // (a player wears harder than an NPC). Null on caster-less runs or a dead
+    // caster: the dispel itself must still go through.
     Character *myCh = 0;
-    if (saves_model() == 1 && ch.type != Register::NONE) {
+    if (ch.type != Register::NONE) {
         try {
             myCh = arg2character(ch);
         } catch (const ::Exception &) {
             myCh = 0;
         }
     }
-    return Register(checkDispel(level, myVict, skill->getIndex(), myCh));
+
+    int worn = 0;
+    bool rc = checkDispel(level, myVict, skill->getIndex(), myCh, &worn);
+    dispelWorn = dispelWorn.getValue() + worn;
+    return Register(rc);
 }
 
 NMI_INVOKE(FeniaSpellContext, damage, "([damtype,damflags]): нанести повреждения жертве, по умолчанию damtype и damflags берутся из профайла")

@@ -192,7 +192,11 @@ void use_pill( Character *ch, Object *pill );
 
 /** ownDebuff: the dispeller placed this affect on somebody else (fight/saves.json dispel.own_debuff_pct). */
 bool savesDispel( int dis_level, int spell_level, int duration, bool ownDebuff = false );
-bool checkDispel( int dis_level, Character *victim, int sn, Character *dispeller = 0 );
+/** Chance in percent that an affect of spell_level holds against a dispel of dis_level,
+ *  before the duration and own-debuff adjustments. No roll. */
+int savesDispelChance( int dis_level, int spell_level );
+/** One dispel roll against affect sn on victim. worn: +1 when the affect held and wore down. */
+bool checkDispel( int dis_level, Character *victim, int sn, Character *dispeller = 0, int *worn = 0 );
 
 bool         is_safe_spell( Character *ch, Character *victim, bool area );
 

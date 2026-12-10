@@ -396,7 +396,7 @@ DLString FeniaSkillActionHelper::getMethodSuffix(SpellTarget::Pointer &spellTarg
  *-------------------------------------------------------------------*/
 
 FeniaSpellContext::FeniaSpellContext() 
-    : damPercent(100)
+    : damPercent(100), dispelWorn(0)
 {
 }
 
