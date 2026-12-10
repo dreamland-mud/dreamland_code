@@ -90,6 +90,7 @@ public:
 
     /** Output bonus/penalty to skill level. */
     DLString printLevelBonus(PCharacter *ch) const;
+    DLString printSpellLevel(PCharacter *ch) const;
     
     /** Print wait state, targets and mana cost for a skill. */
     DLString printWaitAndMana(PCharacter *ch) const;

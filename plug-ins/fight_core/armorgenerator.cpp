@@ -660,8 +660,8 @@ double ItemAffixRoller::windowCurve() const
 }
 
 /** Slot weight: "deny" lists the slots it never rolls on (0), "slots" the
- *  boosted ones; the affix's own list wins over its section's. Every other
- *  slot weighs 1. */
+ *  boosted ones; the affix's own list and slots_only win over its section's.
+ *  Every other slot weighs 1. */
 double ItemAffixRoller::candidateWeight(const DLString &secName, const Json::Value &affix) const
 {
     const Json::Value &section = item_affixes[secName];
@@ -673,8 +673,9 @@ double ItemAffixRoller::candidateWeight(const DLString &secName, const Json::Val
     const Json::Value &slots = affix.isMember("slots") ? affix["slots"] : section["slots"];
     if (slots.isObject() && slots.isMember(slot))
         return slots[slot].asDouble();
-    // slots_only: the listed slots are the only ones it rolls on.
-    return section["slots_only"].asBool() ? 0 : 1;
+    // slots_only: the listed slots are the only ones it rolls on, the affix's flag first.
+    const Json::Value &only = affix.isMember("slots_only") ? affix["slots_only"] : section["slots_only"];
+    return only.asBool() ? 0 : 1;
 }
 
 /** Alignment band of an align value: good, evil or neutral, as align_bonus names it. */

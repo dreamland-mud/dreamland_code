@@ -713,8 +713,15 @@ CMDRUNP( affects )
             buf << _("{yИзменен уровень группы умений: ").getMessage(lang) << levelGroups.wrap("{m", "{y").join(", ") << "." << endl;
         if (pch->mod_level_all != 0)
             buf << _("{yУровень всех умений изменен на {m").getMessage(lang) << pch->mod_level_all << "{y.{x" << endl;
-        if (pch->mod_level_spell != 0)
-            buf << _("{yУровень всех заклинаний изменен на {m").getMessage(lang) << pch->mod_level_spell << "{y.{x" << endl;
+        if (pch->mod_level_spell != 0) {
+            // Shown in percent too, like the save lines: what the levels do to a same-level target.
+            int lv = pch->mod_level_spell;
+            DLString pct = saves_permille_text( saves_edge_permille( lv ) );
+            if (lv > 0)
+                buf << fmt( 0, _("{yУровень всех заклинаний изменен на {m%1$d{y: цель того же уровня устоит перед ними на {m%2$s%%{y реже.{x").getMessage( lang ).c_str( ), lv, pct.c_str( ) ) << endl;
+            else
+                buf << fmt( 0, _("{yУровень всех заклинаний изменен на {m%1$d{y: цель того же уровня устоит перед ними на {m%2$s%%{y чаще.{x").getMessage( lang ).c_str( ), lv, pct.c_str( ) ) << endl;
+        }
     }
 
     if (IS_CHARMED(ch)) {

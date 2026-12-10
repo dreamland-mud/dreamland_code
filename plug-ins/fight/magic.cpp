@@ -322,6 +322,22 @@ int saves_own_level_permille( int level, int saving_throw )
     return saves_chance_at( lvl, lvl, saving_throw, 0, 1 );
 }
 
+int saves_floor_permille( int level, int saving_throw )
+{
+    if (saves_model( ) != 1)
+        return -1;
+    int lvl = std::max( 1, level );
+    // A caster far enough above that any more levels change nothing.
+    return saves_chance_at( lvl, lvl + 1000, saving_throw, 0, 1 );
+}
+
+int saves_edge_permille( int edge )
+{
+    if (saves_model( ) == 1 && savesConfig.curveValid)
+        return (int)lround( savesConfig.perLevel * edge * 10 );
+    return edge * 40;
+}
+
 DLString saves_permille_text( int permille )
 {
     int d = abs( permille );

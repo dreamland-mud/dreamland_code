@@ -85,6 +85,14 @@ bool is_save_apply( int location );
  *  saves only this way (Kit 2026-11-06). */
 int saves_own_level_permille( int level, int saving_throw );
 
+/** The lowest chance in permille to resist a spell for a victim of this level and
+ *  saving_throw, against a caster any number of levels above; -1 off the curve. */
+int saves_floor_permille( int level, int saving_throw );
+
+/** How much a caster's level edge over the victim moves the save, in permille, before
+ *  the floor and ceiling. Negative edge = the victim saves more often. */
+int saves_edge_permille( int edge );
+
 /** A permille change as players read it: "1.5", or "<1" under 1%. Sign dropped. */
 DLString saves_permille_text( int permille );
 
