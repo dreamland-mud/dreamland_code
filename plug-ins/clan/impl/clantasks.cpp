@@ -1,3 +1,4 @@
+#include <set>
 #include "clantasks.h"
 #include "clanrecords.h"
 #include "dlscheduler.h"
@@ -11,6 +12,7 @@
 #include "merc.h"
 #include "clanreference.h"
 #include "clantypes.h"
+#include "l10n.h"
 
 CLAN(artificer);
 
@@ -70,12 +72,23 @@ void ClanDecayTask::after( )
 
 /** What a minute without the relic takes off a crafted item's timer: an hour. */
 static const int RELIC_DECAY_TICKS = 60;
+/** How often a member hears that crafted things wear thin: every ten runs (minutes). */
+static const int RELIC_NOTICE_RUNS = 10;
+/** An item that drops under this gets its own last warning: ten minutes left at this rate. */
+static const int RELIC_WARN_TICKS = 10 * RELIC_DECAY_TICKS;
 
 void ArtificerRelicDecayTask::run( )
 {
+    static int runs = 0;
+
     ClanData *data = clan_artificer->getData( );
-    if (!data || data->hasItem( ))
+    if (!data || data->hasItem( )) {
+        runs = 0;
         return;
+    }
+
+    bool notice = (++runs % RELIC_NOTICE_RUNS) == 0;
+    std::set<Character *> told;
 
     for (Object *obj = object_list; obj; obj = obj->next) {
         // At 1 the next object update crumbles it the usual way.
@@ -89,7 +102,15 @@ void ArtificerRelicDecayTask::run( )
         if (obj->getProperty( "craft_made" ).empty( ))
             continue;
 
+        int was = obj->timer;
         obj->timer = max( 1, obj->timer - RELIC_DECAY_TICKS );
+
+        if (was > RELIC_WARN_TICKS && obj->timer <= RELIC_WARN_TICKS) {
+            ch->pecho( _("{R%1$^O1 истонча%1$nется|ются так, что вот-вот рассып%1$nлется|лются в прах.{x"), obj );
+            told.insert( ch );
+        }
+        else if (notice && told.insert( ch ).second)
+            ch->pecho( _("{rВещи работы мастеров в твоих руках истончаются: святыни Артели нет на алтаре.{x") );
     }
 }
 
