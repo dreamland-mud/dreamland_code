@@ -291,6 +291,7 @@ Scripting::Register FeniaSkillActionHelper::createContext(DefaultSpell *spell, C
     ctx->ch = FeniaManager::wrapperManager->getWrapper(ch);
     ctx->level = level;
     ctx->tier = spell->tier;
+    ctx->damPercent = spellTarget->damPercent;
     ctx->state = Register::handler<IdContainer>();
     
     switch (spellTarget->type) {
@@ -395,6 +396,7 @@ DLString FeniaSkillActionHelper::getMethodSuffix(SpellTarget::Pointer &spellTarg
  *-------------------------------------------------------------------*/
 
 FeniaSpellContext::FeniaSpellContext() 
+    : damPercent(100)
 {
 }
 
@@ -506,7 +508,7 @@ void FeniaSpellContext::calcDamage()
     }
 
     int d = damage->valueAtLevel(level);
-    dam = dice(level, d);
+    dam = dice(level, d) * damPercent / 100;
 }
 
 

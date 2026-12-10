@@ -47,6 +47,7 @@ void SpellTarget::init( )
     castFar = false;
     door = -1;
     range = -1;
+    damPercent = 100;
     error = 0;
     argdoor = -1;
     doorOrExtraExit = "";

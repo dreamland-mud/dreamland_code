@@ -512,7 +512,7 @@ int spell_level_steady( Character *ch, Skill *skill, int mlevel )
  * apply spell level modifiers
  */
 int
-DefaultSpell::getSpellLevel( Character *ch, int range )
+DefaultSpell::getSpellLevel( Character *ch, SpellTarget::Pointer &target )
 {
     int slevel;
     int chance;
@@ -587,12 +587,14 @@ DefaultSpell::getSpellLevel( Character *ch, int range )
     /*
      * Magic Concentrate, by Kind, updated by Taiphoen.
      * Applicable to ranged, offensive, casted, non-prayer spells.
+     * Scales the damage of this cast, never its level: saves and riders
+     * use the real level (PK balance P3).
      *   f(x) = A0 / (1 + x / B0)
      *     A0 = a / (B0 * Ln(1 + a / B0))
-     *      A0 - усиление на нулевом расстоянии - в стее
-     *      x  - расстояние до цели
-     *      B0 - свободный параметр
-     *      a  - дальность действия спелла
+     *      A0 - gain at zero distance, same room
+     *      x  - rooms to the target
+     *      B0 - free parameter
+     *      a  - max range of the spell
      */
     int maxRange = getMaxRange(ch);               
     if ( ch->isAffected(gsn_magic_concentrate) &&
@@ -604,12 +606,12 @@ DefaultSpell::getSpellLevel( Character *ch, int range )
         double A0, B0, f;
 
         a  = max( 1, maxRange );
-        x  = range;
+        x  = max( 0, target->range );
         B0 = 12;
         A0 = a / (B0 * log( 1 + a / B0 ));
         f  = A0 / (1 + x / B0);
 
-        slevel = (int) (f * slevel);
+        target->damPercent = (int) round( f * 100 );
         oldact(_("Яркая искра вспыхивает между твоих ладоней, фокусируя магический заряд."), ch, 0, 0, TO_CHAR );
         oldact(_("Яркая искра вспыхивает между ладоней $c2, фокусируя магический заряд."), ch, 0, 0, TO_ROOM );            
     }

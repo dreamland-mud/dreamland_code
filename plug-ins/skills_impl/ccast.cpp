@@ -361,7 +361,7 @@ CMDRUN( cast )
         target->castFar = false;
     }
     else {
-        int slevel = spell->getSpellLevel( ch, target->range );
+        int slevel = spell->getSpellLevel( ch, target );
         // Check if spell level penalty prevents from casting.
         if (slevel <= 0)
             return;

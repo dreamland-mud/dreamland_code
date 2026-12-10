@@ -48,7 +48,7 @@ public:
     // Default: no third-party-buff block; DefaultSpell provides the real logic.
     virtual bool blockedByNobuff( Character *, Character * ) const { return false; }
     virtual void utter( Character *, Character *victim = 0 ) = 0;
-    virtual int getSpellLevel( Character *, int ) = 0;
+    virtual int getSpellLevel( Character *, SpellTargetPointer & ) = 0;
 
     virtual int getBeats(Character *ch = 0) const = 0;
     virtual int getMana( ) const = 0;
