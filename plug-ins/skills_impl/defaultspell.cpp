@@ -472,11 +472,47 @@ bool DefaultSpell::canPray(Character *ch, int &slevel)
     return true;
 }
 
+/** The tail every spell level ends with: Shalafi atheist bonus, int or wis, skill level bonuses. */
+static int spell_level_bonuses( Character *ch, Skill *skill, int slevel, bool prayer )
+{
+    if (ch->getReligion( ) == god_none && ch->getClan( ) == clan_shalafi)
+        slevel += 2;
+
+    if (prayer)
+        slevel = max( 1, slevel + get_wis_app( ch ).slevel );
+    else
+        slevel = max( 1, slevel + get_int_app( ch ).slevel );
+
+    return slevel + skill_level_bonus( *skill, ch );
+}
+
+int spell_level_steady( Character *ch, Skill *skill, int mlevel )
+{
+    if (ch->is_npc( ))
+        return mlevel;
+
+    int slevel = mlevel - class_spell_penalty( ch, mlevel );
+    bool prayer = skill->getSpell( ) && skill->getSpell( )->isPrayer( ch );
+
+    // canPray without its messages and its random god.
+    if (prayer && skill->getSpell( )->isCasted( ) && ch->getReligion( ) == god_none) {
+        if (mlevel > 1)
+            slevel = slevel * (100 - mlevel * 2) / 100;
+        if (slevel <= 0)
+            return 0;
+    }
+
+    if (ch->getClan( ) == clan_shalafi)
+        slevel = max( slevel, (slevel + mlevel) / 2 );
+
+    return spell_level_bonuses( ch, skill, slevel, prayer );
+}
+
 /*
  * apply spell level modifiers
  */
-int 
-DefaultSpell::getSpellLevel( Character *ch, int range ) 
+int
+DefaultSpell::getSpellLevel( Character *ch, int range )
 {
     int slevel;
     int chance;
@@ -594,16 +630,7 @@ DefaultSpell::getSpellLevel( Character *ch, int range )
             gsn_mastering_spell->improve( ch, false );
     }
     
-    // shalafi atheist bonus
-    if ( ch->getReligion() == god_none && ch->getClan( ) == clan_shalafi )
-        slevel += 2;
-        
-    if (fPrayer)
-        slevel = max( 1, slevel + get_wis_app(ch).slevel );
-    else
-        slevel = max( 1, slevel + get_int_app(ch).slevel );
-
-    slevel += skill_level_bonus(**skill, ch);
+    slevel = spell_level_bonuses( ch, *skill, slevel, fPrayer );
 
     // ccast charges the full cost right after this and nothing when slevel <= 0.
     if (masteryRefund && slevel > 0)

@@ -145,6 +145,7 @@
 // length of a violence round for a granted spell's casts per round, and the weapon
 // attack types circle needs.
 #include "basicskill.h"
+#include "defaultspell.h"
 #include "dreamland.h"
 #include "attacks.h"
 #include "subclass.h"
@@ -5953,27 +5954,13 @@ static int ga_grantSpellPenalty( Character *ch, bool caster, int mlevel )
     return class_spell_penalty( ch, mlevel );
 }
 
-// The spell level a char casts a granted spell at: DefaultSpell::getSpellLevel without
-// its random procs (spell craft, mastering, improved maladiction) and its messages --
-// class penalty, the prayer penalty of a char with no religion (0 = no god answers any
-// more, the cast is refused), Shalafi's half penalty, int/wis and skill level bonuses.
+// The spell level a char casts a granted spell at: spell_level_steady (skills_impl), the
+// same chain slook shows. No char: the profile's class penalty only.
 static int ga_grantSpellLevel( Character *ch, Skill *skill, int mlevel, bool caster )
 {
-    int slevel = mlevel - ga_grantSpellPenalty( ch, caster, mlevel );
     if (ch == 0)
-        return std::max( 1, slevel );
-    bool prayer = skill->getSpell( ) && skill->getSpell( )->isPrayer( ch );
-    if (prayer && ch->getReligion( ) == god_none && mlevel > 1) {
-        slevel = slevel * (100 - mlevel * 2) / 100;
-        if (slevel <= 0)
-            return 0;
-    }
-    if (ch->getClan( ) == clan_shalafi)
-        slevel = std::max( slevel, (slevel + mlevel) / 2 );
-    if (ch->getReligion( ) == god_none && ch->getClan( ) == clan_shalafi)
-        slevel += 2;
-    slevel = std::max( 1, slevel + (prayer ? get_wis_app( ch ).slevel : get_int_app( ch ).slevel) );
-    return slevel + skill_level_bonus( *skill, ch );
+        return std::max( 1, mlevel - ga_grantSpellPenalty( ch, caster, mlevel ) );
+    return spell_level_steady( ch, skill, mlevel );
 }
 
 // Damage a nuke adds to the char's round: one cast at the char's spell level x the share

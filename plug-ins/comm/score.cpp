@@ -56,6 +56,13 @@ static int score_saves_pct( Character *ch )
     return pm < 0 ? -1 : pm / 10;
 }
 
+/** The lowest that chance gets against a caster any number of levels above, in percent. */
+static int score_saves_floor_pct( Character *ch )
+{
+    int pm = saves_floor_permille( ch->getModifyLevel( ), ch->saving_throw );
+    return pm < 0 ? 0 : pm / 10;
+}
+
 static DLString show_money( Character *ch, int g, int s )
 {
     if (g > 0 && s > 0)
@@ -284,8 +291,8 @@ static void score_prose( Character *ch )
         buf << fmt(ch, _("Точность: {C%d{x  Урон: {C%d{x  Защита от заклинаний: {C%d{x\n\r"),
                     ch->hitroll.getValue( ), ch->damroll.getValue( ), ch->saving_throw.getValue( ) );
     else
-        buf << fmt(ch, _("Точность: {C%1$d{x  Урон: {C%2$d{x  Шанс устоять перед заклинанием твоего уровня: {C%3$d%%{x\n\r"),
-                    ch->hitroll.getValue( ), ch->damroll.getValue( ), savesPct );
+        buf << fmt(ch, _("Точность: {C%1$d{x  Урон: {C%2$d{x  Шанс устоять перед заклинанием твоего уровня: {C%3$d%%{x, не ниже {C%4$d%%{x\n\r"),
+                    ch->hitroll.getValue( ), ch->damroll.getValue( ), savesPct, score_saves_floor_pct( ch ) );
 
     buf << fmt(ch, _("У тебя %s натура.  "), align_name( ch, viewerLang(ch) ).ruscase( '1' ).c_str( ) );
     
@@ -572,7 +579,7 @@ static void do_score_args(Character *ch, const DLString &arg)
         if (savesPct < 0)
             ch->pecho(_("Защита от заклинаний %d."), ch->saving_throw);
         else
-            ch->pecho(_("Шанс устоять перед заклинанием твоего уровня: %1$d%%."), savesPct);
+            ch->pecho(_("Шанс устоять перед заклинанием твоего уровня: %1$d%%, не ниже %2$d%% против сильнейшего мага."), savesPct, score_saves_floor_pct( ch ));
         return;
     }
    

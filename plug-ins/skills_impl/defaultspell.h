@@ -132,4 +132,13 @@ protected:
     SkillPointer skill;
 };
 
+/**
+ * The level ch casts this skill's spell at, given the char level mlevel: getSpellLevel
+ * without its random procs (spell craft, mastering, the improved/holy rolls), without
+ * magic concentrate and without messages. Class penalty, the prayer penalty of a char
+ * with no religion, Shalafi, int/wis and skill level bonuses. 0 = no god answers the
+ * prayer any more, the cast is refused. Used by slook and by the gear sage.
+ */
+int spell_level_steady( Character *ch, Skill *skill, int mlevel );
+
 #endif

@@ -31,6 +31,7 @@
 #include "command.h"
 #include "player_utils.h"
 #include "fight.h"
+#include "magic.h"
 #include "affectflags.h"
 #include "commandflags.h"
 #include "stats_apply.h"
@@ -602,6 +603,38 @@ DLString BasicSkill::printLevelBonus(PCharacter *ch) const
     else if (bonus < 0)
         buf << SKILL_INFO_PAD << fmt(ch, _("У тебя штраф {r%1$d{x уров%1$Iень|ня|ней на это умение."), bonus) << endl;
 
+    buf << printSpellLevel(ch);
+    return buf.str();
+}
+
+/** The real level the reader casts this spell at, without the random procs, and for an
+ *  attack spell how that level moves a same-level target's save. */
+DLString BasicSkill::printSpellLevel(PCharacter *ch) const
+{
+    ostringstream buf;
+    Skill *self = const_cast<Skill *>(static_cast<const Skill *>(this));
+
+    if (!ch || !skill_is_spell(this) || !spell->isCasted() || !available(ch))
+        return "";
+
+    int mlevel = ch->getModifyLevel();
+    int slevel = spell_level_steady(ch, self, mlevel);
+    if (slevel <= 0)
+        return "";
+
+    int edge = slevel - mlevel;
+    if (edge == 0 || spell->getSpellType() != SPELL_OFFENSIVE) {
+        buf << SKILL_INFO_PAD << fmt(ch, _("Уровень этого заклинания у тебя: {C%1$d{x."), slevel) << endl;
+        return buf.str();
+    }
+
+    DLString pct = saves_permille_text(saves_edge_permille(edge));
+    if (edge > 0)
+        buf << SKILL_INFO_PAD << fmt(ch, _("Уровень этого заклинания у тебя: {C%1$d{x, на %2$d выше твоего. Противник твоего уровня устоит перед ним на {C%3$s%%{x реже."),
+                                     slevel, edge, pct.c_str()) << endl;
+    else
+        buf << SKILL_INFO_PAD << fmt(ch, _("Уровень этого заклинания у тебя: {C%1$d{x, на %2$d ниже твоего. Противник твоего уровня устоит перед ним на {C%3$s%%{x чаще."),
+                                     slevel, -edge, pct.c_str()) << endl;
     return buf.str();
 }
 
