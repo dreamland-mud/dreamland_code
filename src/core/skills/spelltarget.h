@@ -46,6 +46,9 @@ struct SpellTarget : public virtual DLObject {
 
     bool castFar;
     int door, range;
+    // Damage percent of this cast, set by getSpellLevel (magic concentrate).
+    // Stays 100 for every cast that does not go through ccast: wands, procs, mobs.
+    int damPercent;
     int error;
 };
 

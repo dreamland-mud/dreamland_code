@@ -50,6 +50,8 @@ public:
     XML_VARIABLE XMLInteger level;
     XML_VARIABLE XMLInteger dam;
     XML_VARIABLE XMLInteger tier;
+    // Damage percent of the cast (magic concentrate), applied by calcDamage.
+    XML_VARIABLE XMLInteger damPercent;
     XML_VARIABLE XMLInteger door;
     XML_VARIABLE XMLString extraExit;
     XML_VARIABLE XMLString doorOrExtraExit;

@@ -71,7 +71,7 @@ public:
     // third party (not self, not group, not same clan). See Trello 709 / Wolfram.
     virtual bool blockedByNobuff( Character *ch, Character *victim ) const;
     virtual void utter( Character *, Character *victim = 0 );
-    virtual int getSpellLevel( Character *, int );
+    virtual int getSpellLevel( Character *, SpellTargetPointer & );
 
     virtual SpellTargetPointer locateTargets( Character *, const DLString &, std::ostringstream & );
     virtual SpellTargetPointer locateTargetObject( Character *, const DLString &, std::ostringstream & );
