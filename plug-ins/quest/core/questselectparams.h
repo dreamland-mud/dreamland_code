@@ -29,7 +29,8 @@ struct QuestSelectParams {
           carriedByNpc( false ), requireActFlag( 0 ), requireForm( 0 ),
           roomNoCast( false ),
           allowNoTrack( false ), allowNoExits( false ),
-          allowUnreachable( false ), allowSameAlign( false )
+          allowUnreachable( false ), allowSameAlign( false ),
+          allowShopkeepers( false )
     {
     }
 
@@ -136,6 +137,10 @@ struct QuestSelectParams {
                              *   reached by a scripted way in, not a door */
     bool allowSameAlign;    /**< accept victims of the hero's own alignment:
                              *   a raid boss is loot, not an enemy of the faith */
+    bool allowShopkeepers;  /**< accept a shopkeeper whose own behavior is the
+                             *   plain basic one: a boss who also sells. The shop
+                             *   lives on the prototype, so marking leaves it be.
+                             *   Pet-shop stock and special behaviors stay out. */
 
     /** Victim prototypes whose room is not checked at all (safe, no_quest,
      *  underwater...). Boss Hunt lists bosses a hero drags out of a lair no

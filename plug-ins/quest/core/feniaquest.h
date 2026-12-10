@@ -112,6 +112,7 @@ protected:
     virtual bool checkMobileClient( PCharacter *, NPCharacter * );
     virtual bool checkItem( PCharacter *, ::Object * );
     virtual bool checkRoomClient( PCharacter *, Room * );
+    virtual bool mobileAllowsShopkeeper( ) const { return selectParams.allowShopkeepers; }
     virtual bool victimNeedsExits( ) const { return !selectParams.allowNoExits; }
     virtual bool victimRefusesNoTrack( ) const { return !selectParams.allowNoTrack; }
     virtual bool victimRefusesSameAlign( ) const { return !selectParams.allowSameAlign; }

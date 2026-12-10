@@ -752,6 +752,16 @@ NMI_SET( QuestSelectWrapper, allowSameAlign, "брать в жертвы моб�
     params.allowSameAlign = arg.toBoolean( );
 }
 
+NMI_GET( QuestSelectWrapper, allowShopkeepers, "брать в жертвы торговцев без особого поведения (босс, который ещё и торгует)" )
+{
+    return Register( params.allowShopkeepers );
+}
+
+NMI_SET( QuestSelectWrapper, allowShopkeepers, "брать в жертвы торговцев без особого поведения (босс, который ещё и торгует)" )
+{
+    params.allowShopkeepers = arg.toBoolean( );
+}
+
 NMI_GET( QuestSelectWrapper, anyRoomVnums, "КОПИЯ списка внумов жертв, чью комнату не проверяют (safe, no_quest, под водой)" )
 {
     RegList::Pointer list( NEW );
