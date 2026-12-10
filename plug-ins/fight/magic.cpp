@@ -157,10 +157,20 @@ struct saves_config_t {
     bool dispelValid;
 
     double base, span, perLevel, floor, ceiling, tau, levelFloor;
+    // Soft edge: a caster's level edge over the victim cuts the save by
+    // edgeSpan x (1 - e^(-edge / edgeTau)). Off (linear per_level) when not set.
+    bool edgeValid = false;
+    double edgeSpan = 0, edgeTau = 0;
     int shiftBase, shiftPerLevelDiv;
     int charmPerCha, charmLowCha, charmLowChaBase, charmLowChaPerLevelDiv;
 
     int dispelBase, dispelPerLevel, dispelMin, dispelMax, dispelOwnDebuffPct;
+    // Dispel soft edge, same shape as the saves one, both directions. Off when not set.
+    bool dispelEdgeValid = false;
+    double dispelEdgeSpan = 0, dispelEdgeTau = 0;
+    // A held dispel roll wears the affect: fail_wear_player levels when a player
+    // dispels, else 1 level on a fail_wear_npc_pct roll.
+    int dispelFailWearPlayer = 1, dispelFailWearNpcPct = 100;
 
     // boss_reroll: NPCs of tier 1..rerollMaxTier roll a failed save against these spells again.
     int rerollMaxTier = 0;
@@ -221,6 +231,20 @@ CONFIGURABLE_LOADED(fight, saves)
         && 0 <= cfg.dispelMin && cfg.dispelMin <= cfg.dispelMax && cfg.dispelMax <= 100
         && 0 <= cfg.dispelOwnDebuffPct && cfg.dispelOwnDebuffPct <= 100;
 
+    cfg.edgeValid = saves_json_number(value, "edge_span", cfg.edgeSpan)
+        && saves_json_number(value, "edge_tau", cfg.edgeTau)
+        && cfg.edgeSpan >= 0 && cfg.edgeTau > 0;
+
+    cfg.dispelEdgeValid = saves_json_number(dispel, "edge_span", cfg.dispelEdgeSpan)
+        && saves_json_number(dispel, "edge_tau", cfg.dispelEdgeTau)
+        && cfg.dispelEdgeSpan >= 0 && cfg.dispelEdgeTau > 0;
+
+    int wear;
+    if (saves_json_int(dispel, "fail_wear_player", wear) && wear >= 0)
+        cfg.dispelFailWearPlayer = wear;
+    if (saves_json_int(dispel, "fail_wear_npc_pct", wear) && 0 <= wear && wear <= 100)
+        cfg.dispelFailWearNpcPct = wear;
+
     const Json::Value &reroll = value.isObject() && value.isMember("boss_reroll") ? value["boss_reroll"] : nullValue;
     if (saves_json_int(reroll, "max_tier", cfg.rerollMaxTier) && reroll["spells"].isArray()) {
         for (const auto &s: reroll["spells"])
@@ -275,6 +299,18 @@ static int saves_shift( int mlevel )
     return savesConfig.shiftBase + mlevel / savesConfig.shiftPerLevelDiv;
 }
 
+/** Level part of the model 1 save, in percent: what castLevel - victimLevel = edge
+ *  levels of the caster move the save. A victim above the caster stays linear. */
+static double saves_edge_part( int edge )
+{
+    const saves_config_t &c = savesConfig;
+
+    if (edge > 0 && c.edgeValid)
+        return -c.edgeSpan * (1.0 - exp( -edge / c.edgeTau ));
+
+    return -c.perLevel * edge;
+}
+
 /** Model 1 save chance before the clamp, in percent. svs: positive is better (-saving_throw). */
 static double saves_curve( int victimLevel, int castLevel, int svs )
 {
@@ -289,7 +325,7 @@ static double saves_curve( int victimLevel, int castLevel, int svs )
         svsPart = (svs * 90) / max( 45, victimLevel );
 
     // Anything under -1000% is the floor anyway, keep it in int range for the hooks.
-    return max( -1000.0, c.base + svsPart + c.perLevel * (victimLevel - castLevel) );
+    return max( -1000.0, c.base + svsPart + saves_edge_part( castLevel - victimLevel ) );
 }
 
 static int saves_clamp_permille( double percent )
@@ -334,7 +370,7 @@ int saves_floor_permille( int level, int saving_throw )
 int saves_edge_permille( int edge )
 {
     if (saves_model( ) == 1 && savesConfig.curveValid)
-        return (int)lround( savesConfig.perLevel * edge * 10 );
+        return (int)lround( -saves_edge_part( edge ) * 10 );
     return edge * 40;
 }
 
@@ -1034,11 +1070,32 @@ void use_pill( Character *ch, Object *obj )
 
 /*
  * Model 1 (fight/saves.json "dispel"): base + per_level per level of difference, clipped
- * to min..max. An own debuff is an affect whose sources list the dispeller, sitting on
+ * to min..max. With edge_span/edge_tau the difference saturates instead:
+ * base +- edge_span x (1 - e^(-|diff| / edge_tau)), then the same clip. An own debuff is an affect whose sources list the dispeller, sitting on
  * somebody else: e.g. dispel affects cast on an enemy you put to sleep. Only the dispel
  * part of the chance is scaled by own_debuff_pct, so your own debuffs come off less often.
  * Fenia affects record a source only when the script sets af.source.
  */
+int savesDispelChance( int dis_level, int spell_level )
+{
+    const saves_config_t &c = savesConfig;
+
+    if (saves_model( ) != 1 || !c.dispelValid)
+        return URANGE( 5, 50 + (spell_level - dis_level) * 5, 95 );
+
+    int diff = spell_level - dis_level;
+    int save;
+
+    if (c.dispelEdgeValid) {
+        double part = c.dispelEdgeSpan * (1.0 - exp( -abs( diff ) / c.dispelEdgeTau ));
+        save = (int)lround( c.dispelBase + (diff >= 0 ? part : -part) );
+    }
+    else
+        save = c.dispelBase + diff * c.dispelPerLevel;
+
+    return URANGE( c.dispelMin, save, c.dispelMax );
+}
+
 bool savesDispel( int dis_level, int spell_level, int duration, bool ownDebuff )
 {
     int save;
@@ -1050,8 +1107,7 @@ bool savesDispel( int dis_level, int spell_level, int duration, bool ownDebuff )
     if (saves_model( ) == 1 && savesConfig.dispelValid) {
         const saves_config_t &c = savesConfig;
 
-        save = c.dispelBase + (spell_level - dis_level) * c.dispelPerLevel;
-        save = URANGE( c.dispelMin, save, c.dispelMax );
+        save = savesDispelChance( dis_level, spell_level );
 
         if (ownDebuff)
             save = 100 - (100 - save) * c.dispelOwnDebuffPct / 100;
@@ -1064,32 +1120,61 @@ bool savesDispel( int dis_level, int spell_level, int duration, bool ownDebuff )
     return number_percent( ) < save;
 }
 
-bool checkDispel( int dis_level, Character *victim, int sn, Character *dispeller )
+/*
+ * One roll per affect type, however many entries (applies) it has: frenzy's four
+ * entries used to roll four times per call. The roll goes against the strongest
+ * entry that can be dispelled at all (permanent gear copies, duration -2, never
+ * can), and that entry's duration and sources count. A held roll wears every
+ * such entry of the type the same way, never below level 1. worn, when given,
+ * goes up by one when the affect held and lost levels.
+ */
+bool checkDispel( int dis_level, Character *victim, int sn, Character *dispeller, int *worn )
 {
-    for (auto af: victim->affected.clone()) {
-        if (af->type != sn) 
-            continue;
+    Affect *top = 0;
 
-        // Decision 9 is about your own debuffs on the enemy: cancelling your own sleep
-        // or calm off a groupmate gets no penalty.
-        bool ownDebuff = dispeller && dispeller != victim
-            && !is_same_group( dispeller, victim )
-            && af->sources.contains( AffectSource( dispeller ) );
+    for (auto af: victim->affected)
+        if (af->type == sn && af->duration != -2 && (!top || af->level > top->level))
+            top = af;
 
-        if (!savesDispel(dis_level,af->level,af->duration,ownDebuff)) {
-            AffectHandler::Pointer handler = skillManager->find( sn )->getAffect( );
-            
-            if (handler) {
-                handler->onDispel(SpellTarget::Pointer(NEW, victim), af);
-                handler->onRemove(SpellTarget::Pointer(NEW, victim), af);
+    if (!top)
+        return false;
+
+    // Decision 9 is about your own debuffs on the enemy: cancelling your own sleep
+    // or calm off a groupmate gets no penalty.
+    bool ownDebuff = dispeller && dispeller != victim
+        && !is_same_group( dispeller, victim )
+        && top->sources.contains( AffectSource( dispeller ) );
+
+    if (!savesDispel(dis_level,top->level,top->duration,ownDebuff)) {
+        AffectHandler::Pointer handler = skillManager->find( sn )->getAffect( );
+        
+        if (handler) {
+            handler->onDispel(SpellTarget::Pointer(NEW, victim), top);
+            handler->onRemove(SpellTarget::Pointer(NEW, victim), top);
+        }
+
+        affect_strip(victim,sn);            
+        return true;
+    }
+
+    int wear;
+    if (saves_model( ) != 1 || !savesConfig.dispelValid)
+        wear = 1;
+    else if (dispeller && !dispeller->is_npc( ))
+        wear = savesConfig.dispelFailWearPlayer;
+    else
+        wear = number_percent( ) <= savesConfig.dispelFailWearNpcPct ? 1 : 0;
+
+    bool dimmed = false;
+    if (wear > 0)
+        for (auto af: victim->affected)
+            if (af->type == sn && af->duration != -2 && af->level > 1) {
+                af->level = max( 1, af->level - wear );
+                dimmed = true;
             }
 
-            affect_strip(victim,sn);            
-            return true;
-        }
-        else
-            af->level--;
-    }
+    if (dimmed && worn)
+        (*worn)++;
 
     return false;
 }

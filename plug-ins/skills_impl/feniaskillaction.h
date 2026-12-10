@@ -52,6 +52,8 @@ public:
     XML_VARIABLE XMLInteger tier;
     // Damage percent of the cast (magic concentrate), applied by calcDamage.
     XML_VARIABLE XMLInteger damPercent;
+    // Affects that held against checkDispel() in this context and wore down.
+    XML_VARIABLE XMLInteger dispelWorn;
     XML_VARIABLE XMLInteger door;
     XML_VARIABLE XMLString extraExit;
     XML_VARIABLE XMLString doorOrExtraExit;
