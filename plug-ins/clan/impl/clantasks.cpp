@@ -77,6 +77,16 @@ static const int RELIC_NOTICE_RUNS = 10;
 /** An item that drops under this gets its own last warning: ten minutes left at this rate. */
 static const int RELIC_WARN_TICKS = 10 * RELIC_DECAY_TICKS;
 
+/** Inside a corpse: a dead member's gear waits for its owner, as limited items do. */
+static bool relic_in_corpse( Object *obj )
+{
+    for (Object *c = obj->in_obj; c; c = c->in_obj)
+        if (c->item_type == ITEM_CORPSE_PC || c->item_type == ITEM_CORPSE_NPC)
+            return true;
+
+    return false;
+}
+
 void ArtificerRelicDecayTask::run( )
 {
     static int runs = 0;
@@ -95,11 +105,25 @@ void ArtificerRelicDecayTask::run( )
         if (obj->timer <= 1)
             continue;
 
-        Character *ch = obj->getCarrier( );
-        if (!ch || ch->is_npc( ) || ch->is_immortal( ) || ch->getClan( ) != clan_artificer)
+        if (obj->getProperty( "craft_made" ).empty( ))
             continue;
 
-        if (obj->getProperty( "craft_made" ).empty( ))
+        Character *ch = obj->getCarrier( );
+
+        // Nobody holds it: on the floor, or in a container there, it thins out
+        // like a limited item, whoever made it.
+        if (!ch) {
+            if (!obj->getRoom( ) || relic_in_corpse( obj ))
+                continue;
+
+            obj->timer = max( 1, obj->timer - RELIC_DECAY_TICKS );
+
+            if (notice && obj->in_room)
+                obj->in_room->echo( POS_RESTING, _("Лежа на земле, %1$O1 неумолимо истонча%1$nется|ются."), obj );
+            continue;
+        }
+
+        if (ch->is_npc( ) || ch->is_immortal( ) || ch->getClan( ) != clan_artificer)
             continue;
 
         int was = obj->timer;
