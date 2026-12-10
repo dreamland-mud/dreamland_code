@@ -456,6 +456,11 @@ NMI_SET(FeniaSpellContext, level, "уровень заклинания")
     level = arg.toNumber();
 }
 
+NMI_GET(FeniaSpellContext, dispelWorn, "how many affects held against checkDispel in this spell and wore down")
+{
+    return Register(dispelWorn);
+}
+
 NMI_GET(FeniaSpellContext, proc, "true, пока заклинание срабатывает как боевой эффект предмета (combatcast), а не произносится")
 {
     return Register(spell_proc_cast( ));
