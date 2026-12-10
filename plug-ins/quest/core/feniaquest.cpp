@@ -676,11 +676,14 @@ void FeniaQuest::markMobile( NPCharacter *mob, const DLString &role )
     // is worse still: setChar snapshots imm_flags and act_flags before setting
     // IMM_SUMMON|IMM_CHARM|ACT_NOEYE, so a second snapshot records them as
     // already set and unsetChar never takes them off again -- permanently, and
-    // saved to disk. The one exception is the allowShopkeepers knob: a plain
-    // shopkeeper's destiny is its proto's shop, which marking does not touch.
-    // An already-marked mob is no longer plain, so the double-mark guard holds.
+    // saved to disk. The one exception is a plain shopkeeper: its destiny is
+    // its proto's shop, which marking does not touch. Not gated on the
+    // allowShopkeepers knob: the select scope has already restored the params
+    // by the time the scenario marks what selection handed it, and selection
+    // is what keeps shopkeepers out of every other quest. An already-marked mob
+    // is no longer plain, so the double-mark guard holds.
     if (mob->behavior && mob->behavior->hasDestiny( )
-        && !(selectParams.allowShopkeepers && mob_is_plain_shopkeeper( mob )))
+        && !mob_is_plain_shopkeeper( mob ))
         throw Scripting::Exception( "markMob: this mobile already carries a behavior of its own" );
 
     MobQuestTarget::Pointer target( NEW );
