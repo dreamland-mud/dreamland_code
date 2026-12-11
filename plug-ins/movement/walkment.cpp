@@ -45,7 +45,10 @@ Walkment::Walkment( Character *ch )
     leftBehind = 0;
     fDrownConfirmed = false;
     waterVerdict = WATER_UNASKED;
+    waterRoom = 0;
     waterToll = 0;
+    waterFloor = 0;
+    waterWait = 0;
 
     Character *whoHasBoat;
 
@@ -559,18 +562,39 @@ bool Walkment::checkDeepWater( Character *wch )
                 || (ch->master && !ch->master->is_npc( ));
 
     if (asks && (wch == ch || wch == horse)) {
-        if (waterVerdict == WATER_UNASKED)
+        if (waterVerdict == WATER_UNASKED || waterRoom != to_room)
             askWaterVerdict( );
 
-        if (waterVerdict == WATER_PASS)
+        if (waterVerdict == WATER_PASS) {
+            // The toll may not take move below the floor. Flee pays no toll
+            // and is never refused by it.
+            if (wch == ch && movetype != MOVETYPE_FLEE && waterToll > 0
+                    && ch->move - waterToll < waterFloor)
+            {
+                rc = RC_MOVE_WATER;
+
+                if (silence)
+                    return false;
+
+                if (waterTired.empty( ))
+                    msgSelf( ch, "You are too tired.",
+                                 "Ты слишком уста%1$Gло|л|ла.",
+                                 "Ти надто втоми%1$Gлося|вся|лася." );
+                else
+                    ch->pecho( waterTired );
+
+                return false;
+            }
+
             return true;
+        }
 
         if (waterVerdict == WATER_REFUSED) {
             rc = RC_MOVE_WATER;
 
             if (waterReason == "water")
                 msgDeepWater( wch );
-            else
+            else if (!silence)
                 ch->pecho( waterReason );
 
             return false;
@@ -595,17 +619,27 @@ bool Walkment::checkDeepWater( Character *wch )
  * in dreamland_fenia utils/sea answers a map. pass: true or false. reason,
  * on a refusal: "water" for the C++ message (msgDeepWater), else text shown
  * to the player. toll: move points the step costs on top of walking, taken
- * from the player even on a mount (applyMovepoints). No helper, a throw or
- * any other answer leaves the C++ default.
+ * from the player even on a mount (applyMovepoints). floor: the toll may not
+ * take move below it, tired: the text of that refusal (checkDeepWater).
+ * wait: violence pulses of wait after the step (setWaitstate). Flee neither
+ * pays the toll nor is refused by it. No helper, a throw or any other
+ * answer leaves the C++ default.
  */
 void Walkment::askWaterVerdict( )
 {
     using namespace Scripting;
 
     static IdRef ID_TMP("tmp"), ID_SEA("sea"), ID_VERDICT("verdict"),
-                 ID_PASS("pass"), ID_REASON("reason"), ID_TOLL("toll");
+                 ID_PASS("pass"), ID_REASON("reason"), ID_TOLL("toll"),
+                 ID_FLOOR("floor"), ID_TIRED("tired"), ID_WAIT("wait");
 
     waterVerdict = WATER_DEFAULT;
+    waterRoom = to_room;
+    waterToll = 0;
+    waterFloor = 0;
+    waterWait = 0;
+    waterTired.clear( );
+    waterReason.clear( );
 
     if (!FeniaManager::wrapperManager)
         return;
@@ -643,6 +677,21 @@ void Walkment::askWaterVerdict( )
             if (toll.type == Register::NUMBER && toll.toNumber( ) > 0)
                 waterToll = toll.toNumber( );
 
+            Register floor = *result[ID_FLOOR];
+
+            if (floor.type == Register::NUMBER && floor.toNumber( ) > 0)
+                waterFloor = floor.toNumber( );
+
+            Register tired = *result[ID_TIRED];
+
+            if (tired.type == Register::STRING)
+                waterTired = tired.toString( );
+
+            Register wait = *result[ID_WAIT];
+
+            if (wait.type == Register::NUMBER && wait.toNumber( ) > 0)
+                waterWait = wait.toNumber( );
+
             waterVerdict = WATER_PASS;
             return;
         }
@@ -659,6 +708,8 @@ void Walkment::askWaterVerdict( )
     catch (const ::Exception &e) {
         waterVerdict = WATER_DEFAULT;
         waterToll = 0;
+        waterFloor = 0;
+        waterWait = 0;
         FeniaManager::getThis( )->croak( 0, Register( DLString( "sea.verdict" ) ), e );
     }
 }
@@ -795,8 +846,10 @@ bool Walkment::applyMovepoints( Character *wch )
         return true;
 
     // The deep-water toll of this step (askWaterVerdict) is the walking
-    // player's: a rider pays it too, though not the walking cost.
-    move = (wch == ch ? waterToll : 0);
+    // player's: a rider pays it too, though not the walking cost. Flee
+    // pays none.
+    move = (wch == ch && movetype != MOVETYPE_FLEE && waterRoom == to_room
+            ? waterToll : 0);
 
     if (!MOUNTED( wch ))
         move += getMoveCost( wch );
