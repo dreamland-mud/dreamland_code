@@ -547,12 +547,18 @@ bool Walkment::checkWater( Character *wch )
 
 /*
  * Deep water (water_noswim). A player walking, and the mount under them,
- * get that player's Fenia verdict (askWaterVerdict). Everyone else, and a
- * player whose verdict failed, gets the C++ default below.
+ * get that player's Fenia verdict (askWaterVerdict). So does an NPC that
+ * follows a player (a pet or a charmie): it may ride its master's harbour
+ * hull, which has no boat object. Fenia answers nothing for such an NPC
+ * otherwise. Everyone else, and anyone whose verdict failed or came back
+ * empty, gets the C++ default below.
  */
 bool Walkment::checkDeepWater( Character *wch )
 {
-    if (!ch->is_npc( ) && (wch == ch || wch == horse)) {
+    bool asks = !ch->is_npc( )
+                || (ch->master && !ch->master->is_npc( ));
+
+    if (asks && (wch == ch || wch == horse)) {
         if (waterVerdict == WATER_UNASKED)
             askWaterVerdict( );
 
