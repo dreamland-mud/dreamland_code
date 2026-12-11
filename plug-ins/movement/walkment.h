@@ -99,6 +99,9 @@ protected:
     // Violence pulses of wait added after a step that paid the toll.
     int waterWait;
     DLString waterReason;
+    // The verdict's means on a pass (.tmp.sea.means): "boat", "ship",
+    // "passenger-boat", "passenger-ship" name a harbour hull.
+    DLString waterMeans;
     // This step is a confirmed dive without gills.
     bool fDrownConfirmed;
 };

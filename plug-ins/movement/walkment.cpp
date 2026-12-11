@@ -631,7 +631,8 @@ void Walkment::askWaterVerdict( )
 
     static IdRef ID_TMP("tmp"), ID_SEA("sea"), ID_VERDICT("verdict"),
                  ID_PASS("pass"), ID_REASON("reason"), ID_TOLL("toll"),
-                 ID_FLOOR("floor"), ID_TIRED("tired"), ID_WAIT("wait");
+                 ID_FLOOR("floor"), ID_TIRED("tired"), ID_WAIT("wait"),
+                 ID_MEANS("means");
 
     waterVerdict = WATER_DEFAULT;
     waterRoom = to_room;
@@ -640,6 +641,7 @@ void Walkment::askWaterVerdict( )
     waterWait = 0;
     waterTired.clear( );
     waterReason.clear( );
+    waterMeans.clear( );
 
     if (!FeniaManager::wrapperManager)
         return;
@@ -692,6 +694,11 @@ void Walkment::askWaterVerdict( )
             if (wait.type == Register::NUMBER && wait.toNumber( ) > 0)
                 waterWait = wait.toNumber( );
 
+            Register means = *result[ID_MEANS];
+
+            if (means.type == Register::STRING)
+                waterMeans = means.toString( );
+
             waterVerdict = WATER_PASS;
             return;
         }
@@ -710,6 +717,7 @@ void Walkment::askWaterVerdict( )
         waterToll = 0;
         waterFloor = 0;
         waterWait = 0;
+        waterMeans.clear( );
         FeniaManager::getThis( )->croak( 0, Register( DLString( "sea.verdict" ) ), e );
     }
 }
@@ -728,17 +736,17 @@ void Walkment::msgDeepWater( Character *wch )
             "%2$^C1 не може пливти з вершником. Злізь ({y{hcзлізти{x), і ви переправитеся разом." );
     else if (can_fly(wch))
         msgSelfParty(wch,
-            "To go further you must {y{hcfly{x or find a boat.",
-            "Чтобы идти дальше, тебе необходимо {y{hcвзлететь{x или найти лодку.",
-            "Щоб іти далі, тобі треба {y{hcзлетіти{x або знайти човен.",
+            "To go further you must {y{hcfly{x or take a boat at a {hh5310harbour{x.",
+            "Чтобы идти дальше, тебе необходимо {y{hcвзлететь{x или взять лодку в {hh5310гавани{x.",
+            "Щоб іти далі, тобі треба {y{hcзлетіти{x або взяти човен у {hh5310гавані{x.",
             "%2$^C3 must {y{hcfly{x or find a boat to go further.",
             "%2$^C3 необходимо {y{hcвзлететь{x или найти лодку, чтобы идти дальше.",
             "%2$^C3 треба {y{hcзлетіти{x або знайти човен, щоб іти далі.");
     else
         msgSelfParty( wch,
-            "To go further you need a boat, the ability to swim, or flight.",
-            "Чтоб идти дальше тебе нужна лодка, способность плавать или полет.",
-            "Щоб іти далі, тобі потрібен човен, здатність плавати або політ.",
+            "To go further you need a boat from a {hh5310harbour{x, the ability to swim, or flight ({hh2128water{x).",
+            "Чтобы идти дальше, тебе нужна лодка из {hh5310гавани{x, умение плавать или полет ({hh2128вода{x).",
+            "Щоб іти далі, тобі потрібен човен із {hh5310гавані{x, вміння плавати або політ ({hh2128вода{x).",
             "%2$^C1 cannot move across water.",
             "%2$^C1 не умеет перемещаться по воде.",
             "%2$^C1 не вміє пересуватися по воді." );

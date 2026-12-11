@@ -58,6 +58,9 @@ enum {
     MOVETYPE_SLITHERING,
     MOVETYPE_OOZING,
     MOVETYPE_HOPPING,
+    // A harbour hull's helmsman or passenger (no boat object): the Fenia
+    // water verdict names the hull, ExitsMovement::msgOnMove picks this row.
+    MOVETYPE_SAILING,
 };
 
 /** Text-only row by name ("galloping"), -1 if there is none. */
