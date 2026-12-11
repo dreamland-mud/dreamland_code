@@ -453,6 +453,11 @@ void ExitsMovement::setWaitstate( )
     waittime += movetypes[movetype].wait;
     waittime += terrains[from_room->getSectorType()].wait;
 
+    // The deep-water verdict's wait for a step that paid its toll (a swim
+    // stroke over salt water). Flee pays no toll and waits none.
+    if (waterWait > 0 && waterRoom == to_room && movetype != MOVETYPE_FLEE)
+        waittime += waterWait * dreamland->getPulseViolence( );
+
     if (fDrownSwim)
         swimUnderwater( waittime );
     // Diving without gills is slow: about three drowning ticks per room.

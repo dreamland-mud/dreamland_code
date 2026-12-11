@@ -85,11 +85,19 @@ protected:
     Object *boat;
     bool partyFlies;
     bool partySwims;
-    // The Fenia deep-water verdict of this step (checkDeepWater): asked at
-    // most once, for the player walking. The toll is charged to that player.
+    // The Fenia deep-water verdict of this step (checkDeepWater): asked once
+    // per room stepped into, for the player walking (flee tests every exit
+    // with one Walkment). The toll is charged to that player, never on flee.
     enum { WATER_UNASKED, WATER_DEFAULT, WATER_PASS, WATER_REFUSED };
     int waterVerdict;
+    Room *waterRoom;
     int waterToll;
+    // The toll may not take the player's move below waterFloor: the step is
+    // refused with waterTired instead. Flee is never refused.
+    int waterFloor;
+    DLString waterTired;
+    // Violence pulses of wait added after a step that paid the toll.
+    int waterWait;
     DLString waterReason;
     // This step is a confirmed dive without gills.
     bool fDrownConfirmed;
