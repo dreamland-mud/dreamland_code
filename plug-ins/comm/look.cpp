@@ -1698,6 +1698,9 @@ static void do_look_auto( Character *ch, Room *room, bool fBrief, bool fShowMoun
         // Allow onDescr Fenia room trigger to override room description.
         DLString roomDescription = rprog_descr( room, ch, rbuf.str( ) );
 
+        // Room behaviors append their own lines (a sea tier marker names the water).
+        roomDescription += behavior_trigger_str( room, "Descr", "RC", room, ch );
+
         // Allow onDescr affect handlers to override room description. 
         for (auto &paf: room->affected.findAllWithHandler()) {
             auto ah = paf->type->getAffect();
