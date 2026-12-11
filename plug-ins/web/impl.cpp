@@ -729,6 +729,27 @@ static void addAffFallbacks( AffectPanelColumns &pc, Character *ch, lang_t lang 
         addRawBit( pc, MALAD, "stun", ch, lang );
 }
 
+// The panel family of one skill's affect. A debuff (skedit "negative", the flag
+// that paints it red in 'aff') always reads as a maladiction, whatever column the
+// profile curated: garble and confuse are clan spells, but on the victim they are
+// curses, not clan buffs. Only a curated cooldown or hidden column wins over it:
+// room curses leave a reuse timer of their own type on the caster.
+// Uncurated, non-negative: offensive cast spell -> maladictions, else enhance.
+static DLString affectColumn( Skill *skill )
+{
+    DLString col = skill->getWebColumn( );
+
+    if (skill->isNegative( ) && col != COOLDOWN && col != "none")
+        return MALAD;
+
+    if (!col.empty( ))
+        return col;
+
+    SpellPointer spell = skill->getSpell( );
+    return (spell && spell->isCasted( )
+            && spell->getSpellType( ) == SPELL_OFFENSIVE) ? MALAD : ENHANCE;
+}
+
 class AffectsWebPromptListener : public WebPromptListener {
 public:
         typedef ::Pointer<AffectsWebPromptListener> Pointer;
@@ -758,21 +779,10 @@ void AffectsWebPromptListener::run( Descriptor *d, Character *ch, Json::Value &j
         if (skill == 0)
             continue;
 
-        DLString col = skill->getWebColumn( );
-        SpellPointer spell = skill->getSpell( );
-
-        if (col.empty( )) {
-            // Not curated: auto-classify. Offensive spell -> maladictions, anything
-            // else -> the enhance bucket.
-            // This used to skip every affect that was not a castable spell, which hid
-            // 92 of them outright -- fire blindness, an arrow in the eye, ability
-            // cooldowns, equipment set bonuses, god blessings. Worse for the three
-            // that set AFF_BLIND themselves: bitOwnedBySpell() then also silenced the
-            // raw "blind" chip, so a blinded player saw an empty panel. Hiding an
-            // internal affect is now explicit -- <webColumn>none</webColumn>.
-            col = (spell && spell->isCasted( )
-                   && spell->getSpellType( ) == SPELL_OFFENSIVE) ? MALAD : ENHANCE;
-        }
+        // Every affect gets a column: hiding an internal one is explicit,
+        // <webColumn>none</webColumn>. Skipping non-spell affects once hid fire
+        // blindness, cooldowns and set bonuses, and silenced the raw "blind" chip.
+        DLString col = affectColumn( skill );
 
         DLString label = skill->getWebLabel( lang );
         DLString full = skill->getNameFor( ch );
@@ -804,11 +814,7 @@ void AffectsWebPromptListener::run( Descriptor *d, Character *ch, Json::Value &j
         if (already)
             continue;
 
-        DLString col = skill->getWebColumn( );
-        SpellPointer spell = skill->getSpell( );
-        if (col.empty( ))
-            col = (spell && spell->isCasted( )
-                   && spell->getSpellType( ) == SPELL_OFFENSIVE) ? MALAD : ENHANCE;
+        DLString col = affectColumn( skill );
 
         DLString label = skill->getWebLabel( lang );
         if (label.empty( ))
