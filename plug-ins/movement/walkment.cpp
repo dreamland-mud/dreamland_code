@@ -44,6 +44,8 @@ Walkment::Walkment( Character *ch )
     silence = false;
     leftBehind = 0;
     fDrownConfirmed = false;
+    waterVerdict = WATER_UNASKED;
+    waterToll = 0;
 
     Character *whoHasBoat;
 
@@ -56,7 +58,8 @@ Walkment::Walkment( Character *ch )
     else
         whoHasBoat = ch;
 
-    boat_types = boat_get_types(whoHasBoat);
+    partyFlies = water_flies(whoHasBoat);
+    partySwims = water_swims(whoHasBoat);
     boat = boat_object_find(whoHasBoat);
 }
 
@@ -493,8 +496,8 @@ bool Walkment::checkWater( Character *wch )
     // water_noswim: can be ridden through only if the horse swims, can get through with any boat
     // underwater: can't get through with any boat, swimming only     
     
-    // boat_types are the party's (a pet travels in its master's boat), which is right
-    // for surface water. Underwater nobody shares gills, so a pet needs its own swimming.
+    // The party's means (a pet travels in its master's boat) are right for
+    // surface water. Underwater nobody shares gills, so a pet needs its own swimming.
 
     if (RoomUtils::isWater(from_room) && !RoomUtils::isWater(to_room) && IS_SET(wch->form, FORM_FISH)) {
             msgSelfParty( wch,
@@ -510,9 +513,9 @@ bool Walkment::checkWater( Character *wch )
 
     if (from_room->getSectorType() == SECT_UNDERWATER || 
          to_room->getSectorType() == SECT_UNDERWATER) {
-            int swimTypes = horse ? boat_types : boat_get_types(wch);
+            bool swims = horse ? partySwims : water_swims(wch);
 
-            if (!IS_SET(swimTypes, BOAT_SWIM) && canRiskDrowning( wch )) {
+            if (!swims && canRiskDrowning( wch )) {
                 // Already underwater: swim on, the room drowns you either way.
                 if (from_room->getSectorType() == SECT_UNDERWATER || confirmDrowning( wch ))
                     return true;
@@ -521,7 +524,7 @@ bool Walkment::checkWater( Character *wch )
                 return false;
             }
 
-            if (!IS_SET(swimTypes, BOAT_SWIM)) {
+            if (!swims) {
                msgSelfParty( wch,
                       "To get {hh2128underwater{x you need gills or a scuba set.",
                       "Чтобы попасть {hh2128под воду{x, нужны жабры или акваланг.",
@@ -534,51 +537,154 @@ bool Walkment::checkWater( Character *wch )
             }
     }
                 
-    if ( from_room->getSectorType() == SECT_WATER_NOSWIM || 
-         to_room->getSectorType() == SECT_WATER_NOSWIM ) {
-                
-            // For a rider, we'll only check horse's ability to swim.        
-            if (MOUNTED(wch))
-               return true;
-            
-            // any boats will do
-            if (boat_types != BOAT_NONE) 
-               return true;
-            
-            rc = RC_MOVE_WATER;
-
-            // A ridden horse is checked on its own, but on foot it travels in its
-            // master's boat. Tell the rider why the same beast swims once dismounted.
-            if (RIDDEN(wch) && RIDDEN(wch) == ch && boat_get_types(ch) != BOAT_NONE)
-                msgSelfParty( wch,
-                    "You can't swim.",
-                    "Ты не умеешь плавать.",
-                    "Ти не вмієш плавати.",
-                    "%2$^C1 can't swim with a rider. Dismount ({y{hcdismount{x) and you will cross the water together.",
-                    "%2$^C1 не может плыть с всадником. Спешься ({y{hcспешиться{x), и вы переправитесь вместе.",
-                    "%2$^C1 не може пливти з вершником. Злізь ({y{hcзлізти{x), і ви переправитеся разом." );
-            else if (can_fly(wch))
-                msgSelfParty(wch,
-                    "To go further you must {y{hcfly{x or find a boat.",
-                    "Чтобы идти дальше, тебе необходимо {y{hcвзлететь{x или найти лодку.",
-                    "Щоб іти далі, тобі треба {y{hcзлетіти{x або знайти човен.",
-                    "%2$^C3 must {y{hcfly{x or find a boat to go further.",
-                    "%2$^C3 необходимо {y{hcвзлететь{x или найти лодку, чтобы идти дальше.",
-                    "%2$^C3 треба {y{hcзлетіти{x або знайти човен, щоб іти далі.");
-            else
-                msgSelfParty( wch,
-                    "To go further you need a boat, the ability to swim, or flight.",
-                    "Чтоб идти дальше тебе нужна лодка, способность плавать или полет.",
-                    "Щоб іти далі, тобі потрібен човен, здатність плавати або політ.",
-                    "%2$^C1 cannot move across water.",
-                    "%2$^C1 не умеет перемещаться по воде.",
-                    "%2$^C1 не вміє пересуватися по воді." );
-
-            return false;                
-    }
+    if (from_room->getSectorType() == SECT_WATER_NOSWIM
+        || to_room->getSectorType() == SECT_WATER_NOSWIM)
+        return checkDeepWater( wch );
  
     // for water_swim horses could splash water around, fun!  
     return true;
+}
+
+/*
+ * Deep water (water_noswim). A player walking, and the mount under them,
+ * get that player's Fenia verdict (askWaterVerdict). Everyone else, and a
+ * player whose verdict failed, gets the C++ default below.
+ */
+bool Walkment::checkDeepWater( Character *wch )
+{
+    if (!ch->is_npc( ) && (wch == ch || wch == horse)) {
+        if (waterVerdict == WATER_UNASKED)
+            askWaterVerdict( );
+
+        if (waterVerdict == WATER_PASS)
+            return true;
+
+        if (waterVerdict == WATER_REFUSED) {
+            rc = RC_MOVE_WATER;
+
+            if (waterReason == "water")
+                msgDeepWater( wch );
+            else
+                ch->pecho( waterReason );
+
+            return false;
+        }
+    }
+
+    // For a rider, we'll only check horse's ability to swim.
+    if (MOUNTED(wch))
+        return true;
+
+    // any boats will do
+    if (partyFlies || partySwims || boat)
+        return true;
+
+    rc = RC_MOVE_WATER;
+    msgDeepWater( wch );
+    return false;
+}
+
+/*
+ * The player's deep-water verdict: .tmp.sea.verdict(ch, from_room, to_room)
+ * in dreamland_fenia utils/sea answers a map. pass: true or false. reason,
+ * on a refusal: "water" for the C++ message (msgDeepWater), else text shown
+ * to the player. toll: move points the step costs on top of walking, taken
+ * from the player even on a mount (applyMovepoints). No helper, a throw or
+ * any other answer leaves the C++ default.
+ */
+void Walkment::askWaterVerdict( )
+{
+    using namespace Scripting;
+
+    static IdRef ID_TMP("tmp"), ID_SEA("sea"), ID_VERDICT("verdict"),
+                 ID_PASS("pass"), ID_REASON("reason"), ID_TOLL("toll");
+
+    waterVerdict = WATER_DEFAULT;
+
+    if (!FeniaManager::wrapperManager)
+        return;
+
+    try {
+        // Check each level: a member of a missing (NONE) namespace throws.
+        Register tmp = *Context::root[ID_TMP];
+        if (tmp.type != Register::OBJECT)
+            return;
+
+        Register sea = *tmp[ID_SEA];
+        if (sea.type != Register::OBJECT)
+            return;
+
+        Register function = *sea[ID_VERDICT];
+        if (function.type != Register::FUNCTION)
+            return;
+
+        RegisterList args;
+        args.push_back( FeniaManager::wrapperManager->getWrapper( ch ) );
+        args.push_back( FeniaManager::wrapperManager->getWrapper( from_room ) );
+        args.push_back( FeniaManager::wrapperManager->getWrapper( to_room ) );
+
+        Register result = function.toFunction( )->invoke( sea, args );
+        if (result.type != Register::OBJECT)
+            return;
+
+        Register pass = *result[ID_PASS];
+        if (pass.type != Register::NUMBER)
+            return;
+
+        if (pass.toBoolean( )) {
+            Register toll = *result[ID_TOLL];
+
+            if (toll.type == Register::NUMBER && toll.toNumber( ) > 0)
+                waterToll = toll.toNumber( );
+
+            waterVerdict = WATER_PASS;
+            return;
+        }
+
+        Register reason = *result[ID_REASON];
+
+        if (reason.type == Register::STRING && !reason.toString( ).empty( ))
+            waterReason = reason.toString( );
+        else
+            waterReason = "water";
+
+        waterVerdict = WATER_REFUSED;
+    }
+    catch (const ::Exception &e) {
+        waterVerdict = WATER_DEFAULT;
+        waterToll = 0;
+        FeniaManager::getThis( )->croak( 0, Register( DLString( "sea.verdict" ) ), e );
+    }
+}
+
+void Walkment::msgDeepWater( Character *wch )
+{
+    // A ridden horse is checked on its own, but on foot it travels in its
+    // master's boat. Tell the rider why the same beast swims once dismounted.
+    if (RIDDEN(wch) && RIDDEN(wch) == ch && water_afloat(ch))
+        msgSelfParty( wch,
+            "You can't swim.",
+            "Ты не умеешь плавать.",
+            "Ти не вмієш плавати.",
+            "%2$^C1 can't swim with a rider. Dismount ({y{hcdismount{x) and you will cross the water together.",
+            "%2$^C1 не может плыть с всадником. Спешься ({y{hcспешиться{x), и вы переправитесь вместе.",
+            "%2$^C1 не може пливти з вершником. Злізь ({y{hcзлізти{x), і ви переправитеся разом." );
+    else if (can_fly(wch))
+        msgSelfParty(wch,
+            "To go further you must {y{hcfly{x or find a boat.",
+            "Чтобы идти дальше, тебе необходимо {y{hcвзлететь{x или найти лодку.",
+            "Щоб іти далі, тобі треба {y{hcзлетіти{x або знайти човен.",
+            "%2$^C3 must {y{hcfly{x or find a boat to go further.",
+            "%2$^C3 необходимо {y{hcвзлететь{x или найти лодку, чтобы идти дальше.",
+            "%2$^C3 треба {y{hcзлетіти{x або знайти човен, щоб іти далі.");
+    else
+        msgSelfParty( wch,
+            "To go further you need a boat, the ability to swim, or flight.",
+            "Чтоб идти дальше тебе нужна лодка, способность плавать или полет.",
+            "Щоб іти далі, тобі потрібен човен, здатність плавати або політ.",
+            "%2$^C1 cannot move across water.",
+            "%2$^C1 не умеет перемещаться по воде.",
+            "%2$^C1 не вміє пересуватися по воді." );
 }
 
 bool Walkment::canRiskDrowning( Character *wch )
@@ -676,16 +782,20 @@ bool Walkment::applyMovepoints( Character *wch )
 {
     int move;
     
-    if (MOUNTED( wch ))
-        return true;
-
     if (IS_GHOST( wch ))
         return true;
 
     if (wch->is_npc( ))
         return true;
-    
-    if (( move = getMoveCost( wch ) ) == 0)
+
+    // The deep-water toll of this step (askWaterVerdict) is the walking
+    // player's: a rider pays it too, though not the walking cost.
+    move = (wch == ch ? waterToll : 0);
+
+    if (!MOUNTED( wch ))
+        move += getMoveCost( wch );
+
+    if (move == 0)
         return true;
 
     if (wch->move < move) {

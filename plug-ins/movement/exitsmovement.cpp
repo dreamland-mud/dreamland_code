@@ -334,7 +334,7 @@ bool ExitsMovement::checkExitFlags( Character *wch )
         return false;
     }
 
-    if (IS_SET(exit_info, EX_SWIM_ONLY) && !IS_SET(boat_types, BOAT_SWIM) && canRiskDrowning( wch )) {
+    if (IS_SET(exit_info, EX_SWIM_ONLY) && !partySwims && canRiskDrowning( wch )) {
         if (!confirmDrowning( wch )) {
             rc = RC_MOVE_EXPLAINED;
             return false;
@@ -344,7 +344,7 @@ bool ExitsMovement::checkExitFlags( Character *wch )
         return true;
     }
 
-    if (IS_SET(exit_info, EX_SWIM_ONLY) && !IS_SET(boat_types, BOAT_SWIM)) {
+    if (IS_SET(exit_info, EX_SWIM_ONLY) && !partySwims) {
         msgSelfParty( wch,
                       "To get {hh2128underwater{x you need gills or a scuba set.",
                       "Чтобы попасть {hh2128под воду{x, нужны жабры или акваланг.",
@@ -457,7 +457,7 @@ void ExitsMovement::setWaitstate( )
         swimUnderwater( waittime );
     // Diving without gills is slow: about three drowning ticks per room.
     else if (fDrownConfirmed || (to_room->getSectorType( ) == SECT_UNDERWATER
-                                 && !ch->is_npc( ) && !IS_SET(boat_types, BOAT_SWIM))) {
+                                 && !ch->is_npc( ) && !partySwims)) {
         waittime += 12 * dreamland->getPulsePerSecond( );
 
         // The lag is silent otherwise, and players keep hammering the next move.
@@ -663,7 +663,7 @@ int ExitsMovement::adjustMovetype( Character *wch )
         return MOVETYPE_FLYING;
 
     if (from_room->getSectorType() == SECT_WATER_NOSWIM || to_room->getSectorType() == SECT_WATER_NOSWIM) {
-        // boat_types and boat describe how the PARTY gets across: for a pet
+        // partyFlies and boat describe how the PARTY gets across: for a pet
         // they are the master's (see Walkment::Walkment). That is right for
         // deciding whether the crossing is possible, but wrong for describing
         // this character -- a swimming pet was announced as flying because its
@@ -676,10 +676,10 @@ int ExitsMovement::adjustMovetype( Character *wch )
                       || wch->getRace( )->getAff( ).isSet( AFF_SWIM )))
             return MOVETYPE_SWIMMING;
 
-        if (IS_SET(boat_types, BOAT_FLY))
+        if (partyFlies)
             return MOVETYPE_FLYING;
 
-        if (IS_SET(boat_types, BOAT_INV|BOAT_EQ))
+        if (boat)
             return boat->value0();
     }
     

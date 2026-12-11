@@ -5,6 +5,7 @@
 #ifndef __WALKMENT_H__
 #define __WALKMENT_H__
 
+#include "dlstring.h"
 #include "movement.h"
 
 class Object;
@@ -50,6 +51,9 @@ protected:
     virtual bool checkSafe( Character * );
     virtual bool checkAir( Character * );
     virtual bool checkWater( Character * );
+    bool checkDeepWater( Character * );
+    void askWaterVerdict( );
+    void msgDeepWater( Character * );
     // A player without gills may dive after repeating the move; a run never dives.
     virtual bool canRiskDrowning( Character * );
     bool confirmDrowning( Character * );
@@ -76,8 +80,17 @@ protected:
     // and did not make it this step; a run stops on it. Valid only during
     // this movement.
     Character *leftBehind;
+    // How the party gets across water, for the C++ default: a rider on the
+    // mount, a pet in its master's boat, anyone else on their own means.
     Object *boat;
-    int boat_types;
+    bool partyFlies;
+    bool partySwims;
+    // The Fenia deep-water verdict of this step (checkDeepWater): asked at
+    // most once, for the player walking. The toll is charged to that player.
+    enum { WATER_UNASKED, WATER_DEFAULT, WATER_PASS, WATER_REFUSED };
+    int waterVerdict;
+    int waterToll;
+    DLString waterReason;
     // This step is a confirmed dive without gills.
     bool fDrownConfirmed;
 };

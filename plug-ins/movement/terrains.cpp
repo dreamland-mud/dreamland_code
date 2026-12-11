@@ -13,8 +13,6 @@
 #include "merc.h"
 #include "def.h"
 
-WEARLOC(none);
-
 const struct terrain_t terrains [SECT_MAX] = {
 /* type           move  wait   hit           fall         where         whereEn            whereUa */
  { SECT_INSIDE,       1,  0, "об пол",      "на пол",   "на полу",   "on the floor",  "на підлозі" },  // inside
@@ -56,7 +54,7 @@ const terrain_t & room_terrain( Room *room )
 }
 
 /*-----------------------------------------------------------------------------
- * boats
+ * boats and water
  *----------------------------------------------------------------------------*/
 Object * boat_object_find( Character *ch )
 {
@@ -69,36 +67,22 @@ Object * boat_object_find( Character *ch )
     return NULL;
 }
 
-int boat_get_types( Character *ch )
+static bool water_exempt( Character *ch )
 {
-    Object *boat;
-    int types = BOAT_NONE;
-    
-    if (ch->is_immortal( ) || ch->is_mirror( )){
-        SET_BIT(types, BOAT_FLY);
-        SET_BIT(types, BOAT_SWIM);
-    }
-
-    if (is_flying( ch ))
-        SET_BIT(types, BOAT_FLY);
-
-    if(IS_GHOST(ch)){
-        SET_BIT(types, BOAT_FLY);
-        SET_BIT(types, BOAT_SWIM);
-    }
-
-    if (IS_AFFECTED(ch, AFF_SWIM))
-        SET_BIT(types, BOAT_SWIM);
-
-    boat = boat_object_find( ch );
-    if (boat) {
-        if (boat->wear_loc == wear_none)
-            SET_BIT(types, BOAT_INV);
-        else
-            SET_BIT(types, BOAT_EQ);
-    }
-
-    return types;
+    return ch->is_immortal( ) || ch->is_mirror( ) || IS_GHOST( ch );
 }
 
+bool water_flies( Character *ch )
+{
+    return water_exempt( ch ) || is_flying( ch );
+}
 
+bool water_swims( Character *ch )
+{
+    return water_exempt( ch ) || IS_AFFECTED( ch, AFF_SWIM );
+}
+
+bool water_afloat( Character *ch )
+{
+    return water_flies( ch ) || water_swims( ch ) || boat_object_find( ch );
+}

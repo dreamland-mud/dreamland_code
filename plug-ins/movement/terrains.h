@@ -25,15 +25,14 @@ extern const struct terrain_t terrains [];
 // Surface of a room: the sector row, or an area-specific override (ship decks).
 const terrain_t & room_terrain( Room *room );
 
-enum {
-    BOAT_NONE = 0,
-    BOAT_FLY = 1,
-    BOAT_EQ = 2,
-    BOAT_INV = 4,
-    BOAT_SWIM = 8
-};
-
 Object * boat_object_find( Character *ch );
-int boat_get_types( Character *ch );
+
+// The plain C++ water rules: NPCs, underwater, and a player whose Fenia
+// deep-water verdict (.tmp.sea.verdict, Walkment::checkDeepWater) failed.
+// Immortals, mirror images and ghosts count as flying and swimming.
+bool water_flies( Character *ch );
+bool water_swims( Character *ch );
+// Held up on deep water: flight, swimming or a carried boat.
+bool water_afloat( Character *ch );
 
 #endif
