@@ -39,6 +39,7 @@ cban.cpp \
 idelete.cpp \
 nochannel.cpp \
 nopost.cpp \
+nobug.cpp \
 socket.cpp \
 reward.cpp \
 confirm.cpp \
@@ -64,6 +65,7 @@ deny.h \
 cban.h \
 nochannel.h \
 nopost.h \
+nobug.h \
 reward.h \
 confirm.h 
 

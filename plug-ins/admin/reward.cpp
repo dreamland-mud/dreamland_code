@@ -105,6 +105,7 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         buf << "Usage: reward <player> show" << endl;
         buf << "Usage: reward <player> del" << endl;
         buf << "Usage: reward <player> waistamp [<unixtime>]" << endl;
+        buf << "Usage: reward <player> fixstamp [<unixtime>]" << endl;
         return;
     }
 
@@ -120,35 +121,42 @@ void reward_action(const DLString &constArguments, ostringstream &buf)
         return;
     }
 
-    // WAI stamp, the only writer of the counter. The Trello tooling sends a bare
-    // 'waistamp' after a 0 qp close on the Bugs or Typos card, so only those count
-    // (not idea replies, info requests or any other 0 qp reward). With a unix time
-    // it is the one-off backfill: idempotent, a stamp already there, in the future
-    // or outside the window is skipped.
-    if (qpStr == "waistamp") {
+    // WAI and fix stamps, the only writers of the two counters. The Trello
+    // tooling sends a bare 'waistamp' after a 0 qp close on the Bugs or Typos
+    // card (not idea replies, info requests or any other 0 qp reward) and a bare
+    // 'fixstamp' after a paid close there. With a unix time it is the one-off
+    // backfill: idempotent, a stamp already there, in the future or outside the
+    // window is skipped.
+    if (qpStr == "waistamp" || qpStr == "fixstamp") {
+        bool wai = qpStr == "waistamp";
+        const char *label = wai ? "WAI" : "Fix";
         DLString whenStr = arguments.getOneArgument();
 
         if (whenStr.empty()) {
-            bug_wai_record(pci);
+            if (wai)
+                bug_wai_record(pci);
+            else
+                bug_fix_record(pci);
         } else {
             long when;
             try {
                 when = whenStr.toLong();
             } catch (const ExceptionBadType& e) {
-                buf << "Usage: reward <player> waistamp [<unixtime>]" << endl;
+                buf << "Usage: reward <player> " << qpStr << " [<unixtime>]" << endl;
                 return;
             }
 
-            if (!bug_wai_backfill(pci, when)) {
-                buf << "WAI stamp " << whenStr << " skipped for " << pci->getName()
+            bool added = wai ? bug_wai_backfill(pci, when) : bug_fix_backfill(pci, when);
+            if (!added) {
+                buf << label << " stamp " << whenStr << " skipped for " << pci->getName()
                     << " (present, future or outside the window), "
-                    << bug_wai_count(pci) << " in window." << endl;
+                    << (wai ? bug_wai_count(pci) : bug_fix_count(pci)) << " in window." << endl;
                 return;
             }
         }
 
-        buf << "WAI stamp added for " << pci->getName() << ", "
-            << bug_wai_count(pci) << " in window";
+        buf << label << " stamp added for " << pci->getName() << ", "
+            << (wai ? bug_wai_count(pci) : bug_fix_count(pci)) << " in window";
 
         // saveMemory reports nothing back: an unloadable profile is only logged
         // ("saveMemory: cannot load profile"). The stamp still rides the memory

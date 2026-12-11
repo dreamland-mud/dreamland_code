@@ -14,6 +14,7 @@
 
 #include "nochannel.h"
 #include "nopost.h"
+#include "nobug.h"
 #include "confirm.h"
 #include "deny.h"
 #include "cban.h"
@@ -29,6 +30,8 @@ extern "C"
                 Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeNoChannel> >( ppl );
 
                 Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeNoPost> >( ppl );
+
+                Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeNoBug> >( ppl );
 
                 Plugin::registerPlugin<Confirm>( ppl );
                 Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeConfirm> >( ppl );

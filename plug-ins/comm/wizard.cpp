@@ -1463,6 +1463,8 @@ static bool has_nopost(Character *ch)
             buf << "nochannel ";
         if (has_nopost(victim))
             buf << "nopost ";
+        if (!victim->is_npc() && victim->getPC()->getAttributes().isAvailable("nobug"))
+            buf << "nobug ";
         buf << endl;
     }
     

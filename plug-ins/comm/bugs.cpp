@@ -4,6 +4,8 @@
 #include "commandtemplate.h"
 #include "bugtracker.h"
 #include "pcharacter.h"
+#include "pcharactermanager.h"
+#include "merc.h"
 #include "commonattributes.h"
 #include "room.h"
 #include "messengers.h"
@@ -39,6 +41,28 @@ CMDRUNP( bug )
         return;
     }
 
+    // A nobug penalty, or the WAI gate (bugtracker.h): one bug per day while
+    // most answers to this player's bugs were "working as intended".
+    if (!ch->is_immortal()) {
+        long wait = bug_gate_wait(ch->getPC());
+
+        if (wait < 0) {
+            ch->pecho(_("Боги запретили тебе сообщать об ошибках."));
+            return;
+        }
+
+        if (wait > 0) {
+            DLString helpCmd = fmt(ch, _("помощь"));
+            DLString changeCmd = fmt(ch, _("изменение список -1"));
+            int hours = (int)((wait + 3599) / 3600);
+            ch->pecho(_("Слишком многие твои сообщения об ошибках оказались задумкой, поэтому пока -- одно сообщение в сутки. "
+                        "Следующее можно будет отправить через %1$d час%1$I|а|ов. А пока загляни в справку ({y%2$s{x) "
+                        "и в последнее изменение ({y%3$s{x)."),
+                      hours, web_cmd(ch, helpCmd, helpCmd).c_str(), web_cmd(ch, changeCmd, changeCmd).c_str());
+            return;
+        }
+    }
+
     // BUG_WAI_NUDGE_THRESHOLD (3) or more "working as intended" answers within
     // BUG_WAI_WINDOW_DAYS (30): point at the docs first, then file it anyway.
     if (bug_wai_count(ch->getPC()) >= BUG_WAI_NUDGE_THRESHOLD) {
@@ -51,6 +75,7 @@ CMDRUNP( bug )
     }
 
     bugTracker->reportMessage(getName(), ch->getPC(), txt);
+    bug_gate_filed(ch->getPC());
     ch->pecho( _("Ошибка записана."));
 }
 
@@ -132,8 +157,35 @@ static void bugtracker_servlet(HttpRequest &request, HttpResponse &response)
     if (!servlet_get_arg(params, response, "message", message))
         return;
 
+    DLString msgType = request.uri.substr(1);
+
+    // Same bug gate as the 'bug' command. The bot words the refusal itself:
+    // "nobug", or "wait <seconds>".
+    if (msgType == "bug" && player->getLevel() < LEVEL_IMMORTAL) {
+        long wait = bug_gate_wait(player);
+
+        if (wait != 0) {
+            response.status = 403;
+            response.message = "Forbidden";
+            if (wait < 0)
+                response.body = "nobug";
+            else {
+                DLString body;
+                body << "wait " << wait;
+                response.body = body;
+            }
+            return;
+        }
+    }
+
     // Log bug/typo the usual way, using URI to determine message type.
-    bugTracker->reportMessage(request.uri.substr(1), player->getName(), message);
+    bugTracker->reportMessage(msgType, player->getName(), message);
+
+    if (msgType == "bug") {
+        bug_gate_filed(player);
+        if (!player->isOnline())
+            PCharacterManager::saveMemory(player);
+    }
 
     servlet_response_200(response, "Message logged");
 }
