@@ -267,6 +267,7 @@ static list<WhoFlag> who_flags(PCharacter *victim)
         flags.push_back({ "{gU", "description not confirmed", "описание не подтверждено", "опис не підтверджено" });
     if (attrs->isAvailable("nochannel"))   flags.push_back({ "{mN", "no right to speak", "без права голоса", "без права голосу" });
     if (attrs->isAvailable( "nopost" ))    flags.push_back({ "{mP", "no right to write", "без права писать", "без права писати" });
+    if (attrs->isAvailable( "nobug" ))     flags.push_back({ "{mB", "no right to report bugs", "без права сообщать об ошибках", "без права повідомляти про помилки" });
     if (attrs->isAvailable( "teacher" ))   flags.push_back({ "{gT", "teacher", "учитель", "вчитель" });
 
     return flags;

@@ -16,6 +16,7 @@
 #include "dreamland.h"
 
 #include <cctype>
+#include <cstdlib>
 #include <sstream>
 #include <vector>
 
@@ -160,9 +161,12 @@ DLString BugTracker::trelloPrefix(const DLString &msgType, const DLString &autho
     return prefix;
 }
 
-// Unix times of WAI answers, space-separated. A string attribute, because int
-// attributes do not survive a remort.
+// Unix times of WAI answers and of paid fixes, space-separated. String
+// attributes, because int attributes do not survive a remort.
 static const DLString WAI_ATTR = "wai_stamps";
+static const DLString FIX_ATTR = "bugfix_stamps";
+// Unix time of the last bug filed while the gate applied.
+static const DLString GATE_ATTR = "bug_gate_last";
 
 static long wai_window_seconds()
 {
@@ -170,10 +174,10 @@ static long wai_window_seconds()
 }
 
 /** Store the stamps, or drop the attribute when none are left. */
-static void wai_write_stamps(PCMemoryInterface *player, const std::vector<long> &stamps)
+static void stamps_write(PCMemoryInterface *player, const DLString &attr, const std::vector<long> &stamps)
 {
     if (stamps.empty()) {
-        player->getAttributes().eraseAttribute(WAI_ATTR);
+        player->getAttributes().eraseAttribute(attr);
         return;
     }
 
@@ -183,14 +187,14 @@ static void wai_write_stamps(PCMemoryInterface *player, const std::vector<long> 
             value << " ";
         value << s;
     }
-    player->getAttributes().getAttr<XMLStringAttribute>(WAI_ATTR)->setValue(value);
+    player->getAttributes().getAttr<XMLStringAttribute>(attr)->setValue(value);
 }
 
 /** Stamps still inside the window. Rewrites the attribute when some expired. */
-static std::vector<long> wai_recent_stamps(PCMemoryInterface *player)
+static std::vector<long> stamps_recent(PCMemoryInterface *player, const DLString &attr)
 {
     std::vector<long> recent;
-    DLString raw = get_string_attribute(player, WAI_ATTR);
+    DLString raw = get_string_attribute(player, attr);
     if (raw.empty())
         return recent;
 
@@ -207,35 +211,92 @@ static std::vector<long> wai_recent_stamps(PCMemoryInterface *player)
     }
 
     if (expired)
-        wai_write_stamps(player, recent);
+        stamps_write(player, attr, recent);
 
     return recent;
 }
 
-void bug_wai_record(PCMemoryInterface *player)
+static void stamps_record(PCMemoryInterface *player, const DLString &attr)
 {
-    std::vector<long> stamps = wai_recent_stamps(player);
+    std::vector<long> stamps = stamps_recent(player, attr);
     stamps.push_back((long)dreamland->getCurrentTime());
-    wai_write_stamps(player, stamps);
+    stamps_write(player, attr, stamps);
 }
 
-bool bug_wai_backfill(PCMemoryInterface *player, long when)
+static bool stamps_backfill(PCMemoryInterface *player, const DLString &attr, long when)
 {
     long now = dreamland->getCurrentTime();
     if (when > now || now - when >= wai_window_seconds())
         return false;
 
-    std::vector<long> stamps = wai_recent_stamps(player);
+    std::vector<long> stamps = stamps_recent(player, attr);
     for (auto s: stamps)
         if (s == when)
             return false;
 
     stamps.push_back(when);
-    wai_write_stamps(player, stamps);
+    stamps_write(player, attr, stamps);
     return true;
+}
+
+void bug_wai_record(PCMemoryInterface *player)
+{
+    stamps_record(player, WAI_ATTR);
+}
+
+bool bug_wai_backfill(PCMemoryInterface *player, long when)
+{
+    return stamps_backfill(player, WAI_ATTR, when);
 }
 
 int bug_wai_count(PCMemoryInterface *player)
 {
-    return (int)wai_recent_stamps(player).size();
+    return (int)stamps_recent(player, WAI_ATTR).size();
+}
+
+void bug_fix_record(PCMemoryInterface *player)
+{
+    stamps_record(player, FIX_ATTR);
+}
+
+bool bug_fix_backfill(PCMemoryInterface *player, long when)
+{
+    return stamps_backfill(player, FIX_ATTR, when);
+}
+
+int bug_fix_count(PCMemoryInterface *player)
+{
+    return (int)stamps_recent(player, FIX_ATTR).size();
+}
+
+static bool bug_gate_applies(PCMemoryInterface *player)
+{
+    int wai = bug_wai_count(player);
+    return wai >= BUG_GATE_MIN_WAI && wai > BUG_GATE_WAI_PER_FIX * bug_fix_count(player);
+}
+
+long bug_gate_wait(PCMemoryInterface *player)
+{
+    if (player->getAttributes().isAvailable("nobug"))
+        return -1;
+
+    if (!bug_gate_applies(player)) {
+        // Back under the bar: forget the last gated bug.
+        player->getAttributes().eraseAttribute(GATE_ATTR);
+        return 0;
+    }
+
+    long last = atol(get_string_attribute(player, GATE_ATTR).c_str());
+    long left = last + (long)BUG_GATE_HOURS * 60 * 60 - (long)dreamland->getCurrentTime();
+    return left > 0 ? left : 0;
+}
+
+void bug_gate_filed(PCMemoryInterface *player)
+{
+    if (!bug_gate_applies(player))
+        return;
+
+    DLString now;
+    now << (long)dreamland->getCurrentTime();
+    player->getAttributes().getAttr<XMLStringAttribute>(GATE_ATTR)->setValue(now);
 }

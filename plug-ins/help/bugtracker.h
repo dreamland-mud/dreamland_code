@@ -74,4 +74,28 @@ bool bug_wai_backfill(PCMemoryInterface *player, long when);
 /** WAI answers within the window. Drops expired stamps from the attribute. */
 int bug_wai_count(PCMemoryInterface *player);
 
+/**
+ * Paid fixes: a close with a qp reward on the Bugs or Typos Trello card.
+ * trello-item.sh stamps each through 'ireward <player> fixstamp', same window
+ * as the WAI stamps. They only weigh against WAI answers in the bug gate.
+ */
+void bug_fix_record(PCMemoryInterface *player);
+bool bug_fix_backfill(PCMemoryInterface *player, long when);
+int bug_fix_count(PCMemoryInterface *player);
+
+/**
+ * Bug gate. A player with BUG_GATE_MIN_WAI or more WAI answers in the window,
+ * and more than BUG_GATE_WAI_PER_FIX of them per paid fix, files one bug per
+ * BUG_GATE_HOURS. Count alone never gates: heavy reporters also send real bugs.
+ * A 'nobug' penalty (admin plugin) bars bug reports outright.
+ */
+static const int BUG_GATE_MIN_WAI = 10;
+static const int BUG_GATE_WAI_PER_FIX = 3;
+static const int BUG_GATE_HOURS = 24;
+
+/** 0: may file now. -1: barred by nobug. Else seconds until the next bug. */
+long bug_gate_wait(PCMemoryInterface *player);
+/** Note a bug just filed, for the gate. Writes only while the gate applies. */
+void bug_gate_filed(PCMemoryInterface *player);
+
 #endif
