@@ -71,6 +71,10 @@ const struct movetype_t movetypes [] = {
  { MOVETYPE_HOPPING,    MOVETYPE_NORMAL,    1, true,  "hopping",    "",        "",         "прискака%1$Gло|л|ла|ли",          "ускака%1$Gло|л|ла|ли",
    "hops in",                   "hops off",                    "прискака%1$Gло|в|ла|ли",         "поскака%1$Gло|в|ла|ли",
  },
+ // Boats B8: a harbour hull. Copies swimming (no sneaking aboard).
+ { MOVETYPE_SAILING,    MOVETYPE_NORMAL,    1, false, "sailing",    "",        "",         "приплы%1$Gло|л|ла|ли",            "уплы%1$Gло|л|ла|ли",
+   "sails in",                  "sails off",                   "приплив%1$Gло||ла|ли",           "поплив%1$Gло||ла|ли",
+ },
  { 0, 0, 0, 0, 0 },
 };
 

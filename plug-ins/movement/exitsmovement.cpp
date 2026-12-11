@@ -579,6 +579,22 @@ void ExitsMovement::msgOnMove( Character *wch, bool fLeaving )
     else {
         int mt = adjustMoveVerb( wch, adjustMovetype( wch ) );
 
+        // A harbour hull has no boat object: this step's Fenia verdict names
+        // it (Walkment::askWaterVerdict). Chosen before the sneak check, a
+        // hull is seen like a swimmer. Flee keeps its own words.
+        int hull = 0;
+        if (wch == ch && waterVerdict == WATER_PASS && waterRoom == to_room
+                && movetype != MOVETYPE_FLEE && !IS_GHOST( wch ))
+        {
+            if (waterMeans == "boat" || waterMeans == "passenger-boat")
+                hull = 1;
+            else if (waterMeans == "ship" || waterMeans == "passenger-ship")
+                hull = 2;
+        }
+
+        if (hull)
+            mt = MOVETYPE_SAILING;
+
         if (IS_AFFECTED(wch, AFF_SNEAK | AFF_CAMOUFLAGE) && movetypes[mt].sneak)
             return;
 
@@ -646,6 +662,17 @@ void ExitsMovement::msgOnMove( Character *wch, bool fLeaving )
                 bufEn << " " << prepEn << " %5$O" << ncase;
                 bufUa << " " << prepUa << " %5$O" << ncase;
             }
+        }
+
+        if (hull == 1) {
+            bufRu << " на лодке";
+            bufEn << " in a boat";
+            bufUa << " на човні";
+        }
+        else if (hull == 2) {
+            bufRu << " на корабле";
+            bufEn << " aboard a ship";
+            bufUa << " на кораблі";
         }
     }
     
