@@ -668,6 +668,32 @@ static bool mob_has_no_descr(NPCharacter *nVict, Character *ch)
 }
 
 /*
+ * An affect's own tail line under its bearer in the room list, e.g. a
+ * sailor's "...at the helm of the boat X": the Fenia trigger ShowEnd of
+ * the affect handler, (ch, af, looker), returns the text or "".
+ */
+static DLString afprog_show_end_one( AffectHandler *ah, Character *victim, Affect *paf, Character *looker )
+{
+    FENIA_STR_CALL( ah, "ShowEnd", "CAC", victim, paf, looker );
+    return DLString::emptyString;
+}
+
+static void afprog_show_end( Character *victim, Character *looker, ostringstream &buf )
+{
+    for (auto &paf: victim->affected.findAllWithHandler( )) {
+        AffectHandler::Pointer ah = paf->type->getAffect( );
+
+        if (!ah)
+            continue;
+
+        DLString rc = afprog_show_end_one( *ah, victim, paf, looker );
+
+        if (!rc.empty( ))
+            buf << " ..." << rc << endl;
+    }
+}
+
+/*
  * Show a character in the room ('look' or 'look auto')
  */
 static void show_char_to_char_0( Character *victim, Character *ch )
@@ -902,6 +928,8 @@ static void show_char_to_char_0( Character *victim, Character *ch )
 
     if (HAS_SHADOW(victim))
         buf << fmt(ch, _(" ...отбрасывает странную тень.")) << endl;
+
+    afprog_show_end( victim, ch, buf );
     
     if (victim->death_ground_delay > 0) {
         DLString rc = rprog_show_end( victim->in_room, victim, ch );
