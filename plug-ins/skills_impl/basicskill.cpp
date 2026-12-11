@@ -733,7 +733,7 @@ DLString BasicSkill::printWaitAndMana(PCharacter *ch) const
             // getMana/getMoves fall back to the configured price, the one at the
             // reference level, for a reader without the skill and the web help dummy.
             if (!ch || !available(ch))
-                buf << fmt(ch, _("Это расход на %1$d-м уровне, ниже он меньше. "), skill_cost_ref_level());
+                buf << fmt(ch, _("Это расход на %1$d-м уровне: ниже он меньше, выше больше. "), skill_cost_ref_level());
         }
 
         if (!penalty.empty()) {
