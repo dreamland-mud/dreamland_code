@@ -95,6 +95,7 @@ plugin_INCLUDES = \
 -I/usr/include/jsoncpp \
 -I$(top_srcdir)/plug-ins/servlets \
 -I$(top_srcdir)/plug-ins/quest/core \
+-I$(top_srcdir)/plug-ins/gquest/core \
 $(INCLUDES_AI) \
 $(INCLUDES_SRC)
 
@@ -114,6 +115,7 @@ $(LIBADD_AI) \
 ../services/core/libservices_core.la \
 ../languages/core/liblanguages_core.la \
 ../quest/core/libquest_core.la \
+../gquest/core/libgquest_core.la \
 -ljsoncpp \
 @BDB_LIBS@
 
