@@ -8,7 +8,7 @@
      "sentient",
      "quadruped",
      "hoofed",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": false
@@ -16,7 +16,7 @@
    "expected": {
     "forms": [
      "hoofed",
-     "mammal",
+     "humanoid",
      "quadruped",
      "sentient"
     ],
@@ -102,7 +102,7 @@
      "sentient",
      "quadruped",
      "hoofed",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": true
@@ -110,7 +110,7 @@
    "expected": {
     "forms": [
      "hoofed",
-     "mammal",
+     "humanoid",
      "quadruped",
      "sentient"
     ],
@@ -197,13 +197,13 @@
     "forms": [
      "sentient",
      "spider",
-     "mammal"
+     "humanoid"
     ],
     "size": "large"
    },
    "expected": {
     "forms": [
-     "mammal",
+     "humanoid",
      "sentient",
      "spider"
     ],
@@ -291,12 +291,12 @@
     "forms": [
      "sentient",
      "snake",
-     "mammal"
+     "humanoid"
     ]
    },
    "expected": {
     "forms": [
-     "mammal",
+     "humanoid",
      "sentient",
      "snake"
     ],
@@ -378,7 +378,7 @@
     "forms": [
      "sentient",
      "fish",
-     "mammal"
+     "humanoid"
     ],
     "race": {
      "parts_add": [
@@ -389,7 +389,7 @@
    "expected": {
     "forms": [
      "fish",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -476,7 +476,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "race": {
@@ -488,7 +488,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -575,7 +575,7 @@
      "sentient",
      "biped",
      "winged",
-     "mammal"
+     "humanoid"
     ],
     "race": {
      "parts_del": [
@@ -589,7 +589,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -674,7 +674,7 @@
      "sentient",
      "biped",
      "hoofed",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "race": {
@@ -687,7 +687,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -770,7 +770,7 @@
      "sentient",
      "biped",
      "hoofed",
-     "mammal"
+     "humanoid"
     ],
     "npc": false,
     "race": {
@@ -783,7 +783,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -864,7 +864,7 @@
      "sentient",
      "biped",
      "hoofed",
-     "mammal"
+     "humanoid"
     ],
     "race": {
      "parts_add": [
@@ -879,7 +879,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -1429,14 +1429,14 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "npc": false
    },
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1592,7 +1592,7 @@
     "forms": [
      "poison",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "race": {
      "act_add": [
@@ -1603,7 +1603,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison"
     ],
     "parts": [
@@ -1682,14 +1682,14 @@
      "construct",
      "nonadoptable",
      "biped",
-     "mammal"
+     "humanoid"
     ]
    },
    "expected": {
     "forms": [
      "biped",
      "construct",
-     "mammal",
+     "humanoid",
      "nonadoptable"
     ],
     "parts": [
@@ -1767,14 +1767,14 @@
      "magical",
      "mist",
      "instant_decay",
-     "mammal"
+     "humanoid"
     ]
    },
    "expected": {
     "forms": [
      "instant_decay",
      "magical",
-     "mammal",
+     "humanoid",
      "mist",
      "sentient"
     ],
@@ -2440,7 +2440,7 @@
     "forms": [
      "hoofed",
      "instant_decay",
-     "mammal",
+     "humanoid",
      "quadruped",
      "skeletal"
     ],
@@ -2524,6 +2524,7 @@
      "form edible deleted: replaced by the derived helper isEdible (rules.edible), decision 24",
      "form animal renamed to hoofed",
      "form centaur renamed to quadruped",
+     "form mammal renamed to humanoid",
      "form undead renamed to skeletal",
      "form intangible deleted: replaced by instant_decay. Fire elemental race gets mist instead (decision 28)"
     ]
@@ -2535,7 +2536,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "proto": {
      "forms_add": [
@@ -2558,7 +2559,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],

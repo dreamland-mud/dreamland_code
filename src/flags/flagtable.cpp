@@ -72,6 +72,7 @@ static const char * compatAlias( const FlagTable *table, const DLString &arg )
         { "form_flags", "centaur",    "quadruped"     },
         { "form_flags", "animal",     "hoofed"        },
         { "form_flags", "intangible", "instant_decay" },
+        { "form_flags", "mammal",     "humanoid"      },
     };
 
     for (auto &a: aliases)
