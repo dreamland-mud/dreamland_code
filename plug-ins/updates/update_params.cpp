@@ -37,6 +37,7 @@
 #include "def.h"
 #include "skill_utils.h"
 #include "profflags.h"
+#include "fenia_utils.h"
 
 GSN(bandage);
 GSN(magic_concentrate);
@@ -300,6 +301,13 @@ void CharacterParamsUpdateTask::gainMove( Character *ch )
     int gain = 0;
 
     if ( ch->move == ch->max_move )
+        return;
+
+    // Over salt water on toll means (boats B6) a player regains no move:
+    // the onMoveGain handler (dreamland_fenia global/onMoveGain/sea) says so.
+    if (!ch->is_npc( )
+        && ch->in_room->getSectorType( ) == SECT_WATER_NOSWIM
+        && gprog("onMoveGain", "C", ch))
         return;
 
     if ( ch->is_npc() ) {
