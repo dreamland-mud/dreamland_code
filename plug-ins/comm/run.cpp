@@ -126,7 +126,27 @@ public:
     {
         return false;
     }
-    
+
+    // No running on deep water, whatever keeps the runner up: a run stops
+    // at the shoreline, and one typed afloat never starts. Checked on the
+    // first walker of the step (the mount when riding), so it speaks once.
+    virtual bool canMove( Character *wch )
+    {
+        if ((wch == ch || wch == horse)
+            && !ch->is_immortal( ) && !IS_GHOST( ch )
+            && (from_room->getSectorType( ) == SECT_WATER_NOSWIM
+                || to_room->getSectorType( ) == SECT_WATER_NOSWIM))
+        {
+            msgSelf( ch,
+                     "You can't run on deep water: go one step at a time.",
+                     "По глубокой воде не побегаешь: двигайся шаг за шагом.",
+                     "Глибокою водою не побігаєш: рухайся крок за кроком." );
+            return false;
+        }
+
+        return ExitsMovement::canMove( wch );
+    }
+
     virtual int move( )
     {
         if (walk->getSteps( ) > 100) {
