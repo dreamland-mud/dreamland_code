@@ -219,7 +219,7 @@ static Body::NameSet body_allowed_off(const Body::Result &r, int size)
         allowed.insert("tail");
     if (has("tentacles") || has("spines") || r.forms.count("dragon") || r.forms.count("blob"))
         allowed.insert("area_attack");
-    if (size >= SIZE_LARGE || hooves || r.forms.count("mammal"))
+    if (size >= SIZE_LARGE || hooves || r.forms.count("humanoid"))
         allowed.insert("crush");
     allowed.insert("dodge");
     allowed.insert("fast");

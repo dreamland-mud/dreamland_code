@@ -7,7 +7,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "size": "medium",
@@ -21,7 +21,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -109,7 +109,7 @@
      "magical",
      "mist",
      "sentient",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -118,7 +118,7 @@
     "forms": [
      "instant_decay",
      "magical",
-     "mammal",
+     "humanoid",
      "mist",
      "sentient"
     ],
@@ -276,7 +276,7 @@
      "magical",
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "size": "medium",
@@ -286,7 +286,7 @@
     "forms": [
      "biped",
      "magical",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -373,7 +373,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "size": "medium",
@@ -387,7 +387,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -863,7 +863,7 @@
      "hoofed",
      "sentient",
      "quadruped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": false
@@ -871,7 +871,7 @@
    "expected": {
     "forms": [
      "hoofed",
-     "mammal",
+     "humanoid",
      "quadruped",
      "sentient"
     ],
@@ -957,7 +957,7 @@
      "mist",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "huge",
     "npc": false
@@ -965,7 +965,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "mist",
      "sentient"
     ],
@@ -1051,7 +1051,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -1059,7 +1059,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1139,7 +1139,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -1148,7 +1148,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -1306,7 +1306,7 @@
      "reptile",
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "size": "medium",
@@ -1315,7 +1315,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "reptile",
      "sentient",
      "winged"
@@ -1495,7 +1495,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -1503,7 +1503,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1581,7 +1581,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -1589,7 +1589,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1667,7 +1667,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -1675,7 +1675,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1757,7 +1757,7 @@
      "nonadoptable",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": true
@@ -1768,7 +1768,7 @@
      "construct",
      "instant_decay",
      "magical",
-     "mammal",
+     "humanoid",
      "nonadoptable",
      "sentient"
     ],
@@ -1853,7 +1853,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -1861,7 +1861,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -1940,7 +1940,7 @@
      "magical",
      "sentient",
      "biped",
-     "mammal",
+     "humanoid",
      "winged"
     ],
     "size": "small",
@@ -1950,7 +1950,7 @@
     "forms": [
      "biped",
      "magical",
-     "mammal",
+     "humanoid",
      "sentient",
      "winged"
     ],
@@ -2035,7 +2035,7 @@
      "feline",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -2044,7 +2044,7 @@
     "forms": [
      "biped",
      "feline",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -2194,7 +2194,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "huge",
     "npc": true
@@ -2202,7 +2202,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -2349,7 +2349,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "huge",
     "npc": true
@@ -2357,7 +2357,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -2504,7 +2504,7 @@
     "forms": [
      "poison",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true,
@@ -2517,7 +2517,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison"
     ],
     "parts": [
@@ -2595,7 +2595,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "huge",
     "npc": true
@@ -2603,7 +2603,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -2684,7 +2684,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -2692,7 +2692,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -2770,7 +2770,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": false
@@ -2778,7 +2778,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -2857,7 +2857,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": true
@@ -2865,7 +2865,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -2950,7 +2950,7 @@
      "construct",
      "nonadoptable",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -2959,7 +2959,7 @@
     "forms": [
      "biped",
      "construct",
-     "mammal",
+     "humanoid",
      "nonadoptable"
     ],
     "parts": [
@@ -3035,7 +3035,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -3043,7 +3043,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -3121,7 +3121,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": false
@@ -3129,7 +3129,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -3208,7 +3208,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -3216,7 +3216,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -3436,7 +3436,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -3444,7 +3444,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -3523,7 +3523,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true,
@@ -3536,7 +3536,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -3763,7 +3763,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": false
@@ -3771,7 +3771,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -3850,7 +3850,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": true
@@ -3858,7 +3858,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -3943,7 +3943,7 @@
      "sentient",
      "skeletal",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -3952,7 +3952,7 @@
     "forms": [
      "biped",
      "instant_decay",
-     "mammal",
+     "humanoid",
      "sentient",
      "skeletal"
     ],
@@ -4114,7 +4114,7 @@
    "input": {
     "forms": [
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -4122,7 +4122,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "parts": [
      "arms",
@@ -4197,7 +4197,7 @@
      "canine",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -4206,7 +4206,7 @@
     "forms": [
      "biped",
      "canine",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -4296,7 +4296,7 @@
      "amphibian",
      "sentient",
      "fish",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -4305,7 +4305,7 @@
     "forms": [
      "amphibian",
      "fish",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -4397,7 +4397,7 @@
      "hoofed",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": true
@@ -4406,7 +4406,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -4538,7 +4538,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": true
@@ -4546,7 +4546,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -4631,7 +4631,7 @@
      "nonadoptable",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": true
@@ -4639,7 +4639,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "nonadoptable",
      "sentient"
     ],
@@ -4836,7 +4836,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -4844,7 +4844,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -4986,7 +4986,7 @@
      "hoofed",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": false
@@ -4995,7 +4995,7 @@
     "forms": [
      "biped",
      "hoofed",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -5074,7 +5074,7 @@
      "nonadoptable",
      "poison",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true
@@ -5082,7 +5082,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "nonadoptable",
      "poison"
     ],
@@ -5297,7 +5297,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "huge",
     "npc": false
@@ -5305,7 +5305,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -5383,7 +5383,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "small",
     "npc": false
@@ -5391,7 +5391,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -5470,7 +5470,7 @@
      "poison",
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": false,
@@ -5483,7 +5483,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison",
      "sentient"
     ],
@@ -5565,7 +5565,7 @@
     "forms": [
      "poison",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true,
@@ -5578,7 +5578,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison"
     ],
     "parts": [
@@ -5696,7 +5696,7 @@
     "forms": [
      "sentient",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "large",
     "npc": false
@@ -5704,7 +5704,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "sentient"
     ],
     "parts": [
@@ -6080,7 +6080,7 @@
     "forms": [
      "poison",
      "biped",
-     "mammal"
+     "humanoid"
     ],
     "size": "medium",
     "npc": true,
@@ -6093,7 +6093,7 @@
    "expected": {
     "forms": [
      "biped",
-     "mammal",
+     "humanoid",
      "poison"
     ],
     "parts": [

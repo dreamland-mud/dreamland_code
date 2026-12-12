@@ -12,6 +12,7 @@
   "undead": "skeletal",
   "centaur": "quadruped",
   "animal": "hoofed",
+  "mammal": "humanoid",
   "_note": "migration-time renames for the data pass, applied by the resolver as compat. bird is not one: the name belongs to the new full form, so the data pass picks winged or bird by content"
  },
  "deleted_forms": {
@@ -83,7 +84,7 @@
     "life"
    ],
    "ac_factor": 6.0,
-   "notes": "look shows '(skeleton <race>)'. act undead no longer implies necromancer casting (decision 23). Zombies/ghouls are NOT skeletal: act undead + biped + mammal torso. No eyes does not blind it (see parts.eye)"
+   "notes": "look shows '(skeleton <race>)'. act undead no longer implies necromancer casting (decision 23). Zombies/ghouls are NOT skeletal: act undead + biped + humanoid torso. No eyes does not blind it (see parts.eye)"
   },
   "construct": {
    "group": "functional",
@@ -396,7 +397,7 @@
    "ac_factor": 6.0,
    "notes": "can't leave water (walkment.cpp:453, specials.cpp:583)"
   },
-  "mammal": {
+  "humanoid": {
    "group": "upper",
    "parts_always": [
     "head",
