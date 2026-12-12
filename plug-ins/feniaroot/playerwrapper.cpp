@@ -12,6 +12,9 @@
 #include "clanmanager.h"
 #include "clan.h"
 #include "xmlattributestatistic.h"
+#include "xmlattributeglobalquest.h"
+#include "xmlattributereward.h"
+#include "globalquestmanager.h"
 #include "player_utils.h"
 #include "nativeext.h"
 #include "regcontainer.h"
@@ -802,5 +805,49 @@ NMI_INVOKE(PlayerWrapper, restring, "(skill,key,names,short,long,extra): уст�
     args2restringAttribute(args, pci);
     save();
 
+    return Register();
+}
+
+NMI_INVOKE(PlayerWrapper, gqReward, "(id, gold, qp, exp, practice, reasonEn, reasonRu, reasonUa): награда глобального квеста id, как у встроенных gquest: сразу, если онлайн, иначе при входе; учитывает gquest noexp")
+{
+    PCMemoryInterface *pcm = getTarget();
+    XMLReward r;
+
+    r.id = argnum2string(args, 1);
+    if (r.id.getValue().empty())
+        throw Scripting::Exception("empty gquest id");
+
+    r.gold = arg2bounded(argnum2number(args, 2), 0, 100000);
+    r.qpoints = arg2bounded(argnum2number(args, 3), 0, 5000);
+    r.experience = arg2bounded(argnum2number(args, 4), 0, 1000000);
+    r.practice = arg2bounded(argnum2number(args, 5), 0, 50);
+    r.reason[LANG_EN] = argnum2string(args, 6);
+    r.reason[LANG_RU] = argnum2string(args, 7);
+    r.reason[LANG_UA] = argnum2string(args, 8);
+
+    XMLAttributes &attrs = pcm->getAttributes();
+    // getAttr on an attribute of another type casts to null: refuse instead.
+    if (attrs.isAvailable("reward") && !attrs.findAttr<XMLAttributeReward>("reward"))
+        throw Scripting::Exception("reward attribute is held by another type");
+    if (attrs.isAvailable("gquest") && !attrs.findAttr<XMLAttributeGlobalQuest>("gquest"))
+        throw Scripting::Exception("gquest attribute is held by another type");
+
+    GlobalQuestManager::rewardChar(pcm, r);
+    return Register();
+}
+
+NMI_INVOKE(PlayerWrapper, gqVictory, "(id): засчитать победу в глобальном квесте id (whois, достижения), онлайн или оффлайн")
+{
+    PCMemoryInterface *pcm = getTarget();
+    DLString id = argnum2string(args, 1);
+    if (id.empty())
+        throw Scripting::Exception("empty gquest id");
+
+    XMLAttributes &attrs = pcm->getAttributes();
+    if (attrs.isAvailable("gquest") && !attrs.findAttr<XMLAttributeGlobalQuest>("gquest"))
+        throw Scripting::Exception("gquest attribute is held by another type");
+
+    attrs.getAttr<XMLAttributeGlobalQuest>("gquest")->rememberVictory(id);
+    save();
     return Register();
 }
