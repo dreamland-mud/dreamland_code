@@ -42,6 +42,9 @@
 #include "def.h"
 #include "l10n.h"
 #include "desire.h"
+#include "affecthandler.h"
+#include "affect.h"
+#include "skill.h"
 
 LIQ(none);
 DESIRE(bloodlust);
@@ -566,6 +569,32 @@ InterpretHandler::webPrompt(Descriptor *d, Character *ch)
     d->writeWSCommand(prompt);
 }
 
+/*
+ * Extra prompt lines from affects, e.g. the sailor's "You're sailing on
+ * your ship X": the Fenia trigger Prompt of the affect handler, (ch, af),
+ * returns a line or "". Each line goes on its own row above the prompt.
+ */
+static DLString afprog_prompt_one( AffectHandler *ah, Character *ch, Affect *paf )
+{
+    FENIA_STR_CALL( ah, "Prompt", "CA", ch, paf );
+    return DLString::emptyString;
+}
+
+static void afprog_prompt( Character *ch )
+{
+    for (auto &paf: ch->affected.findAllWithHandler( )) {
+        AffectHandler::Pointer ah = paf->type->getAffect( );
+
+        if (!ah)
+            continue;
+
+        DLString rc = afprog_prompt_one( *ah, ch, paf );
+
+        if (!rc.empty( ))
+            ch->send_to( rc + "\n\r" );
+    }
+}
+
 void
 InterpretHandler::prompt(Descriptor *d)
 {
@@ -593,8 +622,10 @@ InterpretHandler::prompt(Descriptor *d)
     // 'compact' config option retired -- the blank line before the prompt is always sent.
     d->send("\n\r");
 
-    if (IS_SET( ch->comm, COMM_PROMPT ))
+    if (IS_SET( ch->comm, COMM_PROMPT )) {
+        afprog_prompt( ch );
         normalPrompt( ch );
+    }
 
     if (!marks_prompt_end( d, ch ))
         return;
