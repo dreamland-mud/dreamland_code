@@ -350,6 +350,10 @@ static bool lost_home( NPCharacter *ch, bool fAlways )
     return true;
 }
 
+// Mobs already reported with a missing home room: one log line per mob,
+// not one per pulse. Not saved, a plugin reload starts it over.
+static set<long long> wrongHomeLogged;
+
 // fForce: the Fenia mob AI gave up a chase (evade) and carries the mob home
 // past the no-recall and wimpy gates and the onRecallAI transport guards.
 bool BasicMobileBehavior::backHome( bool fAlways, bool fForce )
@@ -363,7 +367,8 @@ bool BasicMobileBehavior::backHome( bool fAlways, bool fForce )
     home = get_room_instance( myHomeVnum );
 
     if (!home) {
-        LogStream::sendError( ) << "Mob " << ch->pIndexData->vnum << " from " << ch->in_room->vnum << ": wrong home " << myHomeVnum << endl;
+        if (wrongHomeLogged.insert( ch->getID( ) ).second)
+            LogStream::sendError( ) << "Mob " << ch->pIndexData->vnum << " from " << ch->in_room->vnum << ": wrong home " << myHomeVnum << endl;
         return false;
     }
     
