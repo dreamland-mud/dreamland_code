@@ -65,4 +65,14 @@ DLString behavior_trigger_str(Room *room, const DLString &trigType, const char *
 /** For each behavior assigned in MOB_INDEX_DATA call trigType and return the concatenated strings. */
 DLString behavior_trigger_str(Character *ch, const DLString &trigType, const char *fmt, ...);
 
+class NPCharacter;
+
+/** Is this mob a quest target for the viewer by Fenia: onQuestTarget(mob, viewer)
+ *  on its proto behaviors or on the mob instance answers true. */
+bool npc_fenia_quest_target(NPCharacter *mob, Character *viewer);
+
+/** Fenia tags shown before the mob's name: onShow(mob, viewer) of its proto
+ *  behaviors, then of the mob instance. */
+DLString npc_fenia_show(NPCharacter *mob, Character *viewer);
+
 #endif

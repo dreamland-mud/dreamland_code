@@ -71,6 +71,7 @@
 #include "behavior.h"
 #include "helpmanager.h"
 #include "player_utils.h"
+#include "xmlattributestatistic.h"
 #include "string_utils.h"
 
 #include "root.h"
@@ -2968,6 +2969,42 @@ NMI_INVOKE(Root, hostPrefixOwners, "(prefix): список (List) Map с пол�
         }
 
     return wrap(list);
+}
+
+// One pfile walk for every quest: a per-player read from Fenia would walk them all again per call.
+NMI_INVOKE(Root, gqLeaders, "(rows): лучшие в глобальных квестах. Map: ключ id квеста, значение -- List из Map с полями n (число побед) и names (List имен с этим числом), от лучших, не больше rows строк (1..50)")
+{
+    int rows = args2number(args);
+    rows = URANGE(1, rows, 50);
+    XMLAttributeStatistic::Statistic stat = XMLAttributeStatistic::gatherAll("gquest");
+
+    Register resultReg = Register::handler<IdContainer>();
+    IdContainer *result = resultReg.toHandler().getDynamicPointer<IdContainer>();
+
+    for (auto &s: stat) {
+        XMLAttributeStatistic::StatRecordList &records = s.second;
+        RegList::Pointer groups(NEW);
+        auto r = records.begin();
+
+        // Records come sorted best first: equal counts share one row, as in 'gquest stat'.
+        for (int cnt = 0; r != records.end() && cnt < rows; cnt++) {
+            int last = r->second;
+            RegList::Pointer names(NEW);
+
+            for ( ; r != records.end() && r->second == last; r++)
+                names->push_back(Register(r->first));
+
+            Register groupReg = Register::handler<IdContainer>();
+            IdContainer *group = groupReg.toHandler().getDynamicPointer<IdContainer>();
+            group->setField(IdRef("n"), last);
+            group->setField(IdRef("names"), ::wrap(names));
+            groups->push_back(groupReg);
+        }
+
+        result->setField(IdRef(s.first), ::wrap(groups));
+    }
+
+    return resultReg;
 }
 
 NMI_INVOKE(Root, finger, "(ip): список (.List) имен персонажей, заходивших с этого IP адреса")

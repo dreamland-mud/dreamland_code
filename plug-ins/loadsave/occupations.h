@@ -45,6 +45,10 @@ bool mob_index_shop_buys( MOB_INDEX_DATA *, int itemType );
 // Rat God's 'rat god'. They keep the destiny of the C++ classes they replace:
 // no summon, charm, teleport or quest target.
 bool mob_index_has_pet_destiny( MOB_INDEX_DATA * );
+// Fenia global quest mobs: bedit 'gang member', 'gang chief' and 'invasion
+// mob'. Same destiny as the C++ gquest behaviors they replace: no charm, summon
+// or quest target, and killing one in a hometown is not a crime.
+bool mob_index_has_quest_destiny( MOB_INDEX_DATA * );
 // Does a pet of this prototype take its buyer's level? 'rat', or 'pet' with
 // props pet.adaptive set (bool, non-zero number or the string "true" / "1").
 bool mob_index_pet_adaptive( MOB_INDEX_DATA * );

@@ -113,11 +113,15 @@ static DLString where_area_phrase( Character *ch )
 /* "где продавец", "где кузнец": a service mob answers to the role tag its
  * Fenia behavior shows on look ("(Продавец)"), in the viewer's language, so
  * the search does not hang on whether the builder put the role into the
- * keywords. The C++ behavior->show() tags ("[ЦЕЛЬ]") stay out of it on
- * purpose: they would turn where into a quest target finder. */
+ * keywords. Quest targets stay out of it on purpose, or where would become a
+ * quest target finder: the C++ behavior->show() tags ("[ЦЕЛЬ]") are never
+ * read, and a mob Fenia calls a quest target for this viewer never matches. */
 static bool where_matches_role( Character *ch, Character *victim, const DLString &arg )
 {
     if (!victim->is_npc( ))
+        return false;
+
+    if (npc_fenia_quest_target( victim->getNPC( ), ch ))
         return false;
 
     DLString tag = behavior_trigger_str( victim, "Show", "CC", victim, ch );
