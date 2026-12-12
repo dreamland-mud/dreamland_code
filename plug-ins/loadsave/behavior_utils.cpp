@@ -4,6 +4,7 @@
 #include "behavior.h"
 #include "lex.h"
 #include "wrapperbase.h"
+#include "wrappertarget.h"
 #include "feniamanager.h"
 #include "reglist.h"
 #include "object.h"
@@ -164,6 +165,31 @@ void behavior_notify(Character *ch, const DLString &trigType, const char *fmt, .
 	behavior_trigger_with_result(ch->getNPC()->pIndexData->behaviors, trigType, fmt, ap);
 
 	va_end(ap);
+}
+
+// FENIA_CALL and FENIA_STR_CALL return from the enclosing function on an answer.
+static bool mprog_quest_target(NPCharacter *mob, Character *viewer)
+{
+	FENIA_CALL(mob, "QuestTarget", "CC", mob, viewer);
+	return false;
+}
+
+static DLString mprog_show(NPCharacter *mob, Character *viewer)
+{
+	FENIA_STR_CALL(mob, "Show", "CC", mob, viewer);
+	return DLString::emptyString;
+}
+
+bool npc_fenia_quest_target(NPCharacter *mob, Character *viewer)
+{
+	return behavior_trigger(mob, "QuestTarget", "CC", mob, viewer)
+		|| mprog_quest_target(mob, viewer);
+}
+
+DLString npc_fenia_show(NPCharacter *mob, Character *viewer)
+{
+	return behavior_trigger_str(mob, "Show", "CC", mob, viewer)
+		+ mprog_show(mob, viewer);
 }
 
 ExtractWatch::ExtractWatch(Character *ch, bool countExtracting)

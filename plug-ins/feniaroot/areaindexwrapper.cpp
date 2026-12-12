@@ -106,6 +106,16 @@ NMI_GET( AreaIndexWrapper, area_flag, "флаги зоны (таблица .tabl
     return Register((int)(target->area_flag));
 }
 
+// Runtime only: the area file is not marked changed, so a reboot restores the
+// saved flags. The instance copy follows, as aedit does, so readers of either agree.
+NMI_SET( AreaIndexWrapper, area_flag, "флаги зоны (таблица .tables.area_flags); меняются до перезагрузки, в файл зоны не пишутся" )
+{
+    checkTarget();
+    target->area_flag = arg2flag(arg, area_flags);
+    if (target->area)
+        target->area->area_flag = target->area_flag;
+}
+
 NMI_GET( AreaIndexWrapper, low_range , "нижний диапазон уровней зоны") 
 { 
     checkTarget( ); 

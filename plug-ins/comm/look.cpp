@@ -727,9 +727,10 @@ static void show_char_to_char_0( Character *victim, Character *ch )
     if (nVict && nVict->behavior)
         nVict->behavior->show( ch, buf );
 
-    // Fenia behaviors (bedit: blacksmith, healer...) add their own aura tags.
+    // Fenia behaviors (bedit: blacksmith, healer...) add their own aura tags,
+    // then the mob instance its own (a global quest marks the mobs it picked).
     if (nVict)
-        buf << behavior_trigger_str( nVict, "Show", "CC", nVict, ch );
+        buf << npc_fenia_show( nVict, ch );
 
     if (pVict) {
         show_char_pk_flags( pVict, ch, buf );

@@ -4,6 +4,7 @@
 #include "commandtemplate.h"
 #include "directions.h"
 #include "loadsave.h"
+#include "../loadsave/behavior_utils.h"
 #include "act.h"
 #include "merc.h"
 #include "def.h"
@@ -63,6 +64,10 @@ static void scan_people(Room *room, Character *ch, int depth, int door,
             ostringstream tagbuf;
             nrch->behavior->show( ch, tagbuf );
             buf << "    " << tagbuf.str( ) << "{R" << ch->sees(orig, '1') << ".{x";
+        }
+        else if (nrch && npc_fenia_quest_target( nrch, ch )) {
+            // Fenia global quest targets: same layout, the tag from their Show.
+            buf << "    " << npc_fenia_show( nrch, ch ) << "{R" << ch->sees(orig, '1') << ".{x";
         }
         else
             buf << "    {" << CLR_SCAN_MOB(ch) << ch->sees(orig, '1') << ".{x";

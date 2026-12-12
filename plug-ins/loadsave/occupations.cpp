@@ -159,6 +159,18 @@ bool mob_index_has_pet_destiny( MOB_INDEX_DATA *pMob )
         || pMob->behaviors.isSet( bhv_rat_god );
 }
 
+// Global quest mobs, set up by the Fenia gquest kinds.
+static BehaviorReference bhv_gang_member( "gang member" );
+static BehaviorReference bhv_gang_chief( "gang chief" );
+static BehaviorReference bhv_invasion_mob( "invasion mob" );
+
+bool mob_index_has_quest_destiny( MOB_INDEX_DATA *pMob )
+{
+    return pMob->behaviors.isSet( bhv_gang_member )
+        || pMob->behaviors.isSet( bhv_gang_chief )
+        || pMob->behaviors.isSet( bhv_invasion_mob );
+}
+
 /** A behavior prop flag as medit or Fenia may store it. */
 static bool json_truthy( const Json::Value &v )
 {

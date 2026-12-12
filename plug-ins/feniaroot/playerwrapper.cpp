@@ -808,6 +808,13 @@ NMI_INVOKE(PlayerWrapper, restring, "(skill,key,names,short,long,extra): уст�
     return Register();
 }
 
+// getAttr on an attribute of another type casts to null: refuse instead.
+static void gquest_attr_check(XMLAttributes &attrs)
+{
+    if (attrs.isAvailable("gquest") && !attrs.findAttr<XMLAttributeGlobalQuest>("gquest"))
+        throw Scripting::Exception("gquest attribute is held by another type");
+}
+
 NMI_INVOKE(PlayerWrapper, gqReward, "(id, gold, qp, exp, practice, reasonEn, reasonRu, reasonUa): награда глобального квеста id, как у встроенных gquest: сразу, если онлайн, иначе при входе; учитывает gquest noexp")
 {
     PCMemoryInterface *pcm = getTarget();
@@ -826,11 +833,9 @@ NMI_INVOKE(PlayerWrapper, gqReward, "(id, gold, qp, exp, practice, reasonEn, rea
     r.reason[LANG_UA] = argnum2string(args, 8);
 
     XMLAttributes &attrs = pcm->getAttributes();
-    // getAttr on an attribute of another type casts to null: refuse instead.
     if (attrs.isAvailable("reward") && !attrs.findAttr<XMLAttributeReward>("reward"))
         throw Scripting::Exception("reward attribute is held by another type");
-    if (attrs.isAvailable("gquest") && !attrs.findAttr<XMLAttributeGlobalQuest>("gquest"))
-        throw Scripting::Exception("gquest attribute is held by another type");
+    gquest_attr_check(attrs);
 
     GlobalQuestManager::rewardChar(pcm, r);
     return Register();
@@ -844,10 +849,46 @@ NMI_INVOKE(PlayerWrapper, gqVictory, "(id): засчитать победу в �
         throw Scripting::Exception("empty gquest id");
 
     XMLAttributes &attrs = pcm->getAttributes();
-    if (attrs.isAvailable("gquest") && !attrs.findAttr<XMLAttributeGlobalQuest>("gquest"))
-        throw Scripting::Exception("gquest attribute is held by another type");
+    gquest_attr_check(attrs);
 
     attrs.getAttr<XMLAttributeGlobalQuest>("gquest")->rememberVictory(id);
     save();
     return Register();
+}
+
+NMI_INVOKE(PlayerWrapper, gqSetVictories, "(id, n): выставить число побед в глобальном квесте id ровно в n (как gquest set), онлайн или оффлайн")
+{
+    PCMemoryInterface *pcm = getTarget();
+    DLString id = argnum2string(args, 1);
+    if (id.empty())
+        throw Scripting::Exception("empty gquest id");
+
+    int count = argnum2number(args, 2);
+    if (count < 0)
+        throw Scripting::Exception("negative gquest victory count");
+
+    XMLAttributes &attrs = pcm->getAttributes();
+    gquest_attr_check(attrs);
+
+    attrs.getAttr<XMLAttributeGlobalQuest>("gquest")->setVictories(id, count);
+    save();
+    return Register();
+}
+
+NMI_GET(PlayerWrapper, gqNoExp, "true, если игрок отказался от опыта в наградах глобальных квестов (gquest noexp)")
+{
+    XMLAttributes &attrs = getTarget()->getAttributes();
+    gquest_attr_check(attrs);
+
+    XMLAttributeGlobalQuest::Pointer attr = attrs.findAttr<XMLAttributeGlobalQuest>("gquest");
+    return Register(attr && attr->getNoExp());
+}
+
+NMI_SET(PlayerWrapper, gqNoExp, "true, если игрок отказался от опыта в наградах глобальных квестов (gquest noexp)")
+{
+    XMLAttributes &attrs = getTarget()->getAttributes();
+    gquest_attr_check(attrs);
+
+    attrs.getAttr<XMLAttributeGlobalQuest>("gquest")->setNoExp(arg.toBoolean());
+    save();
 }
