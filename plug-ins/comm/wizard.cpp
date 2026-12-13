@@ -147,6 +147,7 @@ GSN(sleep);
 GSN(curse);
 GSN(blindness);
 GSN(poison);
+DESIRE(bloodlust);
 
 LIQ(none);
 CLAN(none);
@@ -2364,6 +2365,27 @@ CMDWIZP( purge )
 
 
 
+// Cure one character for restore: strip the nasty affects, fill hp, mana
+// and moves, and fill a vampire's blood. gain() clamps to the bloodlust cap
+// and does nothing for anyone who is not a vampire.
+static void restore_char( Character *victim )
+{
+    affect_strip(victim,gsn_plague);
+    affect_strip(victim,gsn_poison);
+    affect_strip(victim,gsn_blindness);
+    affect_strip(victim,gsn_sleep);
+    affect_strip(victim,gsn_curse);
+
+    victim->hit  = victim->max_hit;
+    victim->mana = victim->max_mana;
+    victim->move = victim->max_move;
+
+    if (!victim->is_npc( ))
+        desire_bloodlust->gain( victim->getPC( ), 1000 );
+
+    update_pos( victim );
+}
+
 CMDWIZP( restore )
 {
     char arg[MAX_INPUT_LENGTH];
@@ -2378,16 +2400,7 @@ CMDWIZP( restore )
             
         for (vch = ch->in_room->people; vch != 0; vch = vch->next_in_room)
         {
-            affect_strip(vch,gsn_plague);
-            affect_strip(vch,gsn_poison);
-            affect_strip(vch,gsn_blindness);
-            affect_strip(vch,gsn_sleep);
-            affect_strip(vch,gsn_curse);
-
-            vch->hit         = vch->max_hit;
-            vch->mana        = vch->max_mana;
-            vch->move        = vch->max_move;
-            update_pos( vch);
+            restore_char( vch );
             oldact_p(_("$c1 {Gвосстановил$gо||а {xтвои силы!"),ch,0,vch,TO_VICT,POS_DEAD);
         }
 
@@ -2413,16 +2426,7 @@ CMDWIZP( restore )
             if (victim == 0 || victim->is_npc())
                 continue;
 
-            affect_strip(victim,gsn_plague);
-            affect_strip(victim,gsn_poison);
-            affect_strip(victim,gsn_blindness);
-            affect_strip(victim,gsn_sleep);
-            affect_strip(victim,gsn_curse);
-
-            victim->hit         = victim->max_hit;
-            victim->mana        = victim->max_mana;
-            victim->move        = victim->max_move;
-            update_pos( victim);
+            restore_char( victim );
             if (victim->in_room != 0)
                 oldact_p(_("$c1 {Gвосстановил$gо||а {xтвои силы!"),ch,0,victim,TO_VICT,POS_DEAD);
         }
@@ -2436,15 +2440,7 @@ CMDWIZP( restore )
         return;
     }
 
-    affect_strip(victim,gsn_plague);
-    affect_strip(victim,gsn_poison);
-    affect_strip(victim,gsn_blindness);
-    affect_strip(victim,gsn_sleep);
-    affect_strip(victim,gsn_curse);
-    victim->hit  = victim->max_hit;
-    victim->mana = victim->max_mana;
-    victim->move = victim->max_move;
-    update_pos( victim );
+    restore_char( victim );
 
     oldact_p(_("$c1 {Gвосстановил$gо||а {xтвои силы!"), ch, 0, victim, TO_VICT,POS_DEAD );
     wiznet( WIZ_RESTORE, WIZ_SECURE, ch->get_trust( ), "%C1 restored %C4.", ch, victim );
