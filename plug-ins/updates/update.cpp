@@ -1973,7 +1973,7 @@ struct LightVampireDamage : public Damage {
         default:        n = 0;  break;
         }
         
-        switch (weather_info.sky) {
+        switch (weather_at(ch->in_room).sky) {
         case SKY_CLOUDLESS: 
             n *= 2;
             break;

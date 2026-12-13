@@ -371,7 +371,7 @@ bool CalendarWebPromptListener::canSeeWeather( Character *ch )
 {
     return ch->in_room 
         && RoomUtils::isOutside(ch)
-        && !IS_SET(ch->in_room->room_flags, ROOM_NO_WEATHER);
+        && weather_visible(ch->in_room);
 }
 
 Json::Value CalendarWebPromptListener::jsonWeather( Descriptor *d, Character *ch )
@@ -381,12 +381,13 @@ Json::Value CalendarWebPromptListener::jsonWeather( Descriptor *d, Character *ch
         return Json::Value( );
 
     lang_t lang = Player::displayLang( ch );
+    const WEATHER_DATA &w = weather_at( ch->in_room );
 
     // Небо (ясное|облачное|дождливое|во вспышках молний)
     // ->     ясно   облачно  дождь    гроза
     // и дует (теплый южный | холодный северный) ветер
     // ->      теплый        холодный          ветер
-    switch (weather_info.sky) {
+    switch (w.sky) {
         case SKY_CLOUDY:
             msg = lmsg(lang, "cloudy", "облачно", "хмарно");
             icon_day = "day-cloudy";
@@ -409,7 +410,7 @@ Json::Value CalendarWebPromptListener::jsonWeather( Descriptor *d, Character *ch
             break;
     }
 
-    if (weather_info.change >= 0)
+    if (w.change >= 0)
         msg += lmsg(lang, ", warm wind", ", теплый ветер", ", теплий вітер");
     else
         msg += lmsg(lang, ", cold wind", ", холодный ветер", ", холодний вітер");

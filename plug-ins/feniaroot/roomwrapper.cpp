@@ -43,6 +43,7 @@
 #include "roomtraverse.h"
 #include "directions.h"
 #include "terrains.h"
+#include "weather.h"
 #include "act.h"
 #include "def.h"
 
@@ -269,6 +270,45 @@ NMI_GET( RoomWrapper, terrain, "поверхность комнаты по ти�
     map->setField( IdRef( "whereUa" ), Register( t.whereUa ) );
 
     return rc;
+}
+
+NMI_GET( RoomWrapper, sky, "погода над комнатой, по климатическому региону ее зоны: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).sky );
+}
+
+NMI_SET( RoomWrapper, sky, "погода над комнатой, по климатическому региону ее зоны: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии" )
+{
+    checkTarget( );
+    int n = arg.toNumber( );
+    if (n < SKY_CLOUDLESS || n > SKY_LIGHTNING)
+        throw Scripting::IllegalArgumentException( );
+    weather_at( target ).sky = n;
+}
+
+NMI_GET( RoomWrapper, mmhg, "атмосферное давление в регионе комнаты, мм рт. ст. (960..1040); гроза бывает только ниже 970" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).mmhg );
+}
+
+NMI_GET( RoomWrapper, mmhgChange, "тенденция давления в регионе комнаты (-12..12): меньше нуля = падает, больше нуля = растет" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).change );
+}
+
+NMI_GET( RoomWrapper, weatherRegion, "id климатического региона комнаты (weather/regions.json), см. .weatherRegionInfo(id)" )
+{
+    checkTarget( );
+    return Register( weather_region_of( target )->id );
+}
+
+NMI_GET( RoomWrapper, snowSeason, "true, если осадки в регионе комнаты сейчас выпадают снегом (зависит от климата и месяца)" )
+{
+    checkTarget( );
+    return Register( weather_snows( weather_region_of( target ) ) );
 }
 
 NMI_GET( RoomWrapper, affected_by, "биты аффектов на комнате (таблица .tables.affect_flags)" )
