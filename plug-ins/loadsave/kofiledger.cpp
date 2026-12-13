@@ -144,7 +144,8 @@ bool KofiLedger::isTestTxn(const DLString &txn)
 }
 
 // Every parseable ledger entry. The ledger holds one file per payment, so a full
-// read stays small; callers are the immortal list and the one-time email index.
+// read stays small; callers are the immortal list, the one-time email index and
+// creditLinked on every email or Discord link.
 static vector<Json::Value> kofi_scan()
 {
     vector<Json::Value> all;
@@ -337,9 +338,13 @@ static void kofi_notify(const DLString &txn, const Json::Value &entry, const cha
            AccountManager::echoSafe(kofi_str(p, "from_name")).c_str(),
            txn.c_str());
 
-    // Every kofi_notify needs an immortal: Discord scream + the gods' inbox.
-    // Both are admin-only, like the wiznet line; still never the payer's email.
-    send_admin_alert(DLString("Ko-fi payment ") + what,
+    // Discord scream + the gods' inbox. The scream shows only the subject, so it
+    // carries the payment and the txn. Both are admin-only, like the wiznet line;
+    // still never the payer's email. The payer types the name: no Discord mentions.
+    DLString payer = AccountManager::echoSafe(kofi_str(p, "from_name"));
+    payer.replaces("@", "");
+    send_admin_alert(DLString("Ko-fi payment ") + what + ": " + kofi_str(p, "amount") + " "
+                     + kofi_str(p, "currency") + " from '" + payer + "', txn " + txn,
                      DLString("Ko-fi: ") + what + "\n"
                      + "Status: " + kofi_str(entry, "status") + "\n"
                      + "Payment: " + kofi_str(p, "type") + " " + kofi_str(p, "amount")
@@ -377,8 +382,8 @@ static const char *kofi_kind(const Json::Value &entry)
 }
 
 // A credit went through: one line to the gods' Discord, then onSupporterCredit so
-// Fenia tells the player (utils/premium: credit). source is webhook, claim or
-// immortal; by names who claimed or credited it. A failed or 0-month credit says
+// Fenia tells the player (utils/premium: credit). source is webhook, claim,
+// immortal, late_email or late_discord; by names who claimed or credited it. A failed or 0-month credit says
 // nothing here: the failures alert through kofi_notify. Never the payer's email.
 static void kofi_landed(const DLString &txn, const Json::Value &entry,
                         const char *source, const DLString &by)
@@ -554,7 +559,16 @@ KofiLedger::RecordResult KofiLedger::record(const Json::Value &payment, Json::Va
         << " -> " << status << " (" << kofi_str(entry, "match")
         << " " << (id.empty() ? "-" : id.c_str()) << ")" << endl;
 
-    if (status != "applied")
+    // An unmatched payment with a payer email or Discord id credits itself when
+    // the payer links it (creditLinked): the alert says so, so it can wait. A
+    // one-off tip with a message is likely a gift with a mistyped code: the
+    // friend would never link the payer's email, so a god looks at it.
+    bool canWait = status == "unmatched"
+        && (kofi_is_subscription(payment) || kofi_str(payment, "message").empty())
+        && (!kofi_email(entry).empty() || !kofi_str(payment, "discord_userid").empty());
+    if (canWait)
+        kofi_notify(txn, entry, "unmatched, credits itself if the payer links this email or Discord");
+    else if (status != "applied")
         kofi_notify(txn, entry, "needs an immortal");
     // A stuck ledger write still credited the account (kofi_apply alerted it).
     if (applied == APPLY_OK || applied == APPLY_STUCK)
@@ -630,12 +644,63 @@ KofiLedger::ClaimResult KofiLedger::credit(const DLString &txn, const DLString &
     return kofi_credit_entry(txn, entry, accountId, months, "immortal", "creditedBy", actor, "kofi_credit");
 }
 
+int KofiLedger::creditLinked(const DLString &accountId, const DLString &type, const DLString &value)
+{
+    if (type != "email" && type != "discord")
+        return 0;
+    DLString want = value;
+    if (type == "email")
+        want.toLower();
+    if (want.empty() || !AccountManager::exists(accountId))
+        return 0;
+    // Money moves by identity: only to the account that owns it.
+    if (AccountManager::findByIdentity(type, want) != accountId)
+        return 0;
+
+    vector<Json::Value> all = kofi_scan();
+    sort(all.begin(), all.end(), kofi_older);
+    DLString match = DLString("late_") + type;
+
+    int credited = 0;
+    for (const Json::Value &e: all) {
+        if (kofi_str(e, "status") != "unmatched")
+            continue;
+        DLString have = type == "email" ? kofi_email(e) : kofi_str(e["payment"], "discord_userid");
+        if (have != want)
+            continue;
+
+        // Re-read the file: the scan is a snapshot, a claim may have landed since.
+        DLString txn = sanitizeTxn(kofi_str(e, "txn"));
+        Json::Value entry;
+        if (!load(txn, entry) || kofi_str(entry, "status") != "unmatched")
+            continue;
+        DLString currency = kofi_str(entry["payment"], "currency");
+        currency.toUpper();
+        int months = monthsFor(kofi_str(entry["payment"], "amount"));
+        if (currency != "USD" || months < 0)
+            continue;
+
+        if (kofi_credit_entry(txn, entry, accountId, months, match.c_str(),
+                              "linkedBy", type, "kofi_late") == CLAIM_OK) {
+            credited++;
+            continue;
+        }
+        // The alert promised this payment would credit itself: say it did not.
+        LogStream::sendError() << "Ko-fi: late credit of txn " << txn << " to "
+            << accountId << " failed" << endl;
+        kofi_notify(txn, entry, "late credit failed, needs an immortal");
+    }
+    return credited;
+}
+
 KofiLedger::ClaimResult KofiLedger::resolve(const DLString &txn, const DLString &actor, Json::Value &entry)
 {
     if (!load(txn, entry))
         return CLAIM_NOT_FOUND;
     DLString status = kofi_str(entry, "status");
-    if (status != "manual" && status != "pending")
+    // Unmatched too: a payment settled by hand or refunded must not credit
+    // itself when the payer links later (creditLinked).
+    if (status != "manual" && status != "pending" && status != "unmatched")
         return CLAIM_TAKEN;
 
     Json::Value before = entry;

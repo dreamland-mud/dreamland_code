@@ -718,6 +718,9 @@ static void account_email_attach(PCharacter *ch, const DLString &email)
 
     if (created || charJoined)
         account_bank_cap_notice(ch, id);
+
+    // A Ko-fi payment that arrived before this email was linked.
+    KofiLedger::creditLinked(id, "email", email);
 }
 
 // `account email <addr>`: mint a 6-digit code, mail it, and wait for `account code`.
@@ -1073,6 +1076,7 @@ static void account_kofi_list(PCharacter *ch)
                   KofiLedger::isStuck(txn) ? " {R(credited this boot, resolve it){x" : "");
     }
     ch->pecho("Pending = a credit was in flight: check the account before you credit or resolve it.");
+    ch->pecho("Unmatched credits itself when the payer links that email or Discord: resolve it if you settled it by hand or refunded it.");
     ch->pecho("account kofi credit <txn> <account id> [months] | account kofi resolve <txn>");
 }
 
