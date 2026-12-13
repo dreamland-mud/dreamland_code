@@ -74,6 +74,8 @@
 #include "l10n.h"
 #include "fenia_utils.h"
 #include "run.h"
+#include "commonattributes.h"
+#include "follow_utils.h"
 
 #define MILD(ch)     (IS_SET((ch)->comm, COMM_MILDCOLOR))
 
@@ -1793,9 +1795,33 @@ static void do_look_auto( Character *ch, Room *room, bool fBrief, bool fShowMoun
     show_people_to_char( room->people, ch, fShowMount );
 }
 
+// A voyage under 'sail to' (Fenia utils/sea): the helm, or a group-mate in
+// the same room, carries the string attribute "sailto" holding the vnum of the
+// room the next step goes into. Arriving there shows nothing, because the
+// script tells the stretch itself. A step anywhere else (the helm took the
+// helm back) gets the normal look.
+static bool sails_quietly( Character *ch )
+{
+    if (ch->is_npc( ) || !ch->in_room)
+        return false;
+
+    DLString here = DLString( ch->in_room->vnum );
+    if (get_string_attribute( ch->getPC( ), "sailto" ) == here)
+        return true;
+
+    Character *leader = ch->leader;
+    return leader && leader != ch && !leader->is_npc( )
+        && leader->in_room == ch->in_room
+        && is_same_group( ch, leader )
+        && get_string_attribute( leader->getPC( ), "sailto" ) == here;
+}
+
 static void do_look_move( Character *ch, bool fBrief )
 {
     XMLAttributeSpeedWalk::Pointer walk;
+
+    if (sails_quietly( ch ))
+        return;
 
     if (!ch->is_npc( ))
         walk = ch->getPC( )->getAttributes( ).findAttr<XMLAttributeSpeedWalk>( "speedwalk" );
