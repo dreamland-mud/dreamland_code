@@ -1338,6 +1338,16 @@ NMI_SET( Root, sky , "текущая погода: 0=безоблачно, 1=о�
     weather_info.sky = check_range(arg, 0, 3);
 }
 
+NMI_GET( Root, mmhg , "атмосферное давление, мм рт. ст. (960..1040); гроза бывает только ниже 970") 
+{
+    return Register( weather_info.mmhg ); 
+}
+
+NMI_GET( Root, mmhgChange , "тенденция давления (-12..12): меньше нуля = падает, больше нуля = растет") 
+{
+    return Register( weather_info.change ); 
+}
+
 NMI_SET( Root, tmp, "структура где можно хранить глобальные переменные") {
     this->tmp = arg;
     self->changed();
