@@ -1146,6 +1146,11 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
     if (maxAffixesM > 0)
         maxAffixes += (int)std::round(item_points_by_level(item_value_object("measure", "max_affixes_bonus"), obj->level, col));
     int minAffixes = URANGE(1, minAffixesM > 0 ? minAffixesM : maxAffixes, maxAffixes);
+    // measure.stat_floor_slot_share: while the stat floor is unmet, the stats already
+    // on the item stack towards it, and new distinct stats stop at this share of the
+    // item's affix count (unless nothing can stack). Otherwise cheap stat picks used up
+    // every slot of a legendary before anything else rolled. 0 or missing = no stacking.
+    double statSlotShare = item_value("measure", "stat_floor_slot_share", 0);
 
     const Json::Value &secs = item_value_object("measure", "stat_sections");
     std::set<DLString> statSections;
@@ -1184,9 +1189,12 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
     for (int attempt = 0; attempt < attempts; attempt++) {
         std::map<int, int> picked;
         int total = 0, penalty = 0, negatives = 0, positives = 0, statSpent = 0, tops = 0, statSum = 0, svsSum = 0;
-        std::vector<int> weightNow(pool.size(), 0);
+        // [0, poolN) = a new pick of pool[i], [poolN, 2 poolN) = one more stack of pool[i - poolN].
+        int poolN = (int)pool.size();
+        std::vector<int> weightNow(2 * poolN, 0);
         int target = number_range(minM, maxM);
         int count = number_range(minAffixes, maxAffixes);
+        int statSlots = statSlotShare > 0 ? max(1, (int)std::round(count * statSlotShare)) : 1000;
         bool relaxed = false;   // no stat pick fits any more: draw freely
         // A refit replay (window 0..0) keeps exactly its forced picks.
         if (maxM <= 0)
@@ -1237,9 +1245,26 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
                 statSpent += pool[pick].price;
         }
 
-        for (int step = 0; step < 32 && positives < count; step++) {
+        for (int step = 0; step < 48 && positives < count; step++) {
             vector<int> eligible;
             bool needStats = !relaxed && statFloor > 0 && statSpent < statFloor * target;
+
+            int statPicks = 0;
+            vector<int> stackable;
+            if (needStats && statSlotShare > 0) {
+                for (auto const &p: picked) {
+                    const Candidate &c = pool[p.first];
+                    if (!isStat[p.first] || c.price <= 0)
+                        continue;
+                    statPicks++;
+                    if (c.sigOnly || p.second >= c.stack || total + c.price > maxM)
+                        continue;
+                    if (!capsFit(p.first, statSum, svsSum))
+                        continue;
+                    stackable.push_back(p.first);
+                }
+            }
+            bool newStatOk = statPicks < statSlots || stackable.empty();
 
             for (int i = 0; i < (int)pool.size(); i++) {
                 const Candidate &c = pool[i];
@@ -1247,6 +1272,8 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
                 if (c.sigOnly || picked.count(i))
                     continue;
                 if (needStats && !isStat[i] && !floorExempt[i])
+                    continue;
+                if (needStats && isStat[i] && !newStatOk)
                     continue;
                 if (c.price < 0 && negatives >= maxNegatives)
                     continue;
@@ -1268,6 +1295,10 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
                 }
                 eligible.push_back(i);
             }
+            for (int s: stackable) {
+                weightNow[poolN + s] = pool[s].weight;
+                eligible.push_back(poolN + s);
+            }
 
             int i = draw(eligible, weightNow);
             if (i < 0) {
@@ -1277,6 +1308,16 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
                     continue;
                 }
                 break;
+            }
+
+            if (i >= poolN) {
+                i -= poolN;
+                picked[i]++;
+                total += pool[i].price;
+                statSum += statPts[i];
+                svsSum += svsPts[i];
+                statSpent += pool[i].price;
+                continue;
             }
 
             if (pool[i].price < 0) {
