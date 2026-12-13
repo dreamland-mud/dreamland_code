@@ -14,7 +14,6 @@
 #include "xmlattributestatistic.h"
 #include "xmlattributeglobalquest.h"
 #include "xmlattributereward.h"
-#include "globalquestmanager.h"
 #include "player_utils.h"
 #include "nativeext.h"
 #include "regcontainer.h"
@@ -837,7 +836,7 @@ NMI_INVOKE(PlayerWrapper, gqReward, "(id, gold, qp, exp, practice, reasonEn, rea
         throw Scripting::Exception("reward attribute is held by another type");
     gquest_attr_check(attrs);
 
-    GlobalQuestManager::rewardChar(pcm, r);
+    gquest_reward_char(pcm, r);
     return Register();
 }
 

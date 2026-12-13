@@ -5,8 +5,7 @@
 #ifndef AITRIGGER_H
 #define AITRIGGER_H
 
-/** No Fenia handler is registered. Only the gangsters quest still keeps a C++
- *  body below the call; every plug-ins/ai caller treats it as "do nothing". */
+/** No Fenia handler is registered. Every caller treats it as "do nothing". */
 #define AI_UNHANDLED (-1)
 
 /**

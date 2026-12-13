@@ -17,6 +17,7 @@
 #include "xmlattributeplugin.h"
 
 class PCharacter;
+class PCMemoryInterface;
 class XMLReward;
 
 class XMLReward : public XMLVariableContainer {
@@ -57,5 +58,9 @@ public:
 
         virtual void run( int, int, Descriptor * );        
 };
+
+/* A global quest reward for pcm: no experience under 'gquest noexp', queued
+ * in the reward attribute, paid now if pcm is online, else at login. */
+void gquest_reward_char( PCMemoryInterface *pcm, XMLReward &r );
 
 #endif

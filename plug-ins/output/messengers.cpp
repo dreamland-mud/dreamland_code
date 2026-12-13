@@ -162,14 +162,6 @@ void send_telegram_level(PCharacter *ch)
         send_to_telegram(koi2utf( fmt(0, _("%1$^C1 достиг%1$Gло||ла уровня героя!"), ch) ));
 }
 
-void send_telegram_gquest(const DLString &gqName, const DLString &msg)
-{
-    DLString gqName_koi = telegram_string(gqName);
-    DLString msg_koi = telegram_string(msg);
-    
-    send_to_telegram("*" + koi2utf(gqName_koi) + ":* " + koi2utf(msg_koi));
-}
-
 /** Send arbitrary string as Telegram message. Convert to UTF8 and escape. */
 void send_telegram(const DLString &content)
 {
@@ -358,11 +350,6 @@ void send_discord_orb(const DLString &msg)
 void send_discord_clan(const DLString &msg)
 {
     send_to_discord_stream(":crossed_swords: " + msg);
-}
-
-void send_discord_gquest(const DLString &gqName, const DLString &msg)
-{
-    send_to_discord_stream(":gem: **" + gqName + "** " + msg);
 }
 
 // TODO use it for sub-prof
