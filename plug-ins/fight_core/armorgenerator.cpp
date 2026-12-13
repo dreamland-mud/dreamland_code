@@ -1338,7 +1338,7 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
         }
 
         // Stacks: more of what the item already has, towards the target.
-        for (int step = 0; step < 16 && total < target; step++) {
+        for (int step = 0; step < 24 && total < target; step++) {
             vector<int> eligible;
             for (auto const &p: picked) {
                 const Candidate &c = pool[p.first];
@@ -1350,6 +1350,24 @@ void ItemAffixRoller::pickAffixes(int minM, int maxM, int worstPenalty, int minA
                 eligible.push_back(p.first);
             }
             int i = draw(eligible, weightNow);
+            // Nothing stacks and the item is still under its window: with floor
+            // stacking on, the slots past the floor hold mostly single-stack
+            // affixes, so one more stat (past the affix count) tops it up.
+            if (i < 0 && statSlotShare > 0 && total < minM) {
+                vector<int> extra;
+                for (int j = 0; j < poolN; j++) {
+                    const Candidate &c = pool[j];
+                    if (!isStat[j] || c.sigOnly || c.price <= 0 || picked.count(j) || total + c.price > maxM)
+                        continue;
+                    if (!capsFit(j, statSum, svsSum) || conflicts(c, picked))
+                        continue;
+                    weightNow[j] = c.weight;
+                    extra.push_back(j);
+                }
+                i = draw(extra, weightNow);
+                if (i >= 0)
+                    picked[i] = 0;   // the stack below makes it 1
+            }
             if (i < 0)
                 break;
             picked[i]++;
