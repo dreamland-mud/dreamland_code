@@ -48,16 +48,17 @@ void XMLAttributeReward::addReward( const XMLReward &r )
 void XMLAttributeReward::reward( PCharacter *ch ) 
 {
     XMLVectorBase<XMLReward>::iterator r;
-    ostringstream buf;
     const char *offset = "            ";
     int c;
 
     for (r = rewards.begin( ); r!= rewards.end( ); ) {
         if (r->isEmpty( )) {
-            rewards.erase( r );
+            r = rewards.erase( r );
             continue;
         }
 
+        // One buffer per reward, so a second pending reward does not reprint the first.
+        ostringstream buf;
         buf << r->reason.getForLang(viewerLang(ch)) << endl;
 
         // The line break stays outside the format string: %I scans its slot list
@@ -95,7 +96,7 @@ void XMLAttributeReward::reward( PCharacter *ch )
         
         if (!dreamland->isShutdown( ))
             ch->pecho( "%s%s{x", NORMAL, buf.str( ).c_str( ) );
-        rewards.erase( r );
+        r = rewards.erase( r );
     }
 }
 
