@@ -828,6 +828,27 @@ CMDRUN( weather )
 
 
 /*
+ * Boot weather: pressure starts at this month's average, give or take a few,
+ * and the sky starts no worse than rain. Storms grow out of the pressure
+ * later, so a boot never opens in the middle of one.
+ */
+static void weather_seed( WEATHER_DATA &w, int offset )
+{
+    w.change   = 0;
+    w.change_  = 0;
+    w.avg_mmhg = 1000 + month_table[time_info.month].pressure + offset
+                 + dice(1, 5) - dice(1, 5);
+    w.mmhg     = w.avg_mmhg;
+
+    if (w.mmhg < 990)
+        w.sky = SKY_RAINING;
+    else if (w.mmhg < 1010)
+        w.sky = SKY_CLOUDY;
+    else
+        w.sky = SKY_CLOUDLESS;
+}
+
+/*
  * Set time and weather on world startup
  */
 void weather_init( )
@@ -866,21 +887,8 @@ void weather_init( )
     else
         weather_info.sunlight = SUN_DARK;
 
-    weather_info.change          = 0;
-    weather_info.change_  = 0;
-    weather_info.mmhg          = 960;
-    weather_info.avg_mmhg = 1000;
+    weather_seed( weather_info, 0 );
 
-    if ( time_info.month >= 7 && time_info.month <=12 )
-        weather_info.mmhg += number_range( 1, 50 );
-    else
-        weather_info.mmhg += number_range( 1, 80 );
-
-         if ( weather_info.mmhg <=  980 ) weather_info.sky = SKY_LIGHTNING;
-    else if ( weather_info.mmhg <= 1000 ) weather_info.sky = SKY_RAINING;
-    else if ( weather_info.mmhg <= 1020 ) weather_info.sky = SKY_CLOUDY;
-    else                                  weather_info.sky = SKY_CLOUDLESS;
-	
     if(DLScheduler::getThis()->getCurrentTick( ) == 0) {
 	// Since this is happening on the world startup, let's notify users
 	// the world is up!
