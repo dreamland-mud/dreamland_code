@@ -11,7 +11,6 @@
 #include <jsoncpp/json/json.h>
 
 #include "accountmanager.h"
-#include "kofiledger.h"
 #include "commonattributes.h"
 #include "pcharactermanager.h"
 #include "pcmemoryinterface.h"

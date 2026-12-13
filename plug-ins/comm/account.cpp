@@ -1076,6 +1076,7 @@ static void account_kofi_list(PCharacter *ch)
                   KofiLedger::isStuck(txn) ? " {R(credited this boot, resolve it){x" : "");
     }
     ch->pecho("Pending = a credit was in flight: check the account before you credit or resolve it.");
+    ch->pecho("Unmatched credits itself when the payer links that email or Discord: resolve it if you settled it by hand or refunded it.");
     ch->pecho("account kofi credit <txn> <account id> [months] | account kofi resolve <txn>");
 }
 

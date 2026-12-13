@@ -22,7 +22,7 @@
  *                and credited by itself once the payer links that email or Discord
  *   manual    -- Shop Order/Commission/unknown type, non-USD or malformed amount,
  *                or a credit that failed; an immortal handles it
- *   resolved  -- an immortal marked a manual/pending entry handled
+ *   resolved  -- an immortal marked an open entry handled (by hand, refunded)
  * The email is stored (it is a match key) but never shown in-game or logged.
  */
 namespace KofiLedger {
@@ -79,7 +79,8 @@ namespace KofiLedger {
     // types and other states are left alone. Returns how many it credited.
     int creditLinked(const DLString &accountId, const DLString &type, const DLString &value);
 
-    // Immortal: mark a manual or pending entry resolved (handled by hand).
+    // Immortal: mark a manual, pending or unmatched entry resolved (handled by
+    // hand or refunded). A resolved entry never credits itself later.
     ClaimResult resolve(const DLString &txn, const DLString &actor, Json::Value &entry);
 
     // This boot credited txn but could not record it applied: the entry reads
