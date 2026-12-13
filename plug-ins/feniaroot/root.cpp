@@ -1328,24 +1328,63 @@ NMI_GET( Root, sunlight , "время суток: 0=ночь, 1=рассвет, 
     return Register( weather_info.sunlight ); 
 }
 
-NMI_GET( Root, sky , "текущая погода: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии") 
+NMI_GET( Root, sky , "погода региона по умолчанию (запад, weather/regions.json): 0=безоблачно, 1=облачно, 2=дождь, 3=молнии; погода над комнатой: room.sky") 
 {
     return Register( weather_info.sky ); 
 }
 
-NMI_SET( Root, sky , "текущая погода: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии") 
+NMI_SET( Root, sky , "погода региона по умолчанию (запад, weather/regions.json): 0=безоблачно, 1=облачно, 2=дождь, 3=молнии; погода над комнатой: room.sky") 
 {
     weather_info.sky = check_range(arg, 0, 3);
 }
 
-NMI_GET( Root, mmhg , "атмосферное давление, мм рт. ст. (960..1040); гроза бывает только ниже 970") 
+NMI_GET( Root, mmhg , "атмосферное давление региона по умолчанию, мм рт. ст. (960..1040); гроза бывает только ниже 970; в комнате: room.mmhg") 
 {
     return Register( weather_info.mmhg ); 
 }
 
-NMI_GET( Root, mmhgChange , "тенденция давления (-12..12): меньше нуля = падает, больше нуля = растет") 
+NMI_GET( Root, mmhgChange , "тенденция давления региона по умолчанию (-12..12): меньше нуля = падает, больше нуля = растет; в комнате: room.mmhgChange") 
 {
     return Register( weather_info.change ); 
+}
+
+NMI_GET( Root, weatherRegions, "список (List) id всех климатических регионов (weather/regions.json)" )
+{
+    RegList::Pointer list(NEW);
+
+    for (auto &r: weather_regions( ))
+        list->push_back( Register( r.id ) );
+
+    return wrap(list);
+}
+
+NMI_INVOKE( Root, weatherRegionInfo, "(id): Map климатического региона: id, nameEn/nameRu/nameUa, climate (none/cold/normal/hot), offset, sky, mmhg, mmhgChange, snowSeason, neighbours (List id), isDefault; null для неизвестного id" )
+{
+    const WeatherRegion *r = weather_region_find( arg2string( args ) );
+    if (r == 0)
+        return Register( );
+
+    Register rc = Register::handler<IdContainer>( );
+    IdContainer *map = rc.toHandler( ).getDynamicPointer<IdContainer>( );
+
+    RegList::Pointer neighbours(NEW);
+    for (auto &id: r->neighbours)
+        neighbours->push_back( Register( id ) );
+
+    map->setField( IdRef( "id" ), Register( r->id ) );
+    map->setField( IdRef( "nameEn" ), Register( r->nameEn ) );
+    map->setField( IdRef( "nameRu" ), Register( r->nameRu ) );
+    map->setField( IdRef( "nameUa" ), Register( r->nameUa ) );
+    map->setField( IdRef( "climate" ), Register( DLString( climate_name( r->climate ) ) ) );
+    map->setField( IdRef( "offset" ), Register( r->offset ) );
+    map->setField( IdRef( "sky" ), Register( r->state->sky ) );
+    map->setField( IdRef( "mmhg" ), Register( r->state->mmhg ) );
+    map->setField( IdRef( "mmhgChange" ), Register( r->state->change ) );
+    map->setField( IdRef( "snowSeason" ), Register( weather_snows( r ) ) );
+    map->setField( IdRef( "neighbours" ), wrap( neighbours ) );
+    map->setField( IdRef( "isDefault" ), Register( r->isDefault ) );
+
+    return rc;
 }
 
 NMI_SET( Root, tmp, "структура где можно хранить глобальные переменные") {

@@ -124,7 +124,7 @@ bool in_any_fight( Character *ch )
     return false;
 }
 
-int compute_layers( Character *ch, bool winter )
+int compute_layers( Character *ch )
 {
     Room *room = ch->in_room;
     int sector = room->getSectorType( );
@@ -134,7 +134,9 @@ int compute_layers( Character *ch, bool winter )
     int mask = 0;
 
     if (outdoors) {
-        int sky = weather_info.sky;
+        int sky = weather_at( room ).sky;
+        // Snow season of the room's region, not the calendar's winter.
+        bool winter = weather_snows( weather_region_of( room ) );
         bool dry = sky == SKY_CLOUDLESS || sky == SKY_CLOUDY;
         bool wild = sector == SECT_FIELD || sector == SECT_FOREST || sector == SECT_HILLS;
 
@@ -217,7 +219,6 @@ void send_telnet( Descriptor *d, const AmbienceState &old, int mask, const char 
 
 void ambience_update( )
 {
-    bool winter = season_is_winter( );
     time_t now = dreamland->getCurrentTime( );
 
     passCounter++;
@@ -245,7 +246,7 @@ void ambience_update( )
         if (in_any_fight( ch ))
             st.fightUntil = now + FIGHT_HOLD;
 
-        int mask = compute_layers( ch, winter );
+        int mask = compute_layers( ch );
         const char *music = now < st.fightUntil ? FIGHT_MUSIC : NO_MUSIC;
 
         // Music always holds one of the constants above, so pointers compare.

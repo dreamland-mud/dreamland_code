@@ -656,7 +656,7 @@ void reset_room(Room *pRoom, int flags)
     int iExit;
     bool changedMob, changedObj;
     
-    if (weather_info.sky == SKY_RAINING 
+    if (weather_at(pRoom).sky == SKY_RAINING 
         && !IS_SET(pRoom->room_flags, ROOM_INDOORS) ) 
     {
         // RoomHistory::erase only trims past MAX_SIZE; rain wipes every footprint.
@@ -898,7 +898,7 @@ void reset_area( Area *pArea, int flags )
                 && !IS_SET(ch->in_room->room_flags, ROOM_NOWHERE)
                 && ch->in_room->area == pArea) 
         {
-            if (weather_info.sky == SKY_RAINING 
+            if (weather_at(ch->in_room).sky == SKY_RAINING 
                 && !IS_SET(ch->in_room->room_flags, ROOM_INDOORS)
                 && gsn_track->getEffective( ch ) > 50)
             {
