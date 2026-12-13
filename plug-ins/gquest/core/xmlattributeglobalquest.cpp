@@ -19,8 +19,3 @@ void XMLAttributeGlobalQuest::setNoExp( bool value )
     noexp.setValue( value );
 }
 
-bool XMLAttributeGlobalQuest::isJoined( ) const
-{
-    return false;
-}    
-

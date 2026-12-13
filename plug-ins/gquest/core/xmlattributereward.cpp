@@ -7,16 +7,20 @@
 #include <string.h>
 
 #include "xmlattributereward.h"
-#include "gqchannel.h"
-#include "globalquestinfo.h"
-#include "globalquestmanager.h"
+#include "xmlattributeglobalquest.h"
 #include "player_exp.h"
 #include "class.h"
 #include "pcharacter.h"
+#include "pcharactermanager.h"
+#include "pcmemoryinterface.h"
 #include "descriptor.h"
+#include "dreamland.h"
 #include "msgformatter.h"
 #include "act.h"
 #include "l10n.h"
+
+static const char * const BOLD = "{Y";
+static const char * const NORMAL = "{y";
 
 XMLReward::XMLReward( )
 {
@@ -44,16 +48,17 @@ void XMLAttributeReward::addReward( const XMLReward &r )
 void XMLAttributeReward::reward( PCharacter *ch ) 
 {
     XMLVectorBase<XMLReward>::iterator r;
-    ostringstream buf;
     const char *offset = "            ";
     int c;
 
     for (r = rewards.begin( ); r!= rewards.end( ); ) {
         if (r->isEmpty( )) {
-            rewards.erase( r );
+            r = rewards.erase( r );
             continue;
         }
 
+        // One buffer per reward, so a second pending reward does not reprint the first.
+        ostringstream buf;
         buf << r->reason.getForLang(viewerLang(ch)) << endl;
 
         // The line break stays outside the format string: %I scans its slot list
@@ -65,32 +70,33 @@ void XMLAttributeReward::reward( PCharacter *ch )
         if (c > 0) {
             ch->gold += c;
             buf << fmt(ch, _("%1$s%2$s%3$4d %4$sзолот%3$Iую|ые|ых монет%3$Iу|ы|"),
-                     offset, GQChannel::BOLD, c, GQChannel::NORMAL ) << "\r\n";
+                     offset, BOLD, c, NORMAL ) << "\r\n";
         }
 
         c = r->qpoints;
         if (c > 0) {
             ch->addQuestPoints(c);
             buf << fmt(ch, _("%1$s%2$s%3$4d %4$sквестов%3$Iую|ые|ых едини%3$Iцу|цы|ц"),
-                     offset, GQChannel::BOLD, c, GQChannel::NORMAL ) << "\r\n";
+                     offset, BOLD, c, NORMAL ) << "\r\n";
         }
 
         c = r->practice;
         if (c > 0) {
             ch->practice += c;
             buf << fmt(ch, _("%1$s%2$s%3$4d %4$sпрактик%3$Iу|и|"),
-                      offset, GQChannel::BOLD, c, GQChannel::NORMAL ) << "\r\n";
+                      offset, BOLD, c, NORMAL ) << "\r\n";
         }
 
         c = r->experience;
         if (c > 0) {
             Player::gainExp(ch, c);
             buf << fmt(ch, _("%1$s%2$s%3$4d %4$sочк%3$Iо|а|ов опыта\r\n"),
-                     offset, GQChannel::BOLD, c, GQChannel::NORMAL );
+                     offset, BOLD, c, NORMAL );
         }
         
-        GQChannel::pecho( ch, buf );
-        rewards.erase( r );
+        if (!dreamland->isShutdown( ))
+            ch->pecho( "%s%s{x", NORMAL, buf.str( ).c_str( ) );
+        r = rewards.erase( r );
     }
 }
 
@@ -114,4 +120,21 @@ void XMLAttributeRewardListenerPlugin::run( int oldState, int newState, Descript
     attr->reward( ch->getPC( ) );
 }
 
+void gquest_reward_char( PCMemoryInterface *pcm, XMLReward &r ) 
+{
+    XMLAttributeGlobalQuest::Pointer attribute;
+    XMLAttributeReward::Pointer attr;
+    
+    attribute = pcm->getAttributes( ).getAttr<XMLAttributeGlobalQuest>( "gquest" ); 
 
+    if (attribute && attribute->getNoExp( ) == true) 
+        r.experience = 0;
+
+    attr = pcm->getAttributes( ).getAttr<XMLAttributeReward>( "reward" );
+    attr->addReward( r );
+    
+    if (pcm->isOnline( )) 
+        attr->reward( pcm->getPlayer( ) );
+
+    PCharacterManager::saveMemory( pcm );
+}

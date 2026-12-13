@@ -5,7 +5,6 @@
 
 #include "so.h"
 #include "xmlattributeglobalquest.h"
-#include "globalquestmanager.h"
 #include "xmlattributereward.h"
 
 
@@ -16,7 +15,6 @@ extern "C"
         SO::PluginList ppl;
         
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeGlobalQuest> >( ppl );
-        Plugin::registerPlugin<GlobalQuestManager>( ppl );
         Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeReward> >( ppl );
         Plugin::registerPlugin<XMLAttributeRewardListenerPlugin>( ppl );
         return ppl;

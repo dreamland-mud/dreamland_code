@@ -26,10 +26,6 @@
 	<node>clan_command</node>
 	<node>clan_impl</node>
 	<node>quest_command</node>
-	<node>gquest_command</node>
-	<node>gquest_gangsters</node>
-	<node>gquest_invasion</node>
-	<node>gquest_rainbow</node>
 	<node>questreward</node>
 	<node>misc_behaviors</node>
 	<node>notes</node>

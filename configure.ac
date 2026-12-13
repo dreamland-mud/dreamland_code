@@ -97,7 +97,6 @@ AC_CREATE_DIR(var/misc/help)
 
 AC_CREATE_DIR(var/db/fenia)
 AC_CREATE_DIR(var/db/clan-data)
-AC_CREATE_DIR(var/db/gquests)
 
 AC_CREATE_DIR(var/db/languages)
 if ! test -f "$prefix/var/db/languages/ahenn.txt"
@@ -189,10 +188,6 @@ plug-ins/olc/Makefile \
 plug-ins/mlove/Makefile \
 plug-ins/gquest/Makefile \
 plug-ins/gquest/core/Makefile \
-plug-ins/gquest/command/Makefile \
-plug-ins/gquest/gangsters/Makefile \
-plug-ins/gquest/invasion/Makefile \
-plug-ins/gquest/rainbow/Makefile \
 plug-ins/quest/Makefile \
 plug-ins/quest/core/Makefile \
 plug-ins/quest/command/Makefile \
