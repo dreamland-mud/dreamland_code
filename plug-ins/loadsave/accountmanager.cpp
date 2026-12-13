@@ -11,6 +11,7 @@
 #include <jsoncpp/json/json.h>
 
 #include "accountmanager.h"
+#include "kofiledger.h"
 #include "commonattributes.h"
 #include "pcharactermanager.h"
 #include "pcmemoryinterface.h"
@@ -608,6 +609,8 @@ bool AccountManager::commitPendingAttach(const DLString &charName)
     // bot bridge read); email has no char-side mirror. Mirrors account_redeem.
     if (p.type == "telegram" || p.type == "discord")
         setMessengerIdentity(id, p.type, p.value, p.display);
+    else
+        KofiLedger::creditLinked(id, p.type, p.value);
 
     return true;
 }
@@ -1044,6 +1047,9 @@ void AccountManager::setMessengerIdentity(const DLString &id, const DLString &ty
             PCharacterManager::saveMemory(pc);
         }
     }
+
+    // A Ko-fi payment that arrived before this Discord id was linked.
+    KofiLedger::creditLinked(id, type, value);
 }
 
 DLString AccountManager::merge(const DLString &from, const DLString &into, const DLString &actor)

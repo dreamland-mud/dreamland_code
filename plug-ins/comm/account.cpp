@@ -718,6 +718,9 @@ static void account_email_attach(PCharacter *ch, const DLString &email)
 
     if (created || charJoined)
         account_bank_cap_notice(ch, id);
+
+    // A Ko-fi payment that arrived before this email was linked.
+    KofiLedger::creditLinked(id, "email", email);
 }
 
 // `account email <addr>`: mint a 6-digit code, mail it, and wait for `account code`.

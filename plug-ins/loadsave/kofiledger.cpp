@@ -554,7 +554,12 @@ KofiLedger::RecordResult KofiLedger::record(const Json::Value &payment, Json::Va
         << " -> " << status << " (" << kofi_str(entry, "match")
         << " " << (id.empty() ? "-" : id.c_str()) << ")" << endl;
 
-    if (status != "applied")
+    // An unmatched payment with a payer email or Discord id credits itself when
+    // the payer links it (creditLinked): the alert says so, so it can wait.
+    if (status == "unmatched"
+            && (!kofi_email(entry).empty() || !kofi_str(payment, "discord_userid").empty()))
+        kofi_notify(txn, entry, "unmatched, credits itself if the payer links this email or Discord");
+    else if (status != "applied")
         kofi_notify(txn, entry, "needs an immortal");
     // A stuck ledger write still credited the account (kofi_apply alerted it).
     if (applied == APPLY_OK || applied == APPLY_STUCK)
@@ -628,6 +633,46 @@ KofiLedger::ClaimResult KofiLedger::credit(const DLString &txn, const DLString &
     if (months < 0)
         return CLAIM_BAD_AMOUNT;
     return kofi_credit_entry(txn, entry, accountId, months, "immortal", "creditedBy", actor, "kofi_credit");
+}
+
+int KofiLedger::creditLinked(const DLString &accountId, const DLString &type, const DLString &value)
+{
+    if (type != "email" && type != "discord")
+        return 0;
+    DLString want = value;
+    if (type == "email")
+        want.toLower();
+    if (want.empty() || !AccountManager::exists(accountId))
+        return 0;
+
+    vector<Json::Value> all = kofi_scan();
+    sort(all.begin(), all.end(), kofi_older);
+    DLString match = DLString("late_") + type;
+
+    int credited = 0;
+    for (const Json::Value &e: all) {
+        if (kofi_str(e, "status") != "unmatched")
+            continue;
+        DLString have = type == "email" ? kofi_email(e) : kofi_str(e["payment"], "discord_userid");
+        if (have != want)
+            continue;
+
+        // Re-read the file: the scan is a snapshot, a claim may have landed since.
+        DLString txn = sanitizeTxn(kofi_str(e, "txn"));
+        Json::Value entry;
+        if (!load(txn, entry) || kofi_str(entry, "status") != "unmatched")
+            continue;
+        DLString currency = kofi_str(entry["payment"], "currency");
+        currency.toUpper();
+        int months = monthsFor(kofi_str(entry["payment"], "amount"));
+        if (currency != "USD" || months < 0)
+            continue;
+
+        if (kofi_credit_entry(txn, entry, accountId, months, match.c_str(),
+                              "linkedBy", type, "kofi_late") == CLAIM_OK)
+            credited++;
+    }
+    return credited;
 }
 
 KofiLedger::ClaimResult KofiLedger::resolve(const DLString &txn, const DLString &actor, Json::Value &entry)
