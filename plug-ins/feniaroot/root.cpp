@@ -448,7 +448,7 @@ NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in live pri
     return wrap( r->second );
 }
 
-NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: owner (Map name, id), guests (List), exit, created, options, emptyTicks, and id, area (file name), rooms, players, age (area ticks since its last reset)" )
+NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, options, emptyTicks, and id, area (file name), rooms, players, age (area ticks since its last reset)" )
 {
     Area *copy = instance_find( argnum2number( args, 1 ) );
     if (!copy)
@@ -483,6 +483,11 @@ NMI_GET( Root, instances, "List of the ids of all live private area copies, olde
         list->push_back( Register( copy->id ) );
 
     return wrap( list );
+}
+
+NMI_GET( Root, instanceCap, "most private area copies alive at once" )
+{
+    return Register( INSTANCE_MAX_TOTAL );
 }
 
 NMI_GET( Root, instanceShells, "number of room shells closed private copies left allocated since the boot" )
