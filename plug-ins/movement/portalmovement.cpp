@@ -52,7 +52,7 @@ bool PortalMovement::findTargetRoom( )
     int targetVnum = (rc.empty( ) || !rc.isNumber( ) ? 0 : rc.toInt( ));
 
     if (targetVnum != 0) {
-        to_room = get_room_instance( targetVnum );
+        to_room = get_room_instance( targetVnum, from_room );
     }
     else if (leaderRoom) {
         // Followers land where the leader did, not on a random roll of their own.
@@ -67,7 +67,7 @@ bool PortalMovement::findTargetRoom( )
         to_room = pickRandomRoom( );
     }
     else {
-        to_room = get_room_instance( portal->value3() );
+        to_room = get_room_instance( portal->value3(), from_room );
     }
 
     if (to_room == 0 && (IS_SET(portal->value2(), GATE_RANDOM|GATE_BUGGY) || portal->value3() == -1)) {

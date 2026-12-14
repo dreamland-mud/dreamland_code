@@ -87,6 +87,7 @@
 #include "player_account.h"
 #include "update.h"
 #include "update_areas.h"
+#include "instancelife.h"
 #include "resume.h"
 #include "weather.h"
 
@@ -882,9 +883,16 @@ void diving_update( )
 {
     ProfilerBlock profiler("diving_update", 100);
     static long dv_calls = 0;
+    // A private copy opened or closed since the last build: rebuild now, so
+    // its traps work at once and closed rooms leave the sets.
+    static size_t dv_rooms = 0;
+    static int dv_copies = 0;
 
-    if (dv_calls % 150 == 0)
+    if (dv_calls % 150 == 0 || dv_rooms != roomInstances.size( ) || dv_copies != top_instance_id) {
         rebuild_diving_registry( );
+        dv_rooms = roomInstances.size( );
+        dv_copies = top_instance_id;
+    }
 
     // Dispatch domain = always-responders + rooms with a live affect (roomAffected,
     // for the rafprog_spec onSpec branch) + only those trap/deathtrap rooms that hold
@@ -1736,6 +1744,9 @@ void update_handler( void )
     bool heavy = false; // Did we have a time-consuming update this pulse?
 
     LastLogStream::send( ) <<  "Start handler"  << endl;
+
+    // Private copies scripts asked to close: here, outside every loop and trigger.
+    instance_close_pending( );
 
     LastLogStream::send( ) <<  "Erase dead NPC handler"  << endl;
 

@@ -10,6 +10,11 @@ void exit_data::resolve()
     u1.to_room = get_room_instance( u1.vnum );
 }
 
+void exit_data::resolve(Room *from)
+{
+    u1.to_room = u1.vnum > 0 ? get_room_instance( u1.vnum, from ) : 0;
+}
+
 void exit_data::reset()
 {
     exit_info = exit_info_default;
@@ -30,6 +35,11 @@ extra_exit_data::~extra_exit_data()
 void extra_exit_data::resolve()
 {
     u1.to_room = get_room_instance( u1.vnum );
+}
+
+void extra_exit_data::resolve(Room *from)
+{
+    u1.to_room = u1.vnum > 0 ? get_room_instance( u1.vnum, from ) : 0;
 }
 
 void extra_exit_data::reset()

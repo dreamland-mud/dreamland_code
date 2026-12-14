@@ -29,6 +29,7 @@
 #include "clanreference.h"
 #include "profession.h"
 #include "loadsave.h"
+#include "instances.h"
 #include "movetypes.h"
 #include "directions.h"
 #include "terrains.h"
@@ -1209,6 +1210,13 @@ void OLCStateRoom::resolveInstance(RoomIndexData *pRoom)
     if (!room)
         return;
 
+    // Copies read text and flags from the prototype but keep the exits they
+    // were opened with; the next copy picks the change up.
+    int copies = instance_count_room(pRoom);
+    if (copies > 0)
+        LogStream::sendWarning( ) << "redit: " << copies << " live private copies of room "
+                                  << pRoom->vnum << " keep their old exits" << endl;
+
     // Instance flags are the prototype's plus what room affects set.
     room->room_flags = pRoom->room_flags;
     for (auto &paf: room->affected)
@@ -1321,6 +1329,10 @@ DLString OLCStateRoom::keepRefusal(RoomIndexData *pRoom)
     if (room_is_named_in_config(vnum))
         return "Room " + DLString(vnum) + " is a fixed engine or hometown room";
 
+    int copies = instance_count_room(pRoom);
+    if (copies > 0)
+        return "Room " + DLString(vnum) + " has " + DLString(copies) + " live private copies, close them first";
+
     // redit 'done' moves the builder back to originalRoom and won't detach
     // when that room is gone.
     for (Descriptor *d = descriptor_list; d; d = d->next)
@@ -1384,33 +1396,8 @@ void OLCStateRoom::unregisterRoom(RoomIndexData *pRoom)
     pRoom->areaIndex->roomIndexes.erase(pRoom->vnum);
     pRoom->areaIndex->changed = true;
 
-    Room *room = pRoom->room;
-    if (!room)
-        return;
-
-    if (room->area)
-        room->area->rooms.erase(pRoom->vnum);
-
-    // Every random-room picker, update loop and trigger dispatch walks
-    // roomInstances or roomAffected: out of both, the room is never handed
-    // out again. The flags and the dropped exits cover a pointer someone
-    // kept: nobody can enter it and nothing leads out of it.
-    auto it = std::find(roomInstances.begin(), roomInstances.end(), room);
-    if (it != roomInstances.end())
-        roomInstances.erase(it);
-    for (unsigned int i = 0; i < roomInstances.size(); i++)
-        roomInstances[i]->position = i;
-    room->position = -1;
-    roomAffected.erase(room);
-
-    SET_BIT(room->room_flags, ROOM_IMP_ONLY|ROOM_NO_QUEST|ROOM_NO_MOB|ROOM_NO_VANISH|ROOM_NOWHERE);
-    for (int door = 0; door < DIR_SOMEWHERE; door++)
-        room->exit[door] = 0;
-    room->extra_exits.clear();
-
-    // A room created later under this vnum relinks the vnum's Fenia wrapper
-    // to itself; the ghost must not dispatch through it too.
-    room->wrapper = 0;
+    if (pRoom->room)
+        room_unlist(std::set<Room *>{ pRoom->room });
 }
 
 REDIT(create, "создать", "создать комнату с указанным внумом или next")

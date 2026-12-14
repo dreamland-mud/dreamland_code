@@ -51,6 +51,7 @@
 #include "desire.h"
 #include "act.h"
 #include "loadsave.h"
+#include "instances.h"
 #include "fight_extract.h"
 #include "merc.h"
 #include "damage.h"
@@ -782,10 +783,10 @@ static Object * corpse_find( Character *ch, Room *room, long long minId )
 /*
  * Today's C++ corpse: create, money, place, fill, looting. If a failed Fenia
  * maker already made a corpse (created after fenia_min_id), finish that one
- * instead of making a second body. Returns the vnum of the room the corpse
- * landed in, or 0 for no corpse.
+ * instead of making a second body. Returns the room the corpse landed in,
+ * or 0 for no corpse.
  */
-static int make_corpse_legacy( Character *killer, Character *ch, long long fenia_min_id )
+static Room * make_corpse_legacy( Character *killer, Character *ch, long long fenia_min_id )
 {
     Object *corpse = 0;
 
@@ -817,17 +818,18 @@ static int make_corpse_legacy( Character *killer, Character *ch, long long fenia
     corpse_fill( corpse, ch );
     corpse_looting( corpse, ch, killer );
 
-    return corpse && corpse->in_room ? corpse->in_room->vnum : 0;
+    return corpse && corpse->in_room ? corpse->in_room : 0;
 }
 
 /*
  * Ask Fenia .tmp.corpse.make(vict, killer, label, damtype) to make the corpse
  * (docs/combat/FENIA_MAKE_CORPSE_PLAN.md). It answers with a number: N > 0 --
- * done, corpse in room N; -1 -- done, no corpse. Anything else, no function
+ * done, corpse in room N as seen from the death room (a private copy has the
+ * vnums of the public rooms); -1 -- done, no corpse. Anything else, no function
  * bound, or a throw means "not handled" and the C++ corpse is made instead.
  * invoked tells whether the maker actually ran (it may have left a corpse).
  */
-static bool corpse_fenia( Character *killer, Character *ch, const DLString &label, int damtype, int &corpseRoomVnum, bool &invoked )
+static bool corpse_fenia( Character *killer, Character *ch, const DLString &label, int damtype, Room *deathRoom, Room *&corpseRoom, bool &invoked )
 {
     using namespace Scripting;
 
@@ -867,11 +869,11 @@ static bool corpse_fenia( Character *killer, Character *ch, const DLString &labe
 
         int rc = result.toNumber();
         if (rc > 0) {
-            corpseRoomVnum = rc;
+            corpseRoom = get_room_instance( rc, deathRoom );
             return true;
         }
         if (rc == -1) {
-            corpseRoomVnum = 0;
+            corpseRoom = 0;
             return true;
         }
 
@@ -887,7 +889,7 @@ static bool corpse_fenia( Character *killer, Character *ch, const DLString &labe
  * on the body. Leftovers go into this char's corpse in the corpse room, or
  * onto the floor, the same way corpse_fill would have put them.
  */
-static void corpse_sweep_leftovers( Character *ch, int corpseRoomVnum, long long minId )
+static void corpse_sweep_leftovers( Character *ch, Room *corpseRoom, long long minId )
 {
     bool leftover = ch->gold > 0 || ch->silver > 0;
 
@@ -900,11 +902,34 @@ static void corpse_sweep_leftovers( Character *ch, int corpseRoomVnum, long long
 
     LogStream::sendWarning( ) << "corpse: sweeping leftovers from " << ch->getNameC( ) << endl;
 
-    Room *room = corpseRoomVnum > 0 ? get_room_instance( corpseRoomVnum ) : 0;
-    Object *corpse = corpse_find( ch, room, minId );
+    Object *corpse = corpse_find( ch, corpseRoom, minId );
 
     corpse_money( corpse, ch );
     corpse_fill( corpse, ch );
+}
+
+/*
+ * A player who dies inside a private copy wakes at the hometown altar, out in
+ * the public world (extract_dead_player). The corpse waits in the copy's exit
+ * room, so nobody has to break back in. With no altar both stay in the copy.
+ * Runs after either corpse maker. Returns the room the corpse is in now.
+ */
+static Room * corpse_leave_copy( Character *ch, Room *corpseRoom, long long minId )
+{
+    if (ch->is_npc( ) || !corpseRoom || !corpseRoom->isInstanced( ))
+        return corpseRoom;
+
+    if (!get_room_instance( ch->getPC( )->getHometown( )->getAltar( ) ))
+        return corpseRoom;
+
+    Object *corpse = corpse_find( ch, corpseRoom, minId );
+    if (!corpse)
+        return corpseRoom;
+
+    Room *exitRoom = instance_exit_room( corpseRoom->area );
+    obj_from_room( corpse );
+    obj_to_room( corpse, exitRoom );
+    return exitRoom;
 }
 
 /*
@@ -926,8 +951,7 @@ static void make_corpse( Character *killer, Character *ch, const DLString &label
     } dyingGuard( ch );
 
     Room *deathRoom = ch->in_room;
-    int deathRoomVnum = deathRoom ? deathRoom->vnum : 0;
-    int corpseRoomVnum = 0;
+    Room *corpseRoom = 0;
     bool invoked = false;
     long long feniaMinId = 0;
     
@@ -939,13 +963,14 @@ static void make_corpse( Character *killer, Character *ch, const DLString &label
     bool handled = false;
     if (!dyingGuard.saved) {
         feniaMinId = dreamland->genID( );
-        handled = corpse_fenia( killer, ch, label, damtype, corpseRoomVnum, invoked );
+        handled = corpse_fenia( killer, ch, label, damtype, deathRoom, corpseRoom, invoked );
     }
 
     if (!handled)
-        corpseRoomVnum = make_corpse_legacy( killer, ch, invoked ? feniaMinId : 0 );
+        corpseRoom = make_corpse_legacy( killer, ch, invoked ? feniaMinId : 0 );
 
-    corpse_sweep_leftovers( ch, corpseRoomVnum, invoked ? feniaMinId : 0 );
+    corpse_sweep_leftovers( ch, corpseRoom, invoked ? feniaMinId : 0 );
+    corpseRoom = corpse_leave_copy( ch, corpseRoom, invoked ? feniaMinId : 0 );
     ch->getClan( )->makeMonument( ch, killer, damtype );
 
     dreamland->resetOption( DL_SAVE_OBJS );
@@ -954,11 +979,8 @@ static void make_corpse( Character *killer, Character *ch, const DLString &label
     save_items( deathRoom );
     save_mobs( deathRoom );
 
-    if (corpseRoomVnum > 0 && corpseRoomVnum != deathRoomVnum) {
-        Room *corpseRoom = get_room_instance( corpseRoomVnum );
-        if (corpseRoom)
-            save_items( corpseRoom );
-    }
+    if (corpseRoom && corpseRoom != deathRoom)
+        save_items( corpseRoom );
 }
 
 Object * bodypart_create( int vnum, Character *ch, Object *corpse )

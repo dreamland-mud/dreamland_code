@@ -365,7 +365,7 @@ bool BasicMobileBehavior::backHome( bool fAlways, bool fForce )
     if (myHomeVnum == 0)
         return lost_home( ch, fAlways );
     
-    home = get_room_instance( myHomeVnum );
+    home = get_room_instance( myHomeVnum, ch->in_room );
 
     if (!home) {
         if (wrongHomeLogged.insert( ch->getID( ) ).second)
@@ -379,7 +379,7 @@ bool BasicMobileBehavior::backHome( bool fAlways, bool fForce )
         && homeVnum != 0 && homeVnum.getValue() != ch->reset_room && ch->reset_room != 0)
     {
         homeVnum = 0;
-        home = get_room_instance( ch->reset_room );
+        home = get_room_instance( ch->reset_room, ch->in_room );
         if (!home)
             return false;
     }
@@ -580,7 +580,7 @@ bool BasicMobileBehavior::spell( Character *caster, int sn, bool before )
         }
         
         if (beforeSpell != ch->in_room->vnum) 
-            remember( get_room_instance( beforeSpell ) );
+            remember( get_room_instance( beforeSpell, ch->in_room ) );
 
         return false;
     }

@@ -56,6 +56,7 @@
 #include "npcharacter.h"
 #include "object.h"
 #include "save.h"
+#include "instances.h"
 #include "fight_extract.h"
 #include "move_utils.h"
 #include "string_utils.h"
@@ -2626,10 +2627,13 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
 
     // A vampire asleep in a grave dug here is not in the room: undig puts
     // him back into was_in_room, which would be a removed room.
+    std::set<Room *> plotRooms;
+    for (int r: rooms)
+        if (get_room_index(r)->room)
+            plotRooms.insert(get_room_index(r)->room);
+
     std::vector<Character *> digged;
-    for (Character *wch = char_list; wch; wch = wch->next)
-        if (DIGGED(wch) && wch->was_in_room && rooms.count(wch->was_in_room->vnum))
-            digged.push_back(wch);
+    digged_in(plotRooms, digged);
 
     int items = 0, people = digged.size();
 
@@ -2658,14 +2662,10 @@ static bool home_archive(OlcOpContext &ctx, const Json::Value &op, Json::Value &
     if (dry)
         return true;
 
-    for (Character *wch: digged) {
-        undig(wch);
-
-        if (DIGGED(wch) || !wch->in_room || !rooms.count(wch->in_room->vnum)) {
-            error = "busy: " + DLString(wch->getNameC()) + " could not be dug out of a grave in plot "
-                    + DLString(plot);
-            return false;
-        }
+    if (Character *wch = undig_into(digged, plotRooms)) {
+        error = "busy: " + DLString(wch->getNameC()) + " could not be dug out of a grave in plot "
+                + DLString(plot);
+        return false;
     }
 
     // Out to the street first: they are not part of the archive. The plot's

@@ -61,9 +61,11 @@ bool InvasionScenario::checkArea( AreaIndexData *area )
  *-------------------------------------------------------------------------*/
 void InvasionSparseScenario::collectRooms( vector<Room *>& rooms, int mobCnt )
 {
-    // FIXME: scenarios should only check default area instances.
-    
     for (auto &room: roomInstances) {
+        // Invaders land in the public world, never in a private copy.
+        if (room->isInstanced( ))
+            continue;
+
         if (!checkArea( room->areaIndex() ))
             continue;
         
@@ -84,6 +86,9 @@ void InvasionDenseScenario::collectRooms( vector<Room *>& rooms, int mobCnt )
     int areaCnt;
     
     for (auto &room: roomInstances) {
+        if (room->isInstanced( ))
+            continue;
+
         if (!checkArea( room->areaIndex() )) 
             continue;
             

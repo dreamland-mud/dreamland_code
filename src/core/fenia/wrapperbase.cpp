@@ -68,6 +68,11 @@ bool WrapperBase::targetExists() const
     return true;
 }
 
+WrapperBase * WrapperBase::templateBase() const
+{
+    return 0;
+}
+
 WrapperBase *
 get_wrapper(Scripting::Object *obj)
 {
@@ -216,8 +221,10 @@ bool WrapperBase::triggerFunction(const Register &key, Register &prog) const
     
     Guts::const_iterator i = guts.find(id);
 
-    if(i == guts.end( )) 
-        return false;
+    if(i == guts.end( )) {
+        WrapperBase *base = templateBase( );
+        return base ? base->triggerFunction(key, prog) : false;
+    }
     
     prog = i->second.target;
 
@@ -339,8 +346,16 @@ Register WrapperBase::callMethod(const Register &key, const RegisterList &args )
     
     Guts::iterator i = guts.find( id );
 
-    if(i == guts.end( ))
+    if(i == guts.end( )) {
+        // An inherited function runs on this wrapper, not on the one it lives on.
+        Register prog;
+        WrapperBase *base = templateBase( );
+
+        if (base && base->triggerFunction(key, prog))
+            return prog.toFunction()->invoke(Register(self), args);
+
         throw Scripting::UnknownNativeMethodException();
+    }
 
     return i->second.target.toFunction()->invoke(i->second.backref, args);
 }
@@ -361,4 +376,8 @@ void WrapperBase::collectTriggers(StringSet &triggers, StringSet &misc) const
         else
             misc.insert(idName);
     }        
+
+    WrapperBase *base = templateBase( );
+    if (base)
+        base->collectTriggers(triggers, misc);
 }

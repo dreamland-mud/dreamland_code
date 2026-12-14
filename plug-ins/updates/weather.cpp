@@ -841,7 +841,10 @@ void sunlight_update( )
             newTime = sunlight_en[weather_info.sunlight];
     }
 
-    for (auto &r: roomInstances) {
+    // By index: a trigger may open a private copy, which appends to
+    // roomInstances and may move it.
+    for (size_t i = 0; i < roomInstances.size( ); i++) {
+        Room *r = roomInstances[i];
         FENIA_VOID_CALL(r, "Time", "s", newTime.c_str( ));
     }
 }

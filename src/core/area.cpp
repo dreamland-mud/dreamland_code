@@ -7,6 +7,8 @@
 
 int top_area;
 
+int top_instance_id;
+
 struct area_file * area_file_list;
 
 AreaVector areaInstances;
@@ -40,8 +42,8 @@ AreaIndexData::AreaIndexData()
 
 Area * AreaIndexData::create()
 {
-    if (area) // FIXME allow multiple instances
-        throw Exception("Attempt to create second instance of an area.");
+    if (area)
+        throw Exception("Attempt to create second public instance of an area.");
 
     area = new Area;
     area->pIndexData = this;
@@ -50,6 +52,19 @@ Area * AreaIndexData::create()
     areaInstances.push_back(area);
     
     return area;
+}
+
+Area * AreaIndexData::createInstance()
+{
+    Area *copy = new Area;
+    copy->pIndexData = this;
+    copy->area_flag = area_flag;
+    copy->id = ++top_instance_id;
+
+    instances.push_back(copy);
+    areaInstances.push_back(copy);
+
+    return copy;
 }
 
 DLString AreaIndexData::getName(char gcase) const
@@ -81,7 +96,7 @@ DLString AreaIndexData::getPreposition(lang_t lang) const
 
 Area::Area()
     : empty(true), age(15), nplayer(0),
-      area_flag(0), pIndexData(0)
+      area_flag(0), pIndexData(0), id(0)
 {
 }
 

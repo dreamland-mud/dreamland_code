@@ -3,6 +3,7 @@
  * ruffina, 2004
  */
 
+#include <vector>
 #include <jsoncpp/json/json.h>
 #include "iconvmap.h"
 
@@ -80,6 +81,27 @@ WrappersPlugin::linkTargets()
     for (auto &room: roomInstances)
         if (room->wrapper)
             wrapper_cast<RoomWrapper>(room->wrapper)->setTarget( room );
+
+    // A private copy's room wrapper with no room: a crash left it in the Fenia
+    // DB. Its id came from an older boot, so no room can claim it any more.
+    // Live copies were relinked just above and are not touched.
+    std::vector<RoomWrapper::Pointer> orphans;
+    for (auto &w: WrapperManagerBase::map) {
+        if (!is_copy_room_wrapper_id( w.first ))
+            continue;
+
+        WrapperBase *base = get_wrapper( w.second );
+        RoomWrapper *rw = base ? dynamic_cast<RoomWrapper *>( base ) : 0;
+        if (rw && rw->isOrphan( ))
+            orphans.push_back( RoomWrapper::Pointer( rw ) );
+    }
+
+    for (auto &rw: orphans)
+        rw->extract( true );
+
+    if (!orphans.empty( ))
+        LogStream::sendWarning( ) << "Fenia: extracted " << orphans.size( )
+                                  << " room wrappers of closed private copies" << endl;
 
     for (int i = 0; i < MAX_KEY_HASH; i++)
         for(MOB_INDEX_DATA *mndx = mob_index_hash[i]; mndx; mndx = mndx->next)
