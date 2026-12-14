@@ -95,6 +95,10 @@ void area_update( int flags )
         if (!IS_SET(flags, FRESET_ALWAYS) && ++pArea->age < 3)
             continue;
 
+        // A copy opened with respawn "none" keeps what its opening reset made.
+        if (!IS_SET(flags, FRESET_ALWAYS) && instance_skips_resets(pArea))
+            continue;
+
         /*
          * If a reset is forced (e.g. after world startup): mark for reset immediately.
          * Popular areas (newbie ones): reset every 3 minutes.

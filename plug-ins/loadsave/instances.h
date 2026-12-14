@@ -30,11 +30,36 @@ bool instance_live(Area *area);
 /** All live private copies, oldest first. */
 void instance_list(std::vector<Area *> &copies);
 
+/** Name of the player a copy was opened for. */
+DLString instance_owner_name(Area *area);
+
 /** The live copy this player owns, or 0. */
 Area * instance_owned_by(const DLString &name);
 
 /** True if this player is the owner of the copy or on its guest list. */
 bool instance_is_guest(Area *area, const DLString &name);
+
+/** Puts a player name on the guest list of a live copy. False if the copy is
+ *  not live; true if the name is the owner's or already listed. */
+bool instance_add_guest(Area *area, const DLString &name);
+
+/** A player who stepped out of a private copy into a room outside it. */
+struct InstanceLeave {
+    Character *ch;
+    long long charId;
+    Area *copy;
+};
+
+/** char_from_room notes a player leaving a room of a copy. */
+void instance_note_from(Character *ch);
+
+/** char_to_room checks the note: a player who came from a copy into a room
+ *  outside it is queued for onInstanceLeave. */
+void instance_note_to(Character *ch);
+
+/** Hands over the queued leaves and forgets every note: a char_from_room with
+ *  no char_to_room in the same pulse was a quit or an extraction. */
+void instance_take_leaves(std::vector<InstanceLeave> &leaves);
 
 /** The public room a copy leads out to: its exit vnum, else the temple. */
 Room * instance_exit_room(Area *area);

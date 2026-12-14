@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 
 #include "instances.h"
 #include "character.h"
@@ -39,7 +40,7 @@ void instance_list(std::vector<Area *> &copies)
 }
 
 // Reads go through a const reference: operator[] on a mutable Json::Value adds the key.
-static DLString instance_owner(Area *area)
+DLString instance_owner_name(Area *area)
 {
     const Json::Value &info = area->info;
     return info["owner"].get("name", "").asString();
@@ -48,7 +49,7 @@ static DLString instance_owner(Area *area)
 Area * instance_owned_by(const DLString &name)
 {
     for (auto &area: areaInstances)
-        if (instance_live(area) && name == instance_owner(area))
+        if (instance_live(area) && name == instance_owner_name(area))
             return area;
 
     return 0;
@@ -56,7 +57,7 @@ Area * instance_owned_by(const DLString &name)
 
 bool instance_is_guest(Area *area, const DLString &name)
 {
-    if (name == instance_owner(area))
+    if (name == instance_owner_name(area))
         return true;
 
     const Json::Value &info = area->info;
@@ -67,6 +68,75 @@ bool instance_is_guest(Area *area, const DLString &name)
                 return true;
 
     return false;
+}
+
+bool instance_add_guest(Area *area, const DLString &name)
+{
+    if (!instance_live(area))
+        return false;
+
+    if (instance_is_guest(area, name))
+        return true;
+
+    Json::Value &guests = area->info["guests"];
+    if (!guests.isArray( ))
+        guests = Json::Value(Json::arrayValue);
+
+    guests.append(name);
+    return true;
+}
+
+// The copy each player left by char_from_room, until char_to_room or the next
+// pulse. Moves come in from/to pairs within one call, so this holds a few
+// entries at most. A plugin reload drops it: at worst one onInstanceLeave.
+struct InstanceFrom {
+    long long charId;
+    Area *copy;
+};
+static std::map<Character *, InstanceFrom> instanceFrom;
+static std::vector<InstanceLeave> instanceLeaves;
+
+void instance_note_from(Character *ch)
+{
+    if (ch->is_npc( ) || !ch->in_room || !ch->in_room->isInstanced( ))
+        return;
+
+    InstanceFrom &from = instanceFrom[ch];
+    from.charId = ch->getID( );
+    from.copy = ch->in_room->area;
+}
+
+void instance_note_to(Character *ch)
+{
+    if (instanceFrom.empty( ) || ch->is_npc( ))
+        return;
+
+    std::map<Character *, InstanceFrom>::iterator f = instanceFrom.find(ch);
+    if (f == instanceFrom.end( ))
+        return;
+
+    InstanceFrom from = f->second;
+    instanceFrom.erase(f);
+
+    // The same Character object reused for another one in the same pulse.
+    if (from.charId != ch->getID( ))
+        return;
+
+    if (ch->in_room && ch->in_room->area == from.copy)
+        return;
+
+    InstanceLeave leave;
+    leave.ch = ch;
+    leave.charId = from.charId;
+    leave.copy = from.copy;
+    instanceLeaves.push_back(leave);
+}
+
+void instance_take_leaves(std::vector<InstanceLeave> &leaves)
+{
+    instanceFrom.clear( );
+    leaves.swap(instanceLeaves);
+    instanceLeaves.clear( );
 }
 
 Room * instance_exit_room(Area *area)

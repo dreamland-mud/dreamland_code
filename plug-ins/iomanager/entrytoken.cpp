@@ -362,52 +362,69 @@ bool entry_token_redeem(Descriptor *d, const DLString &token)
 }
 
 /*
+ * Calls .tmp.instance.<name>(ch, vnum) and returns its number, or 0 when the
+ * namespace or the function is missing or the result is not a number. Each
+ * level is checked: a missing namespace must not throw on every login.
+ */
+static int instance_login_call(const char *name, PCharacter *ch, int vnum)
+{
+    using namespace Scripting;
+    static IdRef ID_TMP("tmp"), ID_INSTANCE("instance");
+    IdRef ID_FUNC(name);
+
+    Register tmp = *Context::root[ID_TMP];
+    if (tmp.type != Register::OBJECT)
+        return 0;
+
+    Register ns = *tmp[ID_INSTANCE];
+    if (ns.type != Register::OBJECT)
+        return 0;
+
+    Register function = *ns[ID_FUNC];
+    if (function.type != Register::FUNCTION)
+        return 0;
+
+    RegisterList args;
+    args.push_back(FeniaManager::wrapperManager->getWrapper(ch));
+    args.push_back(Register(vnum));
+
+    Register result = function.toFunction()->invoke(ns, args);
+    if (result.type != Register::NUMBER)
+        return 0;
+
+    return result.toNumber();
+}
+
+/*
  * The room a character entering at start_room wakes in: its private copy of
- * that room when Fenia .tmp.instance.loginCopy names one, else start_room.
- * The nanny asks the same helper through loginRoom. This path skips the
- * nanny's last step, and the copy must be chosen before onConnect repairs
- * the scene and before the first look.
+ * that room when Fenia .tmp.instance.loginCopy names one, else the public
+ * room .tmp.instance.loginExit names (the exit of a dungeon the character
+ * quit inside), else start_room. The nanny asks the same helpers through
+ * loginRoom. This path skips the nanny's last step, and the room must be
+ * chosen before onConnect repairs the scene and before the first look.
  */
 static Room * account_login_room(PCharacter *ch, Room *start_room)
 {
-    using namespace Scripting;
-    static IdRef ID_TMP("tmp"), ID_INSTANCE("instance"), ID_FUNC("loginCopy");
-
     if (!FeniaManager::wrapperManager)
         return start_room;
 
     try {
-        // Check each level: a missing namespace must not throw on every login.
-        Register tmp = *Context::root[ID_TMP];
-        if (tmp.type != Register::OBJECT)
-            return start_room;
+        Area *copy = instance_find(instance_login_call("loginCopy", ch, start_room->vnum));
+        if (copy) {
+            map<int, Room *>::iterator r = copy->rooms.find(start_room->vnum);
+            if (r != copy->rooms.end())
+                return r->second;
+        }
 
-        Register ns = *tmp[ID_INSTANCE];
-        if (ns.type != Register::OBJECT)
-            return start_room;
-
-        Register function = *ns[ID_FUNC];
-        if (function.type != Register::FUNCTION)
-            return start_room;
-
-        RegisterList args;
-        args.push_back(FeniaManager::wrapperManager->getWrapper(ch));
-        args.push_back(Register(start_room->vnum));
-
-        Register result = function.toFunction()->invoke(ns, args);
-        if (result.type != Register::NUMBER)
-            return start_room;
-
-        Area *copy = instance_find(result.toNumber());
-        if (!copy)
-            return start_room;
-
-        map<int, Room *>::iterator r = copy->rooms.find(start_room->vnum);
-        if (r != copy->rooms.end())
-            return r->second;
+        int exitVnum = instance_login_call("loginExit", ch, start_room->vnum);
+        if (exitVnum > 0) {
+            Room *exitRoom = get_room_instance(exitVnum);
+            if (exitRoom)
+                return exitRoom;
+        }
 
     } catch (const ::Exception &e) {
-        FeniaManager::getThis()->croak(0, Register(DLString("instance.loginCopy")), e);
+        FeniaManager::getThis()->croak(0, Register(DLString("instance.loginRoom")), e);
     }
 
     return start_room;

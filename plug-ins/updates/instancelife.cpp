@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <deque>
+#include <map>
 #include <set>
 
 #include "instancelife.h"
@@ -7,6 +9,7 @@
 
 #include "logstream.h"
 #include "feniamanager.h"
+#include "fenia_utils.h"
 #include "multimessage.h"
 #include "pcharacter.h"
 #include "npcharacter.h"
@@ -30,6 +33,55 @@ static bool in_rooms(Room *room, const std::set<Room *> &rooms)
     return room != 0 && rooms.count(room) > 0;
 }
 
+const char * instance_refusal_name(InstanceRefusal refusal)
+{
+    switch (refusal) {
+    case INSTANCE_CAP_TOTAL: return "total";
+    case INSTANCE_CAP_OWNER: return "owner";
+    case INSTANCE_BAD_ROOMS: return "rooms";
+    case INSTANCE_RATE:      return "rate";
+    default:                 return "";
+    }
+}
+
+// Opening times of the copies each player opened, login copies not counted.
+// Kept here, not on the player: a reload of this plugin forgets it, a quit
+// does not.
+static std::map<DLString, std::deque<time_t> > instanceOpens;
+
+/** A string option as the script gave it, or "". */
+static DLString instance_option(const Json::Value &options, const char *key)
+{
+    if (!options.isObject( ))
+        return DLString::emptyString;
+
+    const Json::Value &value = options[key];
+    return value.isString( ) ? DLString(value.asString( )) : DLString::emptyString;
+}
+
+/** True when owner may open one more counted copy now. Drops stale times. */
+static bool instance_rate_ok(PCharacter *owner, bool counted)
+{
+    if (!counted || owner->is_immortal( ))
+        return true;
+
+    std::map<DLString, std::deque<time_t> >::iterator o = instanceOpens.find(owner->getName( ));
+    if (o == instanceOpens.end( ))
+        return true;
+
+    time_t now = dreamland->getCurrentTime( );
+    std::deque<time_t> &times = o->second;
+    while (!times.empty( ) && now - times.front( ) >= INSTANCE_RATE_WINDOW)
+        times.pop_front( );
+
+    if (times.empty( )) {
+        instanceOpens.erase(o);
+        return true;
+    }
+
+    return (int)times.size( ) < INSTANCE_RATE_MAX;
+}
+
 Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
                        PCharacter *owner, const Json::Value &options, InstanceRefusal &refusal)
 {
@@ -43,6 +95,12 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
 
     if (instance_owned_by(owner->getName( ))) {
         refusal = INSTANCE_CAP_OWNER;
+        return 0;
+    }
+
+    bool counted = instance_option(options, "mode") != "login";
+    if (!instance_rate_ok(owner, counted)) {
+        refusal = INSTANCE_RATE;
         return 0;
     }
 
@@ -83,6 +141,9 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
     copy->info["created"] = (Json::Int64)dreamland->getCurrentTime( );
     copy->info["options"] = options.isObject( ) ? options : Json::Value(Json::objectValue);
     copy->info["emptyTicks"] = 0;
+
+    if (instance_option(options, "respawn") == "dungeon")
+        SET_BIT(copy->area_flag, AREA_DUNGEON);
 
     for (int vnum: chosen)
         areaIndex->roomIndexes[vnum]->create(copy);
@@ -128,6 +189,9 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
     reset_area(copy, FRESET_ALWAYS);
     copy->age = 0;
 
+    if (counted && !owner->is_immortal( ))
+        instanceOpens[owner->getName( )].push_back(dreamland->getCurrentTime( ));
+
     if (copy->id == 1)
         LogStream::sendNotice( ) << "instance: sizeof(Room) is " << sizeof(Room) << endl;
 
@@ -162,7 +226,7 @@ static void instance_evict(Character *ch, Room *to, const std::set<Room *> &room
     }
 }
 
-void instance_close(Area *copy)
+void instance_close(Area *copy, const DLString &reason)
 {
     if (!copy || copy->id == 0 || copy->info.isMember("closed"))
         return;
@@ -171,6 +235,13 @@ void instance_close(Area *copy)
     // evictions below cannot start a second close of it.
     copy->info["closing"] = true;
     copy->info["closed"] = (Json::Int64)dreamland->getCurrentTime( );
+    copy->info["closeReason"] = reason;
+
+    // Everyone is still inside: a quest can fail its step or say goodbye. A
+    // throw is logged by gprog and the close goes on.
+    DLString file = copy->pIndexData->area_file->file_name;
+    DLString owner = instance_owner_name(copy);
+    gprog("onInstanceClose", "isss", copy->id, file.c_str( ), owner.c_str( ), reason.c_str( ));
 
     std::set<Room *> rooms;
     for (auto &r: copy->rooms)
@@ -315,25 +386,30 @@ void instance_sweep_empty()
             doomed.push_back(copy);
     }
 
+    for (Area *copy: doomed)
+        instance_close(copy, "empty");
+
     // Close requests a reload of this plugin dropped from the queue: the
     // copy is still listed but already closing.
+    std::vector<Area *> dropped;
     for (auto &area: areaInstances)
         if (area->id != 0 && !instance_live(area))
-            doomed.push_back(area);
+            dropped.push_back(area);
 
-    for (Area *copy: doomed)
-        instance_close(copy);
+    for (Area *copy: dropped)
+        instance_close(copy, copy->info.get("closeReason", "imm").asString( ));
 }
 
 // Copies a script asked to close, waiting for the next pulse.
 static std::vector<Area *> closeQueue;
 
-bool instance_close_request(Area *copy)
+bool instance_close_request(Area *copy, const DLString &reason)
 {
     if (!instance_live(copy))
         return false;
 
     copy->info["closing"] = true;
+    copy->info["closeReason"] = reason;
     closeQueue.push_back(copy);
     return true;
 }
@@ -356,5 +432,37 @@ void instance_close_pending()
     due.swap(closeQueue);
 
     for (Area *copy: due)
-        instance_close(copy);
+        instance_close(copy, copy->info.get("closeReason", "imm").asString( ));
+}
+
+void instance_leave_pending()
+{
+    std::vector<InstanceLeave> leaves;
+    instance_take_leaves(leaves);
+
+    for (auto &leave: leaves) {
+        // Gone since the move (quit, death and extraction): no trigger.
+        Character *ch = 0;
+        for (Character *wch = char_list; wch; wch = wch->next)
+            if (wch == leave.ch) {
+                ch = wch;
+                break;
+            }
+
+        if (!ch || ch->extracted || ch->getID( ) != leave.charId || !ch->in_room)
+            continue;
+
+        // The shell is never freed, so its file name is still there after a close.
+        DLString file = leave.copy->pIndexData->area_file->file_name;
+        gprog("onInstanceLeave", "Cis", ch, leave.copy->id, file.c_str( ));
+    }
+}
+
+bool instance_skips_resets(Area *area)
+{
+    if (area->id == 0)
+        return false;
+
+    const Json::Value &info = area->info;
+    return instance_option(info["options"], "respawn") == "none";
 }

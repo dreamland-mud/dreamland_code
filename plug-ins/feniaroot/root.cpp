@@ -397,7 +397,10 @@ NMI_INVOKE( Root, get_room_index , "(vnum): возвращает комнату 
     return WrapperManager::getThis( )->getWrapper( room ); 
 }
 
-NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 when 30 copies are open or owner has one already. options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in. Nobody is moved in" )
+// Why the last instanceOpen opened nothing, for .instanceRefusal.
+static DLString lastInstanceRefusal;
+
+NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules). Nobody is moved in" )
 {
     if (args.size( ) < 3)
         throw Scripting::NotEnoughArgumentsException( );
@@ -426,8 +429,17 @@ NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a pr
             throw Scripting::Exception( "instanceOpen: options.exit is not the vnum of a room" );
     }
 
+    // A misspelt respawn would silently keep the area's rules.
+    if (options.isObject( ) && options.isMember( "respawn" )) {
+        const Json::Value &respawn = options["respawn"];
+        if (!respawn.isNull( )
+            && (!respawn.isString( ) || (respawn.asString( ) != "dungeon" && respawn.asString( ) != "none")))
+            throw Scripting::Exception( "instanceOpen: options.respawn is not dungeon or none" );
+    }
+
     InstanceRefusal refusal;
     Area *copy = instance_create( pArea, vnums, owner, options, refusal );
+    lastInstanceRefusal = instance_refusal_name( refusal );
 
     if (refusal == INSTANCE_BAD_ROOMS)
         throw Scripting::Exception( "instanceOpen: no such room in " + file );
@@ -464,13 +476,35 @@ NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: 
     return JsonUtils::toRegister( info );
 }
 
-NMI_INVOKE( Root, instanceClose, "(id): closes live private copy id. Nobody can enter it from now on. At the start of the next pulse players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Safe from the copy's own triggers" )
+NMI_INVOKE( Root, instanceClose, "(id[, reason]): closes live private copy id. Nobody can enter it from now on. At the start of the next pulse onInstanceClose fires with reason (default \"imm\"), then players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Safe from the copy's own triggers" )
 {
     Area *copy = instance_find( argnum2number( args, 1 ) );
     if (!copy)
         return Register( false );
 
-    return Register( instance_close_request( copy ) );
+    DLString reason = "imm";
+    if (args.size( ) > 1 && argnum( args, 2 ).type != Register::NONE)
+        reason = argnum2string( args, 2 );
+
+    return Register( instance_close_request( copy, reason ) );
+}
+
+NMI_INVOKE( Root, instanceGuest, "(id, ch): lets player ch into live private copy id, on top of its owner. true if the copy is live" )
+{
+    if (args.size( ) < 2)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    PCharacter *guest = argnum2player( args, 2 );
+    if (!copy)
+        return Register( false );
+
+    return Register( instance_add_guest( copy, guest->getName( ) ) );
+}
+
+NMI_GET( Root, instanceRefusal, "why the last .instanceOpen opened nothing: \"total\" (the cap of live copies), \"owner\" (the owner has a live copy), \"rate\" (6 copies opened within the hour), or \"\" after a success" )
+{
+    return Register( lastInstanceRefusal );
 }
 
 NMI_GET( Root, instances, "List of the ids of all live private area copies, oldest first" )

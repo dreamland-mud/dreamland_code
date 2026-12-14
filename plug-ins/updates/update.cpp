@@ -1748,6 +1748,9 @@ void update_handler( void )
     // Private copies scripts asked to close: here, outside every loop and trigger.
     instance_close_pending( );
 
+    // Players who stepped out of a copy since the last pulse, evictions above included.
+    instance_leave_pending( );
+
     LastLogStream::send( ) <<  "Erase dead NPC handler"  << endl;
 
     {
