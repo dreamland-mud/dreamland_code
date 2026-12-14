@@ -24,6 +24,7 @@ public:
     typedef ::Pointer<RoomWrapper> Pointer;
 
     RoomWrapper( );
+    virtual ~RoomWrapper( );
 
     virtual void setSelf( Scripting::Object * );
     virtual void extract( bool );
