@@ -216,7 +216,8 @@ CMDRUN( path )
     // ever pairs a bare-number room name with a colliding vnum.
     if (!vnumArg.empty() && vnumArg.length() <= 7
             && vnumArg.find_first_not_of("0123456789") == DLString::npos) {
-        Room *room = get_room_instance(vnumArg.toInt());
+        // As seen from here: inside a private copy the copy's own room.
+        Room *room = get_room_instance(vnumArg.toInt(), ch->in_room);
 
         // A vnum outside this area falls through to the name search below, which
         // finds nothing and prints the ordinary 'no such place here' message.

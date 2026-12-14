@@ -130,7 +130,9 @@ protected:
         else
             point = ch->leader->getPC( )->getHometown( )->getRecall( );
 
-        if (!( to_room = get_room_instance( point ) )) {
+        // A hometown inside the same private copy (the Galeon) recalls
+        // inside it, not out to the public room.
+        if (!( to_room = get_room_instance( point, ch->in_room ) )) {
             ch->pecho( _("Команда 'возврат' сейчас недоступна тебе."), ch );
             return false;
         }
