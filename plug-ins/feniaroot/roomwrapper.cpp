@@ -17,6 +17,7 @@
 #include "roomtempdescr.h"
 #include "save.h"
 #include "loadsave.h"                                                               
+#include "instances.h"
 #include "merc.h"
 #include "profiler.h"
 #include "behavior.h"
@@ -121,24 +122,55 @@ void RoomWrapper::setSelf( Scripting::Object *s )
         target->wrapper = 0;
         target = 0;
     }
+
+    pin( );
 }
 
 void RoomWrapper::extract( bool count )
 {
+    Pointer dummy( this );
+
     if (target) {
         target->wrapper = 0;
         target = 0;
-    } else {
+    } else if (!is_copy_room_wrapper_id( getID( ) )) {
         LogStream::sendError() << "Room wrapper: extract without target" << endl;
     }
 
     GutsContainer::extract( count );
+
+    // Last: dropping the self reference may free the object right here.
+    if (count)
+        anchor = Register( );
 }
 
 void RoomWrapper::setTarget( ::Room *r )
 {
     target = r;
-    id = ROOM_VNUM2ID(r->vnum);
+    id = room_wrapper_id( r );
+    pin( );
+}
+
+void RoomWrapper::pin( )
+{
+    // A closed copy's room is never pinned: a stray wrapper for it dies with
+    // its last reference.
+    if (self && target && target->isInstanced( ) && instance_live( target->area )
+            && anchor.type == Register::NONE)
+        anchor = Register( self );
+}
+
+bool RoomWrapper::isOrphan( ) const
+{
+    return target == NULL || zombie.getValue( );
+}
+
+WrapperBase * RoomWrapper::templateBase( ) const
+{
+    if (!target || !target->isInstanced( ) || !target->pIndexData->room)
+        return 0;
+
+    return target->pIndexData->room->getWrapper( );
 }
 
 void RoomWrapper::checkTarget( ) const 
@@ -187,6 +219,30 @@ NMI_GET( RoomWrapper, areaname , "имя арии в именительном п
 {
     checkTarget( );
     return Register( target->areaName() );
+}
+
+NMI_GET( RoomWrapper, instance, "id of the private area copy this room belongs to, 0 for a public room" )
+{
+    checkTarget( );
+    return Register( target->area->id );
+}
+
+NMI_INVOKE( RoomWrapper, sibling, "(vnum): the room with this vnum as seen from here: inside the same private copy when the copy has it, else the public room, or null" )
+{
+    checkTarget( );
+    return wrap( ::get_room_instance( argnum2number( args, 1 ), target ) );
+}
+
+NMI_GET( RoomWrapper, instanceRooms, "List of all rooms of the private copy this room belongs to, by vnum; empty for a public room" )
+{
+    checkTarget( );
+    RegList::Pointer list(NEW);
+
+    if (target->isInstanced( ))
+        for (auto &r: target->area->rooms)
+            list->push_back( wrap( r.second ) );
+
+    return wrap( list );
 }
 
 NMI_GET( RoomWrapper, area, "экземпляр AreaIndex для этой комнаты")

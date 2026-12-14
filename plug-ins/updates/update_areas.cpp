@@ -33,6 +33,8 @@
 #include "occupations.h"
 #include "itemevents.h"
 #include "save.h"
+#include "instances.h"
+#include "instancelife.h"
 #include "merc.h"
 
 #include "def.h"
@@ -82,7 +84,9 @@ void area_update( int flags )
 {
     for (auto &pArea: areaInstances)
     {
-        aprog_update(pArea);
+        // Area triggers act on the public world and know no copy: once a tick.
+        if (pArea->id == 0)
+            aprog_update(pArea);
 
         if (!IS_SET(flags, FRESET_ALWAYS) && ++pArea->age < 3)
             continue;
@@ -107,6 +111,9 @@ void area_update( int flags )
             wiznet( WIZ_RESETS, 0, 0, "%s has been marked for reset.", pArea->pIndexData->getName().c_str() );
         }
     }
+
+    // Closing edits areaInstances: never inside the loop above.
+    instance_sweep_empty();
 }
 
 /** Resets top area from the waiting queue. */
@@ -120,6 +127,10 @@ void area_update_next()
     // Take first area out of the queue and reset it. 
     AreaResetEvent event = areasToReset.front();
     areasToReset.pop_front();
+
+    // A private copy closed while it waited here: its shell has no rooms.
+    if (event.pArea->id != 0 && !instance_live(event.pArea))
+        return;
 
     reset_area(event.pArea, event.flags);
 
@@ -197,6 +208,10 @@ static int item_reset_chance(RESET_DATA *pReset, OBJ_INDEX_DATA *pObjIndex, Obje
     if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit)
         return 0;
 
+    // Nor inside a private copy, forced or not: world limits stay world-wide.
+    if (pObjIndex->limit != -1 && container->getRoom() && container->getRoom()->isInstanced())
+        return 0;
+
     // 'redit reset' called explicitly always resets everything, for testing.
     if (isForced)
         return 100;
@@ -226,6 +241,10 @@ static int item_reset_chance(RESET_DATA *pReset, OBJ_INDEX_DATA *pObjIndex, NPCh
 {
     // Obj limit reached, do nothing.
     if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit) 
+        return 0;
+
+    // A private copy never makes a limited item.
+    if (pObjIndex->limit != -1 && mob->in_room && mob->in_room->isInstanced())
         return 0;
 
     // Limited items are not reset in populated areas; have a chance to be reset in an empty area.
@@ -383,7 +402,7 @@ static bool reset_one_mob(NPCharacter *mob)
     // Find room where this mob was created and corresponding reset for it.
     // Reset may not be exact, p.ex. when several guards are reset in the same room with different equipment.
     // Such situations should be avoided in general, by creating different vnums for guards.
-    Room *home = get_room_instance(mob->reset_room);
+    Room *home = get_room_instance(mob->reset_room, mob->in_room);
     if (!home)
         return false;
 
@@ -713,7 +732,16 @@ void reset_room(Room *pRoom, int flags)
                 continue;
             }
 
-            worldCount = pMobIndex->count; // FIXME: global count should consider room instances and charmed mobs
+            // A private copy counts its own mobs; the public world leaves
+            // out the mobs standing in copies. Charmed mobs still count.
+            if (pRoom->isInstanced())
+                worldCount = instance_count_mob(pRoom->area, pMobIndex);
+            else {
+                worldCount = pMobIndex->count;
+                if (!pRoom->areaIndex()->instances.empty())
+                    worldCount -= instance_count_mob_copies(pRoom->areaIndex(), pMobIndex);
+            }
+
             if (pReset->arg2 != -1 && worldCount >= pReset->arg2) {
                 last = false;
                 break;
@@ -754,7 +782,9 @@ void reset_room(Room *pRoom, int flags)
                 break;
             }
 
-            if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit) {
+            if (pObjIndex->limit != -1
+                && (pObjIndex->count >= pObjIndex->limit || pRoom->isInstanced()))
+            {
                 last = false;
                 break;
             }
@@ -880,7 +910,8 @@ void reset_area( Area *pArea, int flags )
     for (map<int, Room *>::iterator i = pArea->rooms.begin( ); i != pArea->rooms.end( ); i++)
         reset_room( i->second, flags );
 
-    if (pArea->pIndexData->behavior)
+    // The area behavior works on the public rooms: once, not per copy.
+    if (pArea->pIndexData->behavior && pArea->id == 0)
         pArea->pIndexData->behavior->update( );
 
     // The ambient reset line is resolved in each recipient's own language below

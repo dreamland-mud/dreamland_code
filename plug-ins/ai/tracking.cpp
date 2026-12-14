@@ -115,7 +115,7 @@ static Room * trail_portal_target( Object *portal )
     if (IS_SET(portal->value2( ), GATE_RANDOM|GATE_BUGGY) || portal->value3( ) == -1)
         return 0;
 
-    return get_room_instance( portal->value3( ) );
+    return get_room_instance( portal->value3( ), portal->in_room );
 }
 
 /*
@@ -147,7 +147,7 @@ bool BasicMobileBehavior::trailOpen( Character *wch, Room *to )
     // rooms of their own area.
     // Everyone else gives up and goes home, like checkLastFoughtHiding, rather
     // than parking at the border or escalating to summon via lostTrack.
-    Room *resetRoom = get_room_instance( ch->reset_room );
+    Room *resetRoom = get_room_instance( ch->reset_room, ch->in_room );
 
     if (IS_SET(to->room_flags, ROOM_NO_MOB)
         && !(resetRoom && IS_SET(resetRoom->room_flags, ROOM_NO_MOB)

@@ -21,9 +21,8 @@
 #include "extradescription.h"
 #include "exits.h"
 #include "resets.h"
+#include "area.h"
 
-struct AreaIndexData;
-struct Area;
 struct reset_data;
 class Room;
 class RoomIndexData;
@@ -83,7 +82,12 @@ struct RoomIndexData : public virtual DLObject, public WrapperTarget {
     RoomIndexData();
     virtual ~RoomIndexData();
 
-    Room * create(); // Implemented in loadsave plugin.
+    /** The public instance, made once at load. Implemented in loadsave plugin. */
+    Room * create();
+
+    /** One more instance of this room inside the given area, public or a
+     *  private copy. Exits keep their vnums until resolved. Implemented in loadsave plugin. */
+    Room * create(Area *area);
 
     ExtraDescrList extraDescriptions;
     exit_data *        exit        [6];
@@ -110,7 +114,8 @@ struct RoomIndexData : public virtual DLObject, public WrapperTarget {
 
     AreaIndexData *areaIndex;
 
-    Room *room; // FIXME wil be replaces with a list of instances
+    /** The public instance. Private copies are found through their Area. */
+    Room *room;
 
     ResetList resets;
 };
@@ -123,6 +128,8 @@ public:
     int  getCapacity( ) const;
     bool isCommon( );
     bool isPetStorage( );
+    /** True for a room of a private area copy. */
+    inline bool isInstanced( ) const;
     inline long long getID( ) const;
     inline void setID( long long );
 
@@ -261,6 +268,11 @@ inline AreaIndexData *Room::areaIndex() const
     return pIndexData->areaIndex;
 }
 
+inline bool Room::isInstanced( ) const
+{
+    return area != 0 && area->id != 0;
+}
+
 /*
  * room macros
  */
@@ -273,8 +285,12 @@ inline AreaIndexData *Room::areaIndex() const
  */
 RoomIndexData * get_room_index( int vnum );
 
-/** Looks up default room instance by vnum. (FIXME) */
+/** Looks up the public room instance by vnum. */
 Room * get_room_instance(int vnum);
+
+/** The room with this vnum as seen from 'from': inside the same private copy
+ *  when that copy has it, otherwise the public room. */
+Room * get_room_instance(int vnum, Room *from);
 
 
 /*

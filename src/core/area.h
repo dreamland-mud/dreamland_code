@@ -1,6 +1,7 @@
 #ifndef AREA_H
 #define AREA_H
 
+#include "jsoncpp/json/value.h"
 #include "fenia/register-decl.h"
 #include "grammar_entities.h"
 #include "xmlmultistring.h"
@@ -16,6 +17,9 @@ class AreaIndexData;
 
 // Keeps track of all areas loaded; used to assign area's vnum field.
 extern int        top_area; 
+
+// Private copies take their ids from this per-boot counter; 0 is the public world.
+extern int top_instance_id;
 
 typedef vector<Area *> AreaVector;
 // All area instances are kept here
@@ -42,7 +46,12 @@ struct area_file * new_area_file(const char *name);
 struct AreaIndexData {
     AreaIndexData();
 
+    /** The public instance, made once at load. */
     Area *create();
+
+    /** A new private copy of this area: the next copy id, listed in
+     *  areaInstances and in instances, with no rooms yet. */
+    Area *createInstance();
 
     DLString getName(char gcase = '1') const;
     DLString getName(lang_t lang, char gcase = '1') const;
@@ -83,8 +92,12 @@ struct AreaIndexData {
     list<XMLPointer<AreaQuest>> quests;
     map<int, AreaQuest *> questMap;
 
-    // FIXME: support multiple named instances.
+    /** The public instance: every lookup by vnum lands here. */
     Area *area;
+
+    /** Live private copies. They share the prototypes and the vnums of this
+     *  area; a closed copy leaves this list but its shell is never freed. */
+    list<Area *> instances;
 };
 
 struct Area {
@@ -97,6 +110,13 @@ struct Area {
     map<int, Room *> rooms;
 
     AreaIndexData *pIndexData;
+
+    /** 0 for the public area, a per-boot id for a private copy. */
+    int id;
+
+    /** Bookkeeping of a private copy (owner, guests, exit vnum, options,
+     *  closing flag). Lives in memory only: nothing of a copy is saved. */
+    Json::Value info;
 };
 
 // Look up area prototype by its unique filename.

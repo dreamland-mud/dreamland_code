@@ -63,6 +63,8 @@
 #include "damageflags.h"
 #include "attacks.h"
 #include "loadsave.h"
+#include "instances.h"
+#include "instancelife.h"
 #include "calendar_utils.h"
 #include "material-table.h"
 #include "stats_apply.h"
@@ -393,6 +395,88 @@ NMI_INVOKE( Root, get_room_index , "(vnum): возвращает комнату 
     room = ::get_room_instance( vnum );
     
     return WrapperManager::getThis( )->getWrapper( room ); 
+}
+
+NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 when 30 copies are open or owner has one already. options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in. Nobody is moved in" )
+{
+    if (args.size( ) < 3)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    DLString file = argnum2string( args, 1 );
+    AreaIndexData *pArea = get_area_index( file );
+    if (!pArea)
+        throw Scripting::Exception( "instanceOpen: no area file " + file );
+
+    std::vector<int> vnums;
+    const Register &vreg = argnum( args, 2 );
+    if (vreg.type != Register::NONE)
+        for (auto &v: *arg2reglist( vreg ))
+            vnums.push_back( v.toNumber( ) );
+
+    PCharacter *owner = argnum2player( args, 3 );
+
+    Json::Value options( Json::objectValue );
+    if (args.size( ) > 3)
+        options = JsonUtils::fromRegister( argnum( args, 4 ) );
+
+    InstanceRefusal refusal;
+    Area *copy = instance_create( pArea, vnums, owner, options, refusal );
+
+    if (refusal == INSTANCE_BAD_ROOMS)
+        throw Scripting::Exception( "instanceOpen: no such room in " + file );
+
+    return Register( copy ? copy->id : 0 );
+}
+
+NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in live private copy id, or null" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( );
+
+    map<int, Room *>::iterator r = copy->rooms.find( argnum2number( args, 2 ) );
+    if (r == copy->rooms.end( ))
+        return Register( );
+
+    return wrap( r->second );
+}
+
+NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: owner (Map name, id), guests (List), exit, created, options, emptyTicks, and id, area (file name), rooms, players, age (area ticks since its last reset)" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( );
+
+    Json::Value info = copy->info;
+    info["id"] = copy->id;
+    info["area"] = copy->pIndexData->area_file->file_name;
+    info["rooms"] = (int)copy->rooms.size( );
+    info["players"] = copy->nplayer;
+    info["age"] = copy->age;
+
+    return JsonUtils::toRegister( info );
+}
+
+NMI_INVOKE( Root, instanceClose, "(id): closes live private copy id: players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Never call it from a trigger of the copy itself" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( false );
+
+    instance_close( copy );
+    return Register( true );
+}
+
+NMI_GET( Root, instances, "List of the ids of all live private area copies, oldest first" )
+{
+    RegList::Pointer list(NEW);
+    std::vector<Area *> copies;
+
+    instance_list( copies );
+    for (Area *copy: copies)
+        list->push_back( Register( copy->id ) );
+
+    return wrap( list );
 }
 
 NMI_INVOKE( Root, get_area_index , "(filename): возвращает зону с этим именем файла")

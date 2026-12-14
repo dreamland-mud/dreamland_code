@@ -4,6 +4,7 @@ libupdates_la_SOURCES = \
 update.cpp \
 update_params.cpp \
 update_areas.cpp \
+instancelife.cpp \
 weather.cpp \
 ambience.cpp \
 impl.cpp 

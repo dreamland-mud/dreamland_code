@@ -36,6 +36,10 @@ struct exit_data
     /** Resolve u1 from a virtual number to the real room. */
     void resolve();
 
+    /** Same, for an exit of room 'from': inside its private copy when the
+     *  copy has the target, otherwise to the public room. */
+    void resolve(Room *from);
+
     /** Restore exit flags to their original values. */
     void reset();
 
@@ -74,6 +78,9 @@ struct extra_exit_data
 
     /** Resolve u1 from a virtual number to the real room. */
     void resolve();
+
+    /** Same, for an extra exit of room 'from', see exit_data::resolve(Room *). */
+    void resolve(Room *from);
 
     /** Restore exit flags to their original values. */
     void reset();

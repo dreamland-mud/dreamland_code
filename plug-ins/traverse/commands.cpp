@@ -165,7 +165,7 @@ struct GoPortalSameArea
         if (IS_SET(portal->value2(), GATE_RANDOM|GATE_BUGGY))
             return false;
 
-        Room *to_room = get_room_instance(portal->value3());
+        Room *to_room = get_room_instance(portal->value3(), r);
         return to_room && to_room->area == area && ch->canEnter(to_room);
     }
 

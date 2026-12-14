@@ -303,7 +303,7 @@ struct PortalFunc {
             return false;
         }
 
-        return model->checkRoomForTraverse(pch, get_room_instance( portal->value3() ));
+        return model->checkRoomForTraverse(pch, get_room_instance( portal->value3(), room ));
     }
 
     PCharacter *pch;

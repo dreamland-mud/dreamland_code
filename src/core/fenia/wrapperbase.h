@@ -41,6 +41,11 @@ public:
     virtual void extract( bool );
     virtual bool targetExists() const;
 
+    /** Where trigger functions missing here are looked up next, or 0. A room
+     *  of a private copy answers with its public room's wrapper: the copy runs
+     *  the public room's triggers with 'this' set to itself, and inherits no data. */
+    virtual WrapperBase *templateBase() const;
+
     bool call( Register id, const char *fmt, ... );
     bool vcall( Register &rc, const Register &key, const char *fmt, va_list ap);
     bool call( Register &rc, const Register &progName, const Register &progFun, const RegisterList &progArgs);

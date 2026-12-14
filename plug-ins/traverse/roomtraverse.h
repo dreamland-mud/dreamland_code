@@ -48,7 +48,7 @@ struct Road {
         case EEXIT:
             return value.eexit->u1.to_room;
         case PORTAL:
-            return get_room_instance( value.portal->value3() );
+            return get_room_instance( value.portal->value3(), from );
         }
     }
 
@@ -139,7 +139,7 @@ struct RoomRoadsIterator
             if (IS_SET(obj->value2(), GATE_RANDOM|GATE_BUGGY)) 
                 continue;
 
-            if (get_room_instance( obj->value3() ) == NULL)
+            if (get_room_instance( obj->value3(), room ) == NULL)
                 continue;
 
             if (!canGoPortal( room, obj ))
