@@ -93,7 +93,14 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
         return 0;
     }
 
-    if (instance_owned_by(owner->getName( ))) {
+    // With "replace" the owner's live copy closes once this one is open.
+    Area *replaced = instance_owned_by(owner->getName( ));
+    bool replace = false;
+    if (options.isObject( )) {
+        const Json::Value &rv = options["replace"];
+        replace = rv.isBool( ) ? rv.asBool( ) : (rv.isInt( ) && rv.asInt( ) != 0);
+    }
+    if (replaced && !replace) {
         refusal = INSTANCE_CAP_OWNER;
         return 0;
     }
@@ -141,6 +148,7 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
     copy->info["created"] = (Json::Int64)dreamland->getCurrentTime( );
     copy->info["options"] = options.isObject( ) ? options : Json::Value(Json::objectValue);
     copy->info["emptyTicks"] = 0;
+    copy->info["lastReset"] = (Json::Int64)dreamland->getCurrentTime( );
 
     if (instance_option(options, "respawn") == "dungeon")
         SET_BIT(copy->area_flag, AREA_DUNGEON);
@@ -191,6 +199,9 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
 
     if (counted && !owner->is_immortal( ))
         instanceOpens[owner->getName( )].push_back(dreamland->getCurrentTime( ));
+
+    if (replaced)
+        instance_close_request(replaced, "replaced");
 
     if (copy->id == 1)
         LogStream::sendNotice( ) << "instance: sizeof(Room) is " << sizeof(Room) << endl;
@@ -283,8 +294,13 @@ void instance_close(Area *copy, const DLString &reason)
             }
     }
 
-    // A player corpse is the one thing on the floor that outlives the copy.
+    // A player corpse is the one thing on the floor that outlives the copy,
+    // unless the copy was opened with corpses "stay" (gear-less runs).
+    bool corpsesStay = instance_option_string(copy, "corpses") == "stay";
     for (Room *room: rooms) {
+        if (corpsesStay)
+            break;
+
         Object *obj_next;
         for (Object *obj = room->contents; obj; obj = obj_next) {
             obj_next = obj->next_content;
@@ -452,10 +468,31 @@ void instance_leave_pending()
         if (!ch || ch->extracted || ch->getID( ) != leave.charId || !ch->in_room)
             continue;
 
+        // Put back inside the same copy since: never left it for good.
+        if (ch->in_room->area == leave.copy)
+            continue;
+
         // The shell is never freed, so its file name is still there after a close.
         DLString file = leave.copy->pIndexData->area_file->file_name;
-        gprog("onInstanceLeave", "Cis", ch, leave.copy->id, file.c_str( ));
+        gprog("onInstanceLeave", "Ciss", ch, leave.copy->id, file.c_str( ), leave.why.c_str( ));
     }
+}
+
+bool instance_reset_due(Area *area)
+{
+    int minutes = instance_option_int(area, "resetMinutes");
+    if (area->id == 0 || minutes <= 0)
+        return false;
+
+    time_t now = dreamland->getCurrentTime( );
+    const Json::Value &info = area->info;
+    const Json::Value &stamp = info["lastReset"];
+    time_t last = stamp.isIntegral( ) ? (time_t)stamp.asInt64( ) : 0;
+    if (now - last < minutes * 60)
+        return false;
+
+    area->info["lastReset"] = (Json::Int64)now;
+    return true;
 }
 
 bool instance_skips_resets(Area *area)

@@ -32,6 +32,70 @@ bool instance_live(Area *area)
         && !area->info.get("closing", false).asBool();
 }
 
+Area * instance_find_listed(int id)
+{
+    if (id <= 0)
+        return 0;
+
+    for (auto &area: areaInstances)
+        if (area->id == id)
+            return area;
+
+    return 0;
+}
+
+const Json::Value & instance_option_value(Area *area, const char *key)
+{
+    static const Json::Value none;
+
+    const Json::Value &info = area->info;
+    if (!info.isObject( ))
+        return none;
+
+    const Json::Value &options = info["options"];
+    if (!options.isObject( ))
+        return none;
+
+    return options[key];
+}
+
+DLString instance_option_string(Area *area, const char *key)
+{
+    const Json::Value &value = instance_option_value(area, key);
+    return value.isString( ) ? DLString(value.asString( )) : DLString::emptyString;
+}
+
+bool instance_option_on(Area *area, const char *key)
+{
+    const Json::Value &value = instance_option_value(area, key);
+    if (value.isBool( ))
+        return value.asBool( );
+    if (value.isInt( ))
+        return value.asInt( ) != 0;
+    return false;
+}
+
+int instance_option_int(Area *area, const char *key)
+{
+    const Json::Value &value = instance_option_value(area, key);
+    return value.isInt( ) ? value.asInt( ) : 0;
+}
+
+bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to)
+{
+    if (!from || !to || !from->isInstanced( ) || to->area == from->area)
+        return false;
+
+    if (ch->is_npc( ) || ch->is_immortal( ) || (actor && actor->is_immortal( )))
+        return false;
+
+    Area *copy = from->area;
+    if (!instance_live(copy) || !instance_option_on(copy, "seal"))
+        return false;
+
+    return !copy->info.get("unsealed", false).asBool( );
+}
+
 void instance_list(std::vector<Area *> &copies)
 {
     for (auto &area: areaInstances)
@@ -86,6 +150,24 @@ bool instance_add_guest(Area *area, const DLString &name)
     return true;
 }
 
+bool instance_remove_guest(Area *area, const DLString &name)
+{
+    if (!instance_live(area))
+        return false;
+
+    Json::Value &guests = area->info["guests"];
+    if (!guests.isArray( ))
+        return true;
+
+    Json::Value kept(Json::arrayValue);
+    for (Json::Value::ArrayIndex i = 0; i < guests.size( ); i++)
+        if (!guests[i].isString( ) || name != guests[i].asString( ))
+            kept.append(guests[i]);
+
+    guests = kept;
+    return true;
+}
+
 // The copy each player left by char_from_room, until char_to_room or the next
 // pulse. Moves come in from/to pairs within one call, so this holds a few
 // entries at most. A plugin reload drops it: at worst one onInstanceLeave.
@@ -125,10 +207,13 @@ void instance_note_to(Character *ch)
     if (ch->in_room && ch->in_room->area == from.copy)
         return;
 
+    // instance_close stamps "closed" before it puts anyone out.
+    const Json::Value &info = from.copy->info;
     InstanceLeave leave;
     leave.ch = ch;
     leave.charId = from.charId;
     leave.copy = from.copy;
+    leave.why = info.isMember("closed") ? DLString(info.get("closeReason", "imm").asString( )) : DLString("move");
     instanceLeaves.push_back(leave);
 }
 

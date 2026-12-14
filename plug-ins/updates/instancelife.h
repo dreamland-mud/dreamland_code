@@ -42,10 +42,13 @@ const char * instance_refusal_name(InstanceRefusal refusal);
  * when vnums is empty. Exits to rooms outside the set lead to the public world.
  * The copy is reset at once and nobody is moved into it. options may carry
  * "exit", the public room vnum the copy leads out to (default: the room owner
- * stands in); "mode", where "login" keeps the copy out of the rate limit; and
+ * stands in); "mode", where "login" keeps the copy out of the rate limit;
  * "respawn": "dungeon" resets the copy even while somebody is inside,
  * "none" never resets it after the opening, anything else keeps the area's
- * own rules. Returns the copy, or 0 with refusal set.
+ * own rules; "replace": the owner's live copy, if any, closes ("replaced")
+ * once this one is open, instead of a refusal. The rest is read where it
+ * acts: "seal", "corpses", "keepKeyDoors", "resetMinutes" (see .instanceOpen).
+ * Returns the copy, or 0 with refusal set.
  */
 Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
                        PCharacter *owner, const Json::Value &options, InstanceRefusal &refusal);
@@ -73,10 +76,17 @@ bool instance_close_request(Area *area, const DLString &reason);
 /** Closes the queued copies. Runs first thing in update_handler. */
 void instance_close_pending();
 
-/** Fires onInstanceLeave(ch, id, area file) for every player who stepped out
- *  of a copy since the last pulse and is still in the world. Runs in
- *  update_handler right after instance_close_pending, outside every move. */
+/** Fires onInstanceLeave(ch, id, area file, why) for every player who stepped
+ *  out of a copy since the last pulse, is still in the world and is not back
+ *  inside the same copy. why is "move" (a step, death, a transfer) or the
+ *  close reason that put the player out. Runs in update_handler right after
+ *  instance_close_pending, outside every move. */
 void instance_leave_pending();
+
+/** True when a copy opened with resetMinutes is due a reset: that many
+ *  minutes of wall clock since the last one, whoever is inside. Stamps the
+ *  new reset time when it answers true. False for every other area. */
+bool instance_reset_due(Area *area);
 
 /** True when a copy opened with respawn "none" must skip a reset that is not
  *  forced. */

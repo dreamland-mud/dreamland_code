@@ -92,22 +92,33 @@ void area_update( int flags )
         if (pArea->id == 0)
             aprog_update(pArea);
 
-        if (!IS_SET(flags, FRESET_ALWAYS) && ++pArea->age < 3)
-            continue;
+        bool due;
 
-        // A copy opened with respawn "none" keeps what its opening reset made.
-        if (!IS_SET(flags, FRESET_ALWAYS) && instance_skips_resets(pArea))
-            continue;
+        if (IS_SET(flags, FRESET_ALWAYS)) {
+            due = true;
+        }
+        else if (instance_option_int(pArea, "resetMinutes") > 0) {
+            // A copy opened with resetMinutes resets on the wall clock, whoever is inside.
+            due = instance_reset_due(pArea);
+        }
+        else {
+            if (++pArea->age < 3)
+                continue;
 
-        /*
-         * If a reset is forced (e.g. after world startup): mark for reset immediately.
-         * Popular areas (newbie ones): reset every 3 minutes.
-         * Areas with some recent activity (empty == false): reset every 15 minutes or once all players are out.
-         * All other areas: reset every 30 minutes.
-         */
-        if ((!pArea->empty && (pArea->nplayer == 0 || pArea->age >= 15))
-                || pArea->age >= 31
-                || IS_SET(flags, FRESET_ALWAYS))
+            // A copy opened with respawn "none" keeps what its opening reset made.
+            if (instance_skips_resets(pArea))
+                continue;
+
+            /*
+             * Popular areas (newbie ones): reset every 3 minutes.
+             * Areas with some recent activity (empty == false): reset every 15 minutes or once all players are out.
+             * All other areas: reset every 30 minutes.
+             */
+            due = (!pArea->empty && (pArea->nplayer == 0 || pArea->age >= 15))
+                  || pArea->age >= 31;
+        }
+
+        if (due)
         {            
             // Re-put the area into the waiting queue, to be reset in the next pulse.
             areasToReset.remove_if([&pArea] (auto &event) {
@@ -690,14 +701,18 @@ void reset_room(Room *pRoom, int flags)
         pRoom->history.clear( );
     }
 
+    // A copy opened with keepKeyDoors leaves a door with a key as the players left it.
+    bool keepKeyDoors = pRoom->isInstanced( ) && instance_option_on(pRoom->area, "keepKeyDoors");
+
     for(iExit = 0; iExit < DIR_SOMEWHERE; iExit++) {
         EXIT_DATA *pExit = pRoom->exit[iExit];
-        if (pExit)
+        if (pExit && !(keepKeyDoors && pExit->key > 0))
             pExit->reset();
     }
 
     for(auto &eexit: pRoom->extra_exits)
-        eexit->reset();
+        if (!(keepKeyDoors && eexit->key > 0))
+            eexit->reset();
 
     mob     = 0;
     last    = true;

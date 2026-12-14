@@ -400,8 +400,10 @@ NMI_INVOKE( Root, get_room_index , "(vnum): возвращает комнату 
 // Why the last instanceOpen opened nothing, for .instanceRefusal.
 static DLString lastInstanceRefusal;
 
-NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules). Nobody is moved in" )
+NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules); replace = true closes the owner's live copy once this one is open, instead of refusing; seal = true lets no mortal player out to a public room by any move (death and quit still do) until .instanceUnseal; corpses = \"stay\" keeps a player corpse where it fell, and it dies with the copy; keepKeyDoors = true: a reset leaves a door that has a key as the players left it; resetMinutes = N resets the copy every N minutes of wall clock, whoever is inside. Nobody is moved in" )
 {
+    lastInstanceRefusal = DLString::emptyString;
+
     if (args.size( ) < 3)
         throw Scripting::NotEnoughArgumentsException( );
 
@@ -437,6 +439,29 @@ NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a pr
             throw Scripting::Exception( "instanceOpen: options.respawn is not dungeon or none" );
     }
 
+    // The rest is read where it acts: a misspelt value would silently do nothing.
+    if (options.isObject( )) {
+        static const char *flags[] = { "seal", "keepKeyDoors", "replace" };
+        for (const char *flag: flags)
+            if (options.isMember( flag )) {
+                const Json::Value &v = options[flag];
+                if (!v.isNull( ) && !v.isBool( ) && !v.isInt( ))
+                    throw Scripting::Exception( DLString( "instanceOpen: options." ) + flag + " is not true or false" );
+            }
+
+        if (options.isMember( "corpses" )) {
+            const Json::Value &v = options["corpses"];
+            if (!v.isNull( ) && (!v.isString( ) || v.asString( ) != "stay"))
+                throw Scripting::Exception( "instanceOpen: options.corpses is not stay" );
+        }
+
+        if (options.isMember( "resetMinutes" )) {
+            const Json::Value &v = options["resetMinutes"];
+            if (!v.isNull( ) && (!v.isInt( ) || v.asInt( ) < 1))
+                throw Scripting::Exception( "instanceOpen: options.resetMinutes is not a number of minutes" );
+        }
+    }
+
     InstanceRefusal refusal;
     Area *copy = instance_create( pArea, vnums, owner, options, refusal );
     lastInstanceRefusal = instance_refusal_name( refusal );
@@ -447,9 +472,9 @@ NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a pr
     return Register( copy ? copy->id : 0 );
 }
 
-NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in live private copy id, or null" )
+NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in private copy id, or null. Answers for a closing copy too, until it is closed (onInstanceClose)" )
 {
-    Area *copy = instance_find( argnum2number( args, 1 ) );
+    Area *copy = instance_find_listed( argnum2number( args, 1 ) );
     if (!copy)
         return Register( );
 
@@ -460,9 +485,9 @@ NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in live pri
     return wrap( r->second );
 }
 
-NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, options, emptyTicks, and id, area (file name), rooms, players, age (area ticks since its last reset)" )
+NMI_INVOKE( Root, instanceInfo, "(id): Map about private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, lastReset, options, emptyTicks, unsealed, closing and closeReason once it is closing, and id, area (file name), rooms, players, age (area ticks since its last reset). Answers for a closing copy too, until it is closed (onInstanceClose)" )
 {
-    Area *copy = instance_find( argnum2number( args, 1 ) );
+    Area *copy = instance_find_listed( argnum2number( args, 1 ) );
     if (!copy)
         return Register( );
 
@@ -489,17 +514,31 @@ NMI_INVOKE( Root, instanceClose, "(id[, reason]): closes live private copy id. N
     return Register( instance_close_request( copy, reason ) );
 }
 
-NMI_INVOKE( Root, instanceGuest, "(id, ch): lets player ch into live private copy id, on top of its owner. true if the copy is live" )
+NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live private copy id, on top of its owner; with add false takes ch off the guest list instead (the owner stays the owner). true if the copy is live" )
 {
     if (args.size( ) < 2)
         throw Scripting::NotEnoughArgumentsException( );
 
     Area *copy = instance_find( argnum2number( args, 1 ) );
     PCharacter *guest = argnum2player( args, 2 );
+    bool add = args.size( ) < 3 || argnum( args, 3 ).toBoolean( );
     if (!copy)
         return Register( false );
 
+    if (!add)
+        return Register( instance_remove_guest( copy, guest->getName( ) ) );
+
     return Register( instance_add_guest( copy, guest->getName( ) ) );
+}
+
+NMI_INVOKE( Root, instanceUnseal, "(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( false );
+
+    copy->info["unsealed"] = true;
+    return Register( true );
 }
 
 NMI_GET( Root, instanceRefusal, "why the last .instanceOpen opened nothing: \"total\" (the cap of live copies), \"owner\" (the owner has a live copy), \"rate\" (6 copies opened within the hour), or \"\" after a success" )

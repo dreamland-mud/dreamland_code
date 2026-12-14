@@ -12,6 +12,9 @@ public:
     JumpMovement( Character * );
     JumpMovement( Character *, Character *, Room * );
 
+    /** Who makes the move: the caster, the immortal, the script's actor. */
+    Character * getActor( ) const { return actor; }
+
 protected:
     virtual bool moveAtomic( );
     virtual bool findTargetRoom( );

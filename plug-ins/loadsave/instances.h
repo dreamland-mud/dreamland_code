@@ -14,6 +14,8 @@
 #include <vector>
 #include "dlstring.h"
 
+namespace Json { class Value; }
+
 struct Area;
 struct AreaIndexData;
 struct RoomIndexData;
@@ -26,6 +28,30 @@ Area * instance_find(int id);
 
 /** True for a private copy that is open: not closing and not closed. */
 bool instance_live(Area *area);
+
+/** A copy by its id while it is still listed: live, or closing and not yet
+ *  closed (an onInstanceClose handler can still look inside). Else 0. */
+Area * instance_find_listed(int id);
+
+/** An option the copy was opened with, as the script gave it, or a null
+ *  value when it was not given. */
+const Json::Value & instance_option_value(Area *area, const char *key);
+
+/** A string option of the copy, or "". */
+DLString instance_option_string(Area *area, const char *key);
+
+/** A yes/no option of the copy: true or a non-zero number (Fenia has no
+ *  booleans) is on, anything else off. */
+bool instance_option_on(Area *area, const char *key);
+
+/** A number option of the copy, or 0. */
+int instance_option_int(Area *area, const char *key);
+
+/** True when ch may not go from room from to room to: from is in a live copy
+ *  opened with "seal" and not unsealed since, to is outside it, ch is a mortal
+ *  player and actor (who moves ch; ch itself for a step) is not an immortal.
+ *  Death and quit are not moves and pass. */
+bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to);
 
 /** All live private copies, oldest first. */
 void instance_list(std::vector<Area *> &copies);
@@ -43,11 +69,19 @@ bool instance_is_guest(Area *area, const DLString &name);
  *  not live; true if the name is the owner's or already listed. */
 bool instance_add_guest(Area *area, const DLString &name);
 
+/** Takes a player name off the guest list of a live copy, so the door lets
+ *  nobody back in under it. The owner stays the owner. False if the copy is
+ *  not live. */
+bool instance_remove_guest(Area *area, const DLString &name);
+
 /** A player who stepped out of a private copy into a room outside it. */
 struct InstanceLeave {
     Character *ch;
     long long charId;
     Area *copy;
+    /** "move" for a step, death or transfer out, else the close reason of
+     *  the copy that put the player out ("imm", "replaced", "empty"...). */
+    DLString why;
 };
 
 /** char_from_room notes a player leaving a room of a copy. */
