@@ -21,8 +21,11 @@ public:
     Scripting::Object *wrapper;
 };
 
+// The on-trigger may extract its target, and the wrapper dies when the call
+// returns. Hold a reference so the post-trigger lookup runs on a live zombie.
 #define BASE_VOID_CALL( base, id, fmt...) \
         if (base) { \
+            WrapperBase::Pointer baseKeep( base ); \
             static Scripting::IdRef onId( DLString("on")+id ); \
             base->call( onId, fmt ); \
             \
@@ -32,6 +35,7 @@ public:
 
 #define BASE_BOOL_CALL( base, id, fmt...) \
         if (base) { \
+            WrapperBase::Pointer baseKeep( base ); \
             bool rc; \
             static Scripting::IdRef onId( "on" id ); \
             rc = base->call( onId, fmt ); \
