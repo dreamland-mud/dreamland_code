@@ -147,7 +147,7 @@ void Movement::place( Character *wch )
     // Area index, not Area: a private copy of a zone is still that zone.
     if (old_room->areaIndex() != to_room->areaIndex()
             && IS_AWAKE( wch ) 
-            && !IS_SET(to_room->area->area_flag, AREA_HIDDEN)
+            && !IS_SET(to_room->areaIndex()->area_flag, AREA_HIDDEN)
             && !eyes_blinded( wch )
             && !eyes_darkened( wch ))
     {

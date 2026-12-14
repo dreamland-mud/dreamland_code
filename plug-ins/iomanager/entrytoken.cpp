@@ -407,7 +407,7 @@ static Room * account_login_room(PCharacter *ch, Room *start_room)
             return r->second;
 
     } catch (const ::Exception &e) {
-        LogStream::sendError() << "Entry: instance login room for " << ch->getName() << ": " << e.what() << endl;
+        FeniaManager::getThis()->croak(0, Register(DLString("instance.loginCopy")), e);
     }
 
     return start_room;
