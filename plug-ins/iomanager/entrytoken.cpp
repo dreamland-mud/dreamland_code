@@ -39,6 +39,14 @@
 #include "accountmanager.h"
 #include "accountaudit.h"
 #include "loadsave.h"
+#include "core/area.h"
+#include "instances.h"
+#include "feniamanager.h"
+#include "wrappermanagerbase.h"
+#include "wrapperbase.h"
+#include "register-impl.h"
+#include "reglist.h"
+#include "lex.h"
 #include "logstream.h"
 #include "interp.h"
 #include "room.h"
@@ -353,6 +361,58 @@ bool entry_token_redeem(Descriptor *d, const DLString &token)
     return true;
 }
 
+/*
+ * The room a character entering at start_room wakes in: its private copy of
+ * that room when Fenia .tmp.instance.loginCopy names one, else start_room.
+ * The nanny asks the same helper through loginRoom. This path skips the
+ * nanny's last step, and the copy must be chosen before onConnect repairs
+ * the scene and before the first look.
+ */
+static Room * account_login_room(PCharacter *ch, Room *start_room)
+{
+    using namespace Scripting;
+    static IdRef ID_TMP("tmp"), ID_INSTANCE("instance"), ID_FUNC("loginCopy");
+
+    if (!FeniaManager::wrapperManager)
+        return start_room;
+
+    try {
+        // Check each level: a missing namespace must not throw on every login.
+        Register tmp = *Context::root[ID_TMP];
+        if (tmp.type != Register::OBJECT)
+            return start_room;
+
+        Register ns = *tmp[ID_INSTANCE];
+        if (ns.type != Register::OBJECT)
+            return start_room;
+
+        Register function = *ns[ID_FUNC];
+        if (function.type != Register::FUNCTION)
+            return start_room;
+
+        RegisterList args;
+        args.push_back(FeniaManager::wrapperManager->getWrapper(ch));
+        args.push_back(Register(start_room->vnum));
+
+        Register result = function.toFunction()->invoke(ns, args);
+        if (result.type != Register::NUMBER)
+            return start_room;
+
+        Area *copy = instance_find(result.toNumber());
+        if (!copy)
+            return start_room;
+
+        map<int, Room *>::iterator r = copy->rooms.find(start_room->vnum);
+        if (r != copy->rooms.end())
+            return r->second;
+
+    } catch (const ::Exception &e) {
+        FeniaManager::getThis()->croak(0, Register(DLString("instance.loginCopy")), e);
+    }
+
+    return start_room;
+}
+
 PCharacter * account_enter_char(Descriptor *d, const DLString &charName)
 {
     if (!d)
@@ -376,6 +436,7 @@ PCharacter * account_enter_char(Descriptor *d, const DLString &charName)
     Room *start_room = get_room_instance(ch->getStartRoom());
     if (!start_room)
         start_room = get_room_instance(ROOM_VNUM_TEMPLE);
+    start_room = account_login_room(ch, start_room);
     char_to_room(ch, start_room);
 
     if (ch->pet) {
