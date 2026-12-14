@@ -57,6 +57,9 @@ bool instance_close_request(Area *area);
 /** Closes the queued copies. Runs first thing in update_handler. */
 void instance_close_pending();
 
+/** Room shells of closed copies still allocated since the boot. */
+int instance_shell_count();
+
 /** Closes every copy nobody held for INSTANCE_EMPTY_TICKS area ticks in a
  *  row, and any closing copy a plugin reload dropped from the queue. Runs at
  *  the end of area_update, after its loop. */

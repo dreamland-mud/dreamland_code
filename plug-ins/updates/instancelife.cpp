@@ -262,6 +262,11 @@ void instance_close(Area *copy)
 
     room_unlist(rooms);
 
+    // Shells stay allocated until the next boot. The tally sits on the
+    // public area, so a reload of this plugin keeps it.
+    Json::Value &pubInfo = copy->pIndexData->area->info;
+    pubInfo["shells"] = pubInfo.get("shells", 0).asInt( ) + (int)rooms.size( );
+
     areaInstances.erase(std::remove(areaInstances.begin( ), areaInstances.end( ), copy),
                         areaInstances.end( ));
     copy->pIndexData->instances.remove(copy);
@@ -331,6 +336,15 @@ bool instance_close_request(Area *copy)
     copy->info["closing"] = true;
     closeQueue.push_back(copy);
     return true;
+}
+
+int instance_shell_count()
+{
+    int n = 0;
+    for (auto &areaIndex: areaIndexes)
+        if (areaIndex->area)
+            n += areaIndex->area->info.get("shells", 0).asInt( );
+    return n;
 }
 
 void instance_close_pending()

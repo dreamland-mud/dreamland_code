@@ -485,6 +485,11 @@ NMI_GET( Root, instances, "List of the ids of all live private area copies, olde
     return wrap( list );
 }
 
+NMI_GET( Root, instanceShells, "number of room shells closed private copies left allocated since the boot" )
+{
+    return Register( instance_shell_count( ) );
+}
+
 NMI_INVOKE( Root, get_area_index , "(filename): возвращает зону с этим именем файла")
 {
     if (args.empty( ))
