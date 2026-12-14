@@ -146,6 +146,9 @@ void WrapperBase::postpone(const Register &progName, const Register &progFun, co
 bool 
 WrapperBase::call( Register id, const char *fmt, ... )
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     Register rc;
     bool success;
     va_list ap;
@@ -171,6 +174,9 @@ WrapperBase::call( Register id, const char *fmt, ... )
 
 bool WrapperBase::call(Register &rc, const Register &progName, const Register &progFun, const RegisterList &progArgs)
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     try {
         rc = progFun.toFunction()->invoke(Register(self), progArgs);
         return true;
@@ -295,6 +301,9 @@ bool WrapperBase::numberCall( Register id, int &result, const char *fmt, ... )
 DLString
 WrapperBase::stringCall( Register id, const char *fmt, ... )
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     Register rc;
     bool success;
     va_list ap;
