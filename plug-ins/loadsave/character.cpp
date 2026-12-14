@@ -32,10 +32,10 @@ bool Character::can_see( Room *pRoomIndex ) const
     if (!pRoomIndex)
         return false;
 
-        // Private copies: two integer tests in the public world.
-        if ((pRoomIndex->isInstanced( ) || (in_room && in_room->isInstanced( )))
-                && !instance_admits( this, pRoomIndex ))
-                return false;
+    // Private copies: two integer tests in the public world.
+    if ((pRoomIndex->isInstanced( ) || (in_room && in_room->isInstanced( )))
+            && !instance_admits( this, pRoomIndex ))
+        return false;
 
         if ( IS_SET(pRoomIndex->room_flags, ROOM_IMP_ONLY)
                 && get_trust() < MAX_LEVEL )

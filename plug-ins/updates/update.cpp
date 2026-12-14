@@ -87,6 +87,7 @@
 #include "player_account.h"
 #include "update.h"
 #include "update_areas.h"
+#include "instancelife.h"
 #include "resume.h"
 #include "weather.h"
 
@@ -1743,6 +1744,9 @@ void update_handler( void )
     bool heavy = false; // Did we have a time-consuming update this pulse?
 
     LastLogStream::send( ) <<  "Start handler"  << endl;
+
+    // Private copies scripts asked to close: here, outside every loop and trigger.
+    instance_close_pending( );
 
     LastLogStream::send( ) <<  "Erase dead NPC handler"  << endl;
 

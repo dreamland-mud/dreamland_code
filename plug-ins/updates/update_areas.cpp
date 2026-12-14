@@ -82,8 +82,12 @@ std::list<AreaResetEvent> areasToReset;
  */
 void area_update( int flags )
 {
-    for (auto &pArea: areaInstances)
+    // By index: an area trigger may open a private copy, which appends to
+    // areaInstances and may move it.
+    for (size_t i = 0; i < areaInstances.size( ); i++)
     {
+        Area *pArea = areaInstances[i];
+
         // Area triggers act on the public world and know no copy: once a tick.
         if (pArea->id == 0)
             aprog_update(pArea);

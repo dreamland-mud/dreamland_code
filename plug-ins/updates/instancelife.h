@@ -39,15 +39,27 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
                        PCharacter *owner, const Json::Value &options, InstanceRefusal &refusal);
 
 /**
- * Closes a live copy: players go to its exit room, their pets and charmed
+ * Closes a copy now: players go to its exit room, their pets and charmed
  * mobs to them, player corpses to the exit room. Every other mob and every
- * floor item is destroyed. The Area and Room shells stay allocated. Never call
- * it from inside a loop over areaInstances or over the copy's own people.
+ * floor item is destroyed. The Area and Room shells stay allocated. Only at
+ * a safe point: never from a trigger, never inside a loop over areaInstances,
+ * roomInstances or the copy's own people. Scripts use instance_close_request.
  */
 void instance_close(Area *area);
 
-/** Closes every copy that stayed empty for INSTANCE_EMPTY_TICKS area ticks.
- *  Runs at the end of area_update, after its loop. */
+/**
+ * Marks a live copy closing and queues it: it admits nobody from now on, and
+ * instance_close_pending closes it at the start of the next pulse. Safe from
+ * any trigger, the copy's own included. False if the copy was not live.
+ */
+bool instance_close_request(Area *area);
+
+/** Closes the queued copies. Runs first thing in update_handler. */
+void instance_close_pending();
+
+/** Closes every copy nobody held for INSTANCE_EMPTY_TICKS area ticks in a
+ *  row, and any closing copy a plugin reload dropped from the queue. Runs at
+ *  the end of area_update, after its loop. */
 void instance_sweep_empty();
 
 #endif

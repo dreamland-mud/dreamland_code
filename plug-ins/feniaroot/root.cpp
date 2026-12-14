@@ -419,6 +419,13 @@ NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a pr
     if (args.size( ) > 3)
         options = JsonUtils::fromRegister( argnum( args, 4 ) );
 
+    // A wrong exit would silently become the owner's room: say so instead.
+    if (options.isObject( ) && options.isMember( "exit" )) {
+        const Json::Value &exitVnum = options["exit"];
+        if (!exitVnum.isInt( ) || exitVnum.asInt( ) <= 0 || !get_room_instance( exitVnum.asInt( ) ))
+            throw Scripting::Exception( "instanceOpen: options.exit is not the vnum of a room" );
+    }
+
     InstanceRefusal refusal;
     Area *copy = instance_create( pArea, vnums, owner, options, refusal );
 
@@ -457,14 +464,13 @@ NMI_INVOKE( Root, instanceInfo, "(id): Map about live private copy id, or null: 
     return JsonUtils::toRegister( info );
 }
 
-NMI_INVOKE( Root, instanceClose, "(id): closes live private copy id: players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Never call it from a trigger of the copy itself" )
+NMI_INVOKE( Root, instanceClose, "(id): closes live private copy id. Nobody can enter it from now on. At the start of the next pulse players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Safe from the copy's own triggers" )
 {
     Area *copy = instance_find( argnum2number( args, 1 ) );
     if (!copy)
         return Register( false );
 
-    instance_close( copy );
-    return Register( true );
+    return Register( instance_close_request( copy ) );
 }
 
 NMI_GET( Root, instances, "List of the ids of all live private area copies, oldest first" )

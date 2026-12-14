@@ -76,7 +76,8 @@ Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
 
     copy->info = Json::Value(Json::objectValue);
     copy->info["owner"]["name"] = owner->getName( );
-    copy->info["owner"]["id"] = (Json::Int64)owner->getID( );
+    // A string: player ids are above 2^32 and Fenia's JSON numbers are int.
+    copy->info["owner"]["id"] = DLString(owner->getID( ));
     copy->info["guests"] = Json::Value(Json::arrayValue);
     copy->info["exit"] = exitVnum;
     copy->info["created"] = (Json::Int64)dreamland->getCurrentTime( );
@@ -163,11 +164,13 @@ static void instance_evict(Character *ch, Room *to, const std::set<Room *> &room
 
 void instance_close(Area *copy)
 {
-    if (!instance_live(copy))
+    if (!copy || copy->id == 0 || copy->info.isMember("closed"))
         return;
 
-    // From here on the copy admits nobody.
+    // From here on the copy admits nobody, and a trigger fired by the
+    // evictions below cannot start a second close of it.
     copy->info["closing"] = true;
+    copy->info["closed"] = (Json::Int64)dreamland->getCurrentTime( );
 
     std::set<Room *> rooms;
     for (auto &r: copy->rooms)
@@ -262,11 +265,31 @@ void instance_close(Area *copy)
     areaInstances.erase(std::remove(areaInstances.begin( ), areaInstances.end( ), copy),
                         areaInstances.end( ));
     copy->pIndexData->instances.remove(copy);
-    copy->info["closed"] = (Json::Int64)dreamland->getCurrentTime( );
 
     LogStream::sendNotice( ) << "instance " << copy->id << ": closed, " << players << " players and "
                              << corpses << " corpses out to " << exitRoom->vnum << ", "
                              << mobs << " mobs and " << items << " items destroyed" << endl;
+}
+
+/** Somebody still holds the copy: a mortal, an immortal, or a vampire asleep
+ *  in a grave dug in one of its rooms. */
+static bool instance_occupied(Area *copy)
+{
+    if (copy->nplayer > 0)
+        return true;
+
+    std::set<Room *> rooms;
+    for (auto &r: copy->rooms) {
+        rooms.insert(r.second);
+
+        for (Character *rch = r.second->people; rch; rch = rch->next_in_room)
+            if (!rch->is_npc( ))
+                return true;
+    }
+
+    std::vector<Character *> digged;
+    digged_in(rooms, digged);
+    return !digged.empty( );
 }
 
 void instance_sweep_empty()
@@ -275,7 +298,7 @@ void instance_sweep_empty()
     instance_list(live);
 
     for (Area *copy: live) {
-        if (copy->nplayer > 0) {
+        if (instance_occupied(copy)) {
             copy->info["emptyTicks"] = 0;
             continue;
         }
@@ -287,6 +310,37 @@ void instance_sweep_empty()
             doomed.push_back(copy);
     }
 
+    // Close requests a reload of this plugin dropped from the queue: the
+    // copy is still listed but already closing.
+    for (auto &area: areaInstances)
+        if (area->id != 0 && !instance_live(area))
+            doomed.push_back(area);
+
     for (Area *copy: doomed)
+        instance_close(copy);
+}
+
+// Copies a script asked to close, waiting for the next pulse.
+static std::vector<Area *> closeQueue;
+
+bool instance_close_request(Area *copy)
+{
+    if (!instance_live(copy))
+        return false;
+
+    copy->info["closing"] = true;
+    closeQueue.push_back(copy);
+    return true;
+}
+
+void instance_close_pending()
+{
+    if (closeQueue.empty( ))
+        return;
+
+    std::vector<Area *> due;
+    due.swap(closeQueue);
+
+    for (Area *copy: due)
         instance_close(copy);
 }
