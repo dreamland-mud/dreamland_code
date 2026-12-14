@@ -117,6 +117,11 @@ RoomWrapper::RoomWrapper( ) : target( NULL )
     self = 0;
 }
 
+RoomWrapper::~RoomWrapper( )
+{
+    WrapperBase::setInherits( this, false );
+}
+
 void RoomWrapper::setSelf( Scripting::Object *s )
 {
     WrapperBase::setSelf( s );
@@ -124,6 +129,7 @@ void RoomWrapper::setSelf( Scripting::Object *s )
     if (!self && target) {
         target->wrapper = 0;
         target = 0;
+        WrapperBase::setInherits( this, false );
     }
 
     pin( );
@@ -132,6 +138,8 @@ void RoomWrapper::setSelf( Scripting::Object *s )
 void RoomWrapper::extract( bool count )
 {
     Pointer dummy( this );
+
+    WrapperBase::setInherits( this, false );
 
     if (target) {
         target->wrapper = 0;
@@ -151,6 +159,7 @@ void RoomWrapper::setTarget( ::Room *r )
 {
     target = r;
     id = room_wrapper_id( r );
+    WrapperBase::setInherits( this, r && r->isInstanced( ) );
     pin( );
 }
 
