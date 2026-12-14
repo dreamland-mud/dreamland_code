@@ -219,7 +219,8 @@ static Body::NameSet body_allowed_off(const Body::Result &r, int size)
         allowed.insert("tail");
     if (has("tentacles") || has("spines") || r.forms.count("dragon") || r.forms.count("blob"))
         allowed.insert("area_attack");
-    if (size >= SIZE_LARGE || hooves || r.forms.count("humanoid"))
+    // Crushing takes body mass: large and up only, whatever the shape.
+    if (size >= SIZE_LARGE)
         allowed.insert("crush");
     allowed.insert("dodge");
     allowed.insert("fast");
@@ -337,6 +338,9 @@ void mob_index_data::resolveBody()
     }
     for (auto &d: in.race.bitsDel[Body::BS_OFF])
         allowed.erase(d);
+    // Race and form bits (quadruped) grant crush by shape: size has the last word.
+    if (getSize() < SIZE_LARGE)
+        allowed.erase("crush");
     offAllowed = (int)MobBody::bits(&::off_flags, allowed);
 
     // Signature bits of the race body stay on whatever the tier picks.
@@ -483,12 +487,18 @@ void mob_index_data::deriveNumbers()
     // Backstab is the thief's: no body, tier or prototype add gives it to
     // anyone else (an off bit alone made bosses knife hoarders and ambushers).
     bool thief = IS_SET(act, ACT_THIEF);
+    // Crush is for large bodies and up: no tier, signature or prototype add
+    // gives it to anything smaller.
+    bool big = getSize() >= SIZE_LARGE;
 
     if (formless) {
-        if (tierOffAdd || (!thief && IS_SET(off_flags, OFF_BACKSTAB))) {
+        if (tierOffAdd || (!thief && IS_SET(off_flags, OFF_BACKSTAB))
+                || (!big && IS_SET(off_flags, OFF_CRUSH))) {
             off_flags |= (int)tierOffAdd;
             if (!thief)
                 REMOVE_BIT(off_flags, OFF_BACKSTAB);
+            if (!big)
+                REMOVE_BIT(off_flags, OFF_CRUSH);
             bodySnapshot[MOBSET_OFF] = (unsigned int)off_flags;
         }
         return;
@@ -501,6 +511,8 @@ void mob_index_data::deriveNumbers()
     enabled &= ~bodyDel[MOBSET_OFF];
     if (!thief)
         enabled &= ~(bitstring_t)OFF_BACKSTAB;
+    if (!big)
+        enabled &= ~(bitstring_t)OFF_CRUSH;
     off_flags = (int)enabled;
     bodySnapshot[MOBSET_OFF] = (unsigned int)off_flags;
 }
