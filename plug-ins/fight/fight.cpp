@@ -781,13 +781,10 @@ static bool staff_offend_hit( Character *ch, Character *victim, int chance )
     if (ch->is_npc( ))
         return false;
 
-    Object *staff = get_eq_char( ch, wear_wield );
-    if (!staff || staff->item_type != ITEM_WEAPON || get_weapon_class( staff ) != WEAPON_STAFF)
+    if (!staff_in_grip( ch ))
         return false;
 
-    if (get_eq_char( ch, wear_shield ) || get_eq_char( ch, wear_hold )
-        || get_eq_char( ch, wear_second_wield ))
-        return false;
+    Object *staff = get_eq_char( ch, wear_wield );
 
     // A trained second weapon owns the free hand; an untrained one (learned 1%,
     // e.g. a ranger just past its level) must not trade the off-end for a 0.6% punch.

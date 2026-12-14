@@ -46,6 +46,10 @@ Skill *  get_weapon_skill( Object *wield );
  * tidy-up. Say why here if you do.
  */
 int get_weapon_class(Object *wield);
+
+/* A staff wielded with the shield, hold and second weapon slots all empty:
+ * held in both hands (staff guard, off-end strike, the 'equipment' label). */
+bool staff_in_grip( Character *ch );
 int get_weapon_attack(Object *wield);
 int get_weapon_dice_number(Object *wield);
 int get_weapon_dice_size(Object *wield);

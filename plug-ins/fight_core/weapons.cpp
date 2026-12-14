@@ -22,6 +22,8 @@
 
 WEARLOC(wield);
 WEARLOC(second_wield);
+WEARLOC(shield);
+WEARLOC(hold);
 
 GSN(none);  GSN(exotic);      GSN(sword);        GSN(dagger);
 GSN(spear); GSN(mace);        GSN(axe);          GSN(flail);
@@ -141,6 +143,16 @@ bitnumber_t get_weapon_for_skill(Skill *skill)
         return -1;
 }
     
+bool staff_in_grip( Character *ch )
+{
+    Object *staff = wear_wield->find( ch );
+
+    if (!staff || staff->item_type != ITEM_WEAPON || get_weapon_class( staff ) != WEAPON_STAFF)
+        return false;
+
+    return !wear_shield->find( ch ) && !wear_hold->find( ch ) && !wear_second_wield->find( ch );
+}
+
 Object * get_wield( Character *ch, bool secondary )
 {
     return secondary ? wear_second_wield->find( ch ) : wear_wield->find( ch );
