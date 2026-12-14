@@ -263,7 +263,8 @@ void extract_dead_player( PCharacter *ch, int flags )
     undig( ch );
     ch->dismount( );
     
-    if (( altar = get_room_instance( ch->getHometown( )->getAltar( ) ) )) {
+    // An altar inside the copy ch died in keeps ch inside.
+    if (( altar = get_room_instance( ch->getHometown( )->getAltar( ), ch->in_room ) )) {
         char_from_room( ch );
         char_to_room( ch, altar );
     }
