@@ -413,6 +413,26 @@ int WieldWearloc::canWear( Character *ch, Object *obj, int flags )
     return RC_WEAR_OK;
 }
 
+/*
+ * A weapon held in both hands says so in 'equipment': the staff grip, or a
+ * two-hander with the off hand free on a body below huge (huge bodies swing it
+ * one-handed). Only the main hand: SecondWieldWearloc inherits this.
+ */
+DLString WieldWearloc::displayLocation(Character *ch, Object *obj, lang_t lang)
+{
+    if (ch && obj && wear_wield->find( ch ) == obj) {
+        bool twoHander = IS_WEAPON_STAT( obj, WEAPON_TWO_HANDS )
+                         && ch->getRace( )->getSize( ) < SIZE_HUGE
+                         && !wear_shield->find( ch ) && !wear_hold->find( ch )
+                         && !wear_second_wield->find( ch );
+
+        if (twoHander || staff_in_grip( ch ))
+            return lmsg( lang, "in both hands", "в обеих руках", "в обох руках" );
+    }
+
+    return DefaultWearlocation::displayLocation( ch, obj, lang );
+}
+
 int WieldWearloc::wear(  Object *obj, int flags )
 {
     int rc;

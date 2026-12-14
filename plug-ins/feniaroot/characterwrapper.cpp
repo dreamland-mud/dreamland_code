@@ -5454,23 +5454,6 @@ static bool ga_defenderClass( Character *ch )
     return n == "warrior" || n == "samurai" || n == "paladin";
 }
 
-// Is the char holding a staff in the grip right now (dreamland_fenia .tmp.combat.staffGrip):
-// a staff-class weapon wielded, shield, hold and second_wield all empty?
-static bool ga_staffGripNow( Character *ch )
-{
-    const char *locs[] = { "shield", "hold", "second_wield" };
-    Wearlocation *wieldLoc = wearlocationManager->findExisting( "wield" );
-    ::Object *wield = wieldLoc ? wieldLoc->find( ch ) : 0;
-    if (wield == 0 || wield->item_type != ITEM_WEAPON || get_weapon_class( wield ) != WEAPON_STAFF)
-        return false;
-    for (int i = 0; i < 3; i++) {
-        Wearlocation *loc = wearlocationManager->findExisting( locs[i] );
-        if (loc != 0 && loc->find( ch ) != 0)
-            return false;
-    }
-    return true;
-}
-
 // The char's own main-hand swings per round: 1 + the extra attacks that fire
 // (fight.cpp next_attack: chance = effective / coef + skill_level_bonus, no usable()
 // gate). extra, when given, gets each extra attack's chance c_k.
@@ -5574,7 +5557,7 @@ static GAOffhand ga_offhandModel( Character *target, const GAWeights &w, ::Objec
     if (wclass == WEAPON_STAFF) {
         double pg = parryChance( weapon_defense_factor( wclass, "parry_with_grip", with ), true );
         om.pGrip = std::max( 0.0, pg - p );
-        if (ga_staffGripNow( target ))
+        if (staff_in_grip( target ))
             om.reachNow = 1.0 - pg;
     }
     Skill *sb = skillManager->findExisting( "shield block" );

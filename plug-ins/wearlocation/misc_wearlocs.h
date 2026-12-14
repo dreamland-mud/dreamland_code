@@ -155,6 +155,7 @@ public:
     virtual bool remove( Object *, int flags );
     virtual int wear( Object *obj, int flags );
     virtual int canWear( Character *ch, Object *obj, int flags );
+    virtual DLString displayLocation(Character *ch, Object *obj, lang_t lang);
 
 private:
     void reportWeaponSkill( Character *ch, Object *obj );
