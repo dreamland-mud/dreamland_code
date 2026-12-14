@@ -112,6 +112,9 @@ NMI_INIT(RoomWrapper, "комната")
 
 RoomWrapper::RoomWrapper( ) : target( NULL )
 {
+    // WrapperBase leaves self unset until setSelf, and setTarget runs first
+    // (pin reads self there).
+    self = 0;
 }
 
 void RoomWrapper::setSelf( Scripting::Object *s )
