@@ -415,6 +415,11 @@ Json::Value CalendarWebPromptListener::jsonWeather( Descriptor *d, Character *ch
     else
         msg += lmsg(lang, ", cold wind", ", холодный ветер", ", холодний вітер");
 
+    // Region first, so a sailor sees which sky this is: "The North: cloudy, ..."
+    const WeatherRegion *region = weather_region_of( ch->in_room );
+    DLString regionName = lmsg(lang, region->nameEn.c_str(), region->nameRu.c_str(), region->nameUa.c_str());
+    msg = regionName.upperFirstCharacter() + ": " + msg;
+
     if (weather_info.sunlight == SUN_LIGHT || weather_info.sunlight == SUN_RISE)
         icon = icon_day;
     else 

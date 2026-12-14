@@ -1134,6 +1134,10 @@ CMDRUN( weather )
                    "Небо %s и дует %s ветер.",
                    "Небо %s і дує %s вітер."),
                sky, wind );
+
+    const WeatherRegion *region = weather_region_of(ch->in_room);
+    ch->pecho( lmsg(lang, "Region: %s.", "Край: %s.", "Край: %s."),
+               lmsg(lang, region->nameEn.c_str(), region->nameRu.c_str(), region->nameUa.c_str()) );
 }
 
 
