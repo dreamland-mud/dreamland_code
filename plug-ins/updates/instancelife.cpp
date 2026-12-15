@@ -85,23 +85,20 @@ static bool instance_rate_ok(PCharacter *owner, bool counted)
 Area * instance_create(AreaIndexData *areaIndex, const std::vector<int> &vnums,
                        PCharacter *owner, const Json::Value &options, InstanceRefusal &refusal)
 {
-    std::vector<Area *> live;
-    instance_list(live);
-
-    if (live.size( ) >= INSTANCE_MAX_TOTAL) {
-        refusal = INSTANCE_CAP_TOTAL;
+    // With "replace" the owner's live copy closes once this one is open, so
+    // it does not count against the cap.
+    Area *replaced = instance_owned_by(owner->getName( ));
+    bool replace = options.isObject( ) && instance_json_on(options["replace"]);
+    if (replaced && !replace) {
+        refusal = INSTANCE_CAP_OWNER;
         return 0;
     }
 
-    // With "replace" the owner's live copy closes once this one is open.
-    Area *replaced = instance_owned_by(owner->getName( ));
-    bool replace = false;
-    if (options.isObject( )) {
-        const Json::Value &rv = options["replace"];
-        replace = rv.isBool( ) ? rv.asBool( ) : (rv.isInt( ) && rv.asInt( ) != 0);
-    }
-    if (replaced && !replace) {
-        refusal = INSTANCE_CAP_OWNER;
+    std::vector<Area *> live;
+    instance_list(live);
+
+    if (live.size( ) - (replaced ? 1 : 0) >= INSTANCE_MAX_TOTAL) {
+        refusal = INSTANCE_CAP_TOTAL;
         return 0;
     }
 
@@ -472,6 +469,11 @@ void instance_leave_pending()
         if (ch->in_room->area == leave.copy)
             continue;
 
+        // A vampire who dug a grave in the copy is still in it: undig puts
+        // him back, and a close digs him out and puts him out for real.
+        if (DIGGED(ch) && ch->was_in_room && ch->was_in_room->area == leave.copy)
+            continue;
+
         // The shell is never freed, so its file name is still there after a close.
         DLString file = leave.copy->pIndexData->area_file->file_name;
         gprog("onInstanceLeave", "Ciss", ch, leave.copy->id, file.c_str( ), leave.why.c_str( ));
@@ -500,6 +502,5 @@ bool instance_skips_resets(Area *area)
     if (area->id == 0)
         return false;
 
-    const Json::Value &info = area->info;
-    return instance_option(info["options"], "respawn") == "none";
+    return instance_option_string(area, "respawn") == "none";
 }

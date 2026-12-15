@@ -96,8 +96,15 @@ bool Movement::moveRecursive( )
     // summon) carry it, a step's actor is the walker.
     JumpMovement *jump = dynamic_cast<JumpMovement *>( this );
     Character *actor = jump ? jump->getActor( ) : ch;
-    if (instance_seals( ch, actor, from_room, to_room )) {
-        ch->pecho( MultiMessage(
+    // A mount carries its rider: the rider is held by the same seal.
+    Character *held = 0;
+    if (instance_seals( ch, actor, from_room, to_room ))
+        held = ch;
+    else if (ch->mount && instance_seals( ch->mount, actor, from_room, to_room ))
+        held = ch->mount;
+
+    if (held) {
+        held->pecho( MultiMessage(
             "There is no way back from here, only forward.",
             "Отсюда нет пути назад, только вперед.",
             "Звідси немає шляху назад, тільки вперед." ) );

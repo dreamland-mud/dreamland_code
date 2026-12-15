@@ -65,14 +65,18 @@ DLString instance_option_string(Area *area, const char *key)
     return value.isString( ) ? DLString(value.asString( )) : DLString::emptyString;
 }
 
-bool instance_option_on(Area *area, const char *key)
+bool instance_json_on(const Json::Value &value)
 {
-    const Json::Value &value = instance_option_value(area, key);
     if (value.isBool( ))
         return value.asBool( );
     if (value.isInt( ))
         return value.asInt( ) != 0;
     return false;
+}
+
+bool instance_option_on(Area *area, const char *key)
+{
+    return instance_json_on(instance_option_value(area, key));
 }
 
 int instance_option_int(Area *area, const char *key)
@@ -83,10 +87,13 @@ int instance_option_int(Area *area, const char *key)
 
 bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to)
 {
-    if (!from || !to || !from->isInstanced( ) || to->area == from->area)
+    if (ch->is_npc( ) || ch->is_immortal( ) || (actor && actor->is_immortal( )))
         return false;
 
-    if (ch->is_npc( ) || ch->is_immortal( ) || (actor && actor->is_immortal( )))
+    if (DIGGED(ch) && ch->was_in_room)
+        from = ch->was_in_room;
+
+    if (!from || !to || !from->isInstanced( ) || to->area == from->area)
         return false;
 
     Area *copy = from->area;
@@ -121,10 +128,11 @@ Area * instance_owned_by(const DLString &name)
 
 bool instance_is_guest(Area *area, const DLString &name)
 {
-    if (name == instance_owner_name(area))
-        return true;
-
     const Json::Value &info = area->info;
+
+    if (name == instance_owner_name(area))
+        return !info.get("ownerOut", false).asBool();
+
     const Json::Value &guests = info["guests"];
     if (guests.isArray())
         for (Json::Value::ArrayIndex i = 0; i < guests.size(); i++)
@@ -138,6 +146,11 @@ bool instance_add_guest(Area *area, const DLString &name)
 {
     if (!instance_live(area))
         return false;
+
+    if (name == instance_owner_name(area)) {
+        area->info.removeMember("ownerOut");
+        return true;
+    }
 
     if (instance_is_guest(area, name))
         return true;
@@ -154,6 +167,11 @@ bool instance_remove_guest(Area *area, const DLString &name)
 {
     if (!instance_live(area))
         return false;
+
+    if (name == instance_owner_name(area)) {
+        area->info["ownerOut"] = true;
+        return true;
+    }
 
     Json::Value &guests = area->info["guests"];
     if (!guests.isArray( ))
@@ -207,13 +225,14 @@ void instance_note_to(Character *ch)
     if (ch->in_room && ch->in_room->area == from.copy)
         return;
 
-    // instance_close stamps "closed" before it puts anyone out.
+    // A close request marks the copy "closing" and lifts the seal at once:
+    // from then on whoever comes out was put out by the close.
     const Json::Value &info = from.copy->info;
     InstanceLeave leave;
     leave.ch = ch;
     leave.charId = from.charId;
     leave.copy = from.copy;
-    leave.why = info.isMember("closed") ? DLString(info.get("closeReason", "imm").asString( )) : DLString("move");
+    leave.why = info.get("closing", false).asBool( ) ? DLString(info.get("closeReason", "imm").asString( )) : DLString("move");
     instanceLeaves.push_back(leave);
 }
 

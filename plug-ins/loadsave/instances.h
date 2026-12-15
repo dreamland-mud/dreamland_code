@@ -40,8 +40,11 @@ const Json::Value & instance_option_value(Area *area, const char *key);
 /** A string option of the copy, or "". */
 DLString instance_option_string(Area *area, const char *key);
 
-/** A yes/no option of the copy: true or a non-zero number (Fenia has no
- *  booleans) is on, anything else off. */
+/** A yes/no value as a script gives it: true or a non-zero number (Fenia
+ *  has no booleans) is on, anything else off. */
+bool instance_json_on(const Json::Value &value);
+
+/** A yes/no option of the copy, read by instance_json_on. */
 bool instance_option_on(Area *area, const char *key);
 
 /** A number option of the copy, or 0. */
@@ -50,7 +53,8 @@ int instance_option_int(Area *area, const char *key);
 /** True when ch may not go from room from to room to: from is in a live copy
  *  opened with "seal" and not unsealed since, to is outside it, ch is a mortal
  *  player and actor (who moves ch; ch itself for a step) is not an immortal.
- *  Death and quit are not moves and pass. */
+ *  A vampire asleep in a grave counts as standing where he dug in. Death and
+ *  quit are not moves and pass. */
 bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to);
 
 /** All live private copies, oldest first. */
@@ -62,16 +66,18 @@ DLString instance_owner_name(Area *area);
 /** The live copy this player owns, or 0. */
 Area * instance_owned_by(const DLString &name);
 
-/** True if this player is the owner of the copy or on its guest list. */
+/** True if this player is the owner of the copy and not struck off, or on
+ *  its guest list. */
 bool instance_is_guest(Area *area, const DLString &name);
 
 /** Puts a player name on the guest list of a live copy. False if the copy is
  *  not live; true if the name is the owner's or already listed. */
 bool instance_add_guest(Area *area, const DLString &name);
 
-/** Takes a player name off the guest list of a live copy, so the door lets
- *  nobody back in under it. The owner stays the owner. False if the copy is
- *  not live. */
+/** Takes a player name off the guest list of a live copy, so nothing lets
+ *  him back in under it. The owner stays the owner of record (ownerOut) but
+ *  is no longer admitted; instance_add_guest admits him again. False if the
+ *  copy is not live. */
 bool instance_remove_guest(Area *area, const DLString &name);
 
 /** A player who stepped out of a private copy into a room outside it. */

@@ -400,7 +400,7 @@ NMI_INVOKE( Root, get_room_index , "(vnum): возвращает комнату 
 // Why the last instanceOpen opened nothing, for .instanceRefusal.
 static DLString lastInstanceRefusal;
 
-NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules); replace = true closes the owner's live copy once this one is open, instead of refusing; seal = true lets no mortal player out to a public room by any move (death and quit still do) until .instanceUnseal; corpses = \"stay\" keeps a player corpse where it fell, and it dies with the copy; keepKeyDoors = true: a reset leaves a door that has a key as the players left it; resetMinutes = N resets the copy every N minutes of wall clock, whoever is inside. Nobody is moved in" )
+NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules); replace = true closes the owner's live copy once this one is open, instead of refusing; seal = true lets no mortal player out to a public room by any move (death and quit still do) until .instanceUnseal; corpses = \"stay\" keeps a player corpse where it fell, and it dies with the copy; keepKeyDoors = true: a reset leaves a door that has a key as the players left it; resetMinutes = N (1 to 10080) resets the copy every N minutes of wall clock, whoever is inside. Nobody is moved in" )
 {
     lastInstanceRefusal = DLString::emptyString;
 
@@ -457,7 +457,7 @@ NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a pr
 
         if (options.isMember( "resetMinutes" )) {
             const Json::Value &v = options["resetMinutes"];
-            if (!v.isNull( ) && (!v.isInt( ) || v.asInt( ) < 1))
+            if (!v.isNull( ) && (!v.isInt( ) || v.asInt( ) < 1 || v.asInt( ) > 10080))
                 throw Scripting::Exception( "instanceOpen: options.resetMinutes is not a number of minutes" );
         }
     }
@@ -514,7 +514,7 @@ NMI_INVOKE( Root, instanceClose, "(id[, reason]): closes live private copy id. N
     return Register( instance_close_request( copy, reason ) );
 }
 
-NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live private copy id, on top of its owner; with add false takes ch off the guest list instead (the owner stays the owner). true if the copy is live" )
+NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live private copy id, on top of its owner; with add false takes ch off the guest list instead (an owner stays the owner of record but is admitted no more). true if the copy is live" )
 {
     if (args.size( ) < 2)
         throw Scripting::NotEnoughArgumentsException( );
