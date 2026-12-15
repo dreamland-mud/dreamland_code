@@ -77,6 +77,7 @@
 #include "dlscheduler.h"
 #include "wiznet.h"
 #include "loadsave.h"
+#include "instances.h"
 #include "weapons.h"
 #include "weapontier.h"
 #include "movetypes.h"
@@ -122,10 +123,14 @@ static int auction_relist_wait( Character *ch )
     return left;
 }
 
+// The room's own Area: a private copy opened with respawn "dungeon" carries
+// the flag on its Area, not on the area index. A vampire asleep in a grave
+// stands where he dug in.
 static bool buyer_can_trade()
 {
-    if (auction->buyer->in_room
-        && IS_SET(auction->buyer->in_room->areaIndex()->area_flag, AREA_DUNGEON))
+    Room *room = instance_stand_room(auction->buyer, auction->buyer->in_room);
+
+    if (room && IS_SET(room->area->area_flag, AREA_DUNGEON))
         return false;
 
     return true;
@@ -312,6 +317,11 @@ void auction_update (void)
             else /* not sold */
             {
                 talk_auction(_("Ставок не получено -- %1$#O1{Y снят%1$Gо||а|ы с аукциона{x."), auction->item);
+                // A bidder the lot cannot reach (inside a dungeon) gets the bet back.
+                if (auction->bet > 0 && auction->buyer != 0) {
+                    auction->buyer->gold += auction->bet;
+                    auction->buyer->pecho(_("Твои деньги возвращены."));
+                }
                 auction_return_lot();
             } /* else */
 
