@@ -912,12 +912,17 @@ static void corpse_sweep_leftovers( Character *ch, Room *corpseRoom, long long m
  * A player who dies inside a private copy wakes at the hometown altar, out in
  * the public world (extract_dead_player). The corpse waits in the copy's exit
  * room, so nobody has to break back in. With no altar, or an altar inside the
- * same copy (the Galeon chapel), both stay in the copy.
+ * same copy (the Galeon chapel), both stay in the copy. A copy opened with
+ * corpses "stay" keeps the corpse where it fell, for the group, and it dies
+ * with the copy.
  * Runs after either corpse maker. Returns the room the corpse is in now.
  */
 static Room * corpse_leave_copy( Character *ch, Room *corpseRoom, long long minId )
 {
     if (ch->is_npc( ) || !corpseRoom || !corpseRoom->isInstanced( ))
+        return corpseRoom;
+
+    if (instance_option_string( corpseRoom->area, "corpses" ) == "stay")
         return corpseRoom;
 
     Room *altar = get_room_instance( ch->getPC( )->getHometown( )->getAltar( ), corpseRoom );

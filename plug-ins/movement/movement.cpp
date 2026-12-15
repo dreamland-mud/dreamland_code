@@ -3,6 +3,7 @@
  * ruffina, 2004
  */
 #include "movement.h"
+#include "jumpmovement.h"
 #include "movetypes.h"
 #include "move_utils.h"
 
@@ -28,6 +29,8 @@
 #include "fight_position.h"
 #include "fight_exception.h"
 #include "loadsave.h"
+#include "instances.h"
+#include "multimessage.h"
 #include "merc.h"
 
 #include "def.h"
@@ -86,6 +89,27 @@ bool Movement::moveRecursive( )
 
     if (!findTargetRoom( ))
         return false;
+
+    // A sealed private copy lets a mortal out only by death, quit or the
+    // script that unseals it. Every kind of move ends up here. A Movement
+    // object holds no actor field of its own: jumps (transfer, recall, gate,
+    // summon) carry it, a step's actor is the walker.
+    JumpMovement *jump = dynamic_cast<JumpMovement *>( this );
+    Character *actor = jump ? jump->getActor( ) : ch;
+    // A mount carries its rider: the rider is held by the same seal.
+    Character *held = 0;
+    if (instance_seals( ch, actor, from_room, to_room ))
+        held = ch;
+    else if (ch->mount && instance_seals( ch->mount, actor, from_room, to_room ))
+        held = ch->mount;
+
+    if (held) {
+        held->pecho( MultiMessage(
+            "There is no way back from here, only forward.",
+            "Отсюда нет пути назад, только вперед.",
+            "Звідси немає шляху назад, тільки вперед." ) );
+        return false;
+    }
 
     // Threshold hook: the destination room may warn the walker and veto the step
     // (impending doom). Walker is still in from_room here; a veto leaves them put.
