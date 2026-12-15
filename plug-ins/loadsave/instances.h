@@ -57,6 +57,10 @@ int instance_option_int(Area *area, const char *key);
  *  quit are not moves and pass. */
 bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to);
 
+/** The room ch counts as standing in when ch stands in room: for a vampire
+ *  asleep in a grave, the room he dug in, else room itself. */
+Room * instance_stand_room(const Character *ch, Room *room);
+
 /** All live private copies, oldest first. */
 void instance_list(std::vector<Area *> &copies);
 

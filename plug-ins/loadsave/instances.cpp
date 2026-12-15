@@ -85,13 +85,20 @@ int instance_option_int(Area *area, const char *key)
     return value.isInt( ) ? value.asInt( ) : 0;
 }
 
+Room * instance_stand_room(const Character *ch, Room *room)
+{
+    if (DIGGED(ch) && ch->was_in_room)
+        return ch->was_in_room;
+
+    return room;
+}
+
 bool instance_seals(const Character *ch, const Character *actor, Room *from, Room *to)
 {
     if (ch->is_npc( ) || ch->is_immortal( ) || (actor && actor->is_immortal( )))
         return false;
 
-    if (DIGGED(ch) && ch->was_in_room)
-        from = ch->was_in_room;
+    from = instance_stand_room(ch, from);
 
     if (!from || !to || !from->isInstanced( ) || to->area == from->area)
         return false;

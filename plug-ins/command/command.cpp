@@ -20,6 +20,7 @@
 
 #include "descriptor.h"
 #include "loadsave.h"
+#include "instances.h"
 #include "merc.h"
 #include "act.h"
 #include "def.h"
@@ -238,9 +239,14 @@ int Command::dispatchOrder( const InterpretArguments &iargs )
     }
 
     // The room's own Area: a private dungeon copy sets the flag there only.
-    if (getExtra().isSet(CMD_NO_DUNGEON) && IS_SET(ch->in_room->area->area_flag, AREA_DUNGEON)) {
-        ch->pecho(_("Эта команда сейчас недоступна."));
-        return RC_DISPATCH_NOT_HERE;
+    // A vampire asleep in a grave stands where he dug in.
+    if (getExtra().isSet(CMD_NO_DUNGEON)) {
+        Room *room = instance_stand_room(ch, ch->in_room);
+
+        if (room && IS_SET(room->area->area_flag, AREA_DUNGEON)) {
+            ch->pecho(_("Эта команда сейчас недоступна."));
+            return RC_DISPATCH_NOT_HERE;
+        }
     }
 
     // Character not in position for command?
