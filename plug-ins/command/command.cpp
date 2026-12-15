@@ -237,7 +237,8 @@ int Command::dispatchOrder( const InterpretArguments &iargs )
         return RC_DISPATCH_GHOST;
     }
 
-    if (getExtra().isSet(CMD_NO_DUNGEON) && IS_SET(ch->in_room->areaIndex()->area_flag, AREA_DUNGEON)) {
+    // The room's own Area: a private dungeon copy sets the flag there only.
+    if (getExtra().isSet(CMD_NO_DUNGEON) && IS_SET(ch->in_room->area->area_flag, AREA_DUNGEON)) {
         ch->pecho(_("Эта команда сейчас недоступна."));
         return RC_DISPATCH_NOT_HERE;
     }

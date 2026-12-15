@@ -66,6 +66,7 @@
 #include "rageoath.h"
 #include "areaquestutils.h"
 #include "material.h"
+#include "auction.h"
 #include "feniaquest.h"
 #include "immunity.h"
 #include "magic.h"
@@ -912,6 +913,13 @@ NMI_SET( CharacterWrapper, password, "пароль" )
     checkTarget( );
     CHK_NPC
     password_set( target->getPC( ), arg.toString( ) );
+}
+
+NMI_GET( CharacterWrapper, auctionBusy, "true while this character has the lot on the auction or the highest bid on it" )
+{
+    checkTarget( );
+    return Register( auction->item != 0
+                     && (auction->seller == target || auction->buyer == target) );
 }
 
 NMI_GET( CharacterWrapper, remort_count, "кол-во ремортов" )

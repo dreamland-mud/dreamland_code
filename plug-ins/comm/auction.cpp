@@ -122,10 +122,12 @@ static int auction_relist_wait( Character *ch )
     return left;
 }
 
+// The room's own Area: a private copy opened with respawn "dungeon" carries
+// the flag on its Area, not on the area index.
 static bool buyer_can_trade()
 {
     if (auction->buyer->in_room
-        && IS_SET(auction->buyer->in_room->areaIndex()->area_flag, AREA_DUNGEON))
+        && IS_SET(auction->buyer->in_room->area->area_flag, AREA_DUNGEON))
         return false;
 
     return true;
