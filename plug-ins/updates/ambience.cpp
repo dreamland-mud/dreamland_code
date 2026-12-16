@@ -4,12 +4,15 @@
  * Once a second each playing connection gets its set of layers (weather,
  * city by day or night, birds or crickets, desert, air, cave, dungeon,
  * stream, sea, underwater, campfire) and its fight music recomputed, and only
- * a change goes out. Any fight plays music/fight. The web client
- * mixes every layer and takes them as one 'ambience' frame; a telnet MSP
- * client has a single music channel, so it gets one !!MUSIC track picked by
- * priority, music first.
+ * a change goes out. An area listed in sound/ambience.json plays its own
+ * track instead of the place layers (Mausoleum: a crypt drone). Any fight
+ * plays music/fight. The web client mixes every layer and takes them as one
+ * 'ambience' frame; a telnet MSP client has a single music channel, so it
+ * gets one !!MUSIC track picked by priority: music, area track, layers.
  */
 #include <map>
+#include <vector>
+#include <algorithm>
 #include <string.h>
 #include <jsoncpp/json/json.h>
 
@@ -19,11 +22,37 @@
 #include "descriptor.h"
 #include "character.h"
 #include "room.h"
+#include "area.h"
+#include "configurable.h"
+#include "logstream.h"
 #include "roomutils.h"
 #include "move_utils.h"
 #include "dreamland.h"
 #include "merc.h"
 #include "def.h"
+
+/* Area file name ("mausoleum.are") -> its own ambient track. */
+static std::map<DLString, DLString> areaTracks;
+
+CONFIGURABLE_LOADED(sound, ambience)
+{
+    std::map<DLString, DLString> tracks;
+    const Json::Value &areas = value["areas"];
+
+    if (areas.isObject( ))
+        for (const auto &file: areas.getMemberNames( )) {
+            // The client plays it on the background bus: refuse a stray
+            // music/ or effect slot, it would loop at the wrong volume.
+            DLString track = areas[file].isString( ) ? areas[file].asString( ) : "";
+            if (track.find( "ambient/" ) != 0) {
+                LogStream::sendError( ) << "sound/ambience: skipping '" << file << "', track '" << track << "' is not ambient/..." << endl;
+                continue;
+            }
+            tracks[file] = track;
+        }
+
+    areaTracks = tracks;
+}
 
 namespace {
 
@@ -107,7 +136,20 @@ struct AmbienceState {
     const char *music;  // track last sent, one of the *_MUSIC constants
     time_t fightUntil;  // fight music holds until then
     unsigned long pass; // last pass that saw this connection eligible
+    DLString area;      // area track last sent, empty for none
 };
+
+/* The room's area track, or empty. Private copies share the prototype's
+ * area index, so every copy of an area plays its track. */
+DLString area_track( Room *room )
+{
+    AreaIndexData *idx = room->areaIndex( );
+    if (!idx || !idx->area_file)
+        return DLString::emptyString;
+
+    std::map<DLString, DLString>::const_iterator t = areaTracks.find( idx->area_file->file_name );
+    return t == areaTracks.end( ) ? DLString::emptyString : t->second;
+}
 
 std::map<Descriptor *, AmbienceState> states;
 unsigned long passCounter = 0;
@@ -124,7 +166,7 @@ bool in_any_fight( Character *ch )
     return false;
 }
 
-int compute_layers( Character *ch )
+int compute_layers( Character *ch, bool areaTrack )
 {
     Room *room = ch->in_room;
     int sector = room->getSectorType( );
@@ -132,6 +174,14 @@ int compute_layers( Character *ch )
     int wind = sector == SECT_FOREST ? LAYER_WIND_FOREST : LAYER_WIND;
     bool day = weather_info.sunlight == SUN_LIGHT || weather_info.sunlight == SUN_RISE;
     int mask = 0;
+
+    // A campfire for a willing rest; magic sleep is not a cosy evening.
+    if ((ch->position == POS_RESTING || ch->position == POS_SLEEPING) && !IS_AFFECTED( ch, AFF_SLEEP ))
+        mask |= LAYER_FIRE;
+
+    // The area's own track is the whole place: no place layers under it.
+    if (areaTrack)
+        return mask;
 
     if (outdoors) {
         int sky = weather_at( room ).sky;
@@ -170,17 +220,16 @@ int compute_layers( Character *ch )
     if (sector == SECT_WATER_NOSWIM && !is_flying( ch ))
         mask |= LAYER_SEA;
 
-    // A campfire for a willing rest; magic sleep is not a cosy evening.
-    if ((ch->position == POS_RESTING || ch->position == POS_SLEEPING) && !IS_AFFECTED( ch, AFF_SLEEP ))
-        mask |= LAYER_FIRE;
-
     return mask;
 }
 
-const char * telnet_track( int mask, const char *music )
+const char * telnet_track( int mask, const char *music, const DLString &area )
 {
     if (*music)
         return music;
+
+    if (!area.empty( ))
+        return area.c_str( );
 
     for (const LayerName &l: telnetOrder)
         if (mask & l.bit)
@@ -189,14 +238,21 @@ const char * telnet_track( int mask, const char *music )
     return "";
 }
 
-void send_web( Descriptor *d, int mask, const char *music )
+void send_web( Descriptor *d, int mask, const char *music, const DLString &area )
 {
     Json::Value frame;
     Json::Value list( Json::arrayValue );
+    std::vector<DLString> names;
 
     for (const LayerName &l: layerNames)
         if (mask & l.bit)
-            list.append( l.name );
+            names.push_back( l.name );
+    if (!area.empty( ))
+        names.push_back( area );
+    std::sort( names.begin( ), names.end( ) );
+
+    for (const DLString &n: names)
+        list.append( n );
 
     frame["command"] = "ambience";
     frame["args"][0] = list;
@@ -204,12 +260,12 @@ void send_web( Descriptor *d, int mask, const char *music )
     d->writeWSCommand( frame );
 }
 
-void send_telnet( Descriptor *d, const AmbienceState &old, int mask, const char *music )
+void send_telnet( Descriptor *d, const AmbienceState &old, int mask, const char *music, const DLString &area )
 {
-    const char *track = telnet_track( mask, music );
+    const char *track = telnet_track( mask, music, area );
 
     // A change among the layers telnet cannot play is no change for it.
-    if (old.mask != MASK_UNKNOWN && strcmp( track, telnet_track( old.mask, old.music ) ) == 0)
+    if (old.mask != MASK_UNKNOWN && strcmp( track, telnet_track( old.mask, old.music, old.area ) ) == 0)
         return;
 
     msp_music( d, track );
@@ -236,7 +292,7 @@ void ambience_update( )
 
         std::map<Descriptor *, AmbienceState>::iterator it = states.find( d );
         if (it == states.end( )) {
-            AmbienceState fresh = { MASK_UNKNOWN, NO_MUSIC, 0, 0 };
+            AmbienceState fresh = { MASK_UNKNOWN, NO_MUSIC, 0, 0, DLString::emptyString };
             it = states.insert( std::make_pair( d, fresh ) ).first;
         }
 
@@ -246,20 +302,22 @@ void ambience_update( )
         if (in_any_fight( ch ))
             st.fightUntil = now + FIGHT_HOLD;
 
-        int mask = compute_layers( ch );
+        DLString area = area_track( ch->in_room );
+        int mask = compute_layers( ch, !area.empty( ) );
         const char *music = now < st.fightUntil ? FIGHT_MUSIC : NO_MUSIC;
 
         // Music always holds one of the constants above, so pointers compare.
-        if (mask == st.mask && music == st.music)
+        if (mask == st.mask && music == st.music && area == st.area)
             continue;
 
         if (d->websock.state == WS_ESTABLISHED)
-            send_web( d, mask, music );
+            send_web( d, mask, music, area );
         else
-            send_telnet( d, st, mask, music );
+            send_telnet( d, st, mask, music, area );
 
         st.mask = mask;
         st.music = music;
+        st.area = area;
     }
 
     // Closed connections, linkless characters and clients that turned MSP
