@@ -421,7 +421,7 @@ COMMAND(ChannelsCommand, "channels")
                      (!IS_SET(ch->comm, COMM_NOAUCTION) ? on : off).c_str( ))
         << endl
         << fmt(ch, "%-14s%s.", _("глухота").getMessage(ch).c_str( ),
-                     (!IS_SET(ch->comm, COMM_DEAF) ? on : off).c_str( ))
+                     (IS_SET(ch->comm, COMM_DEAF) ? on : off).c_str( ))
         << endl
         << fmt(ch, "%-14s%s.", _("тишина").getMessage(ch).c_str( ),
                      (IS_SET(ch->comm, COMM_QUIET) ? on : off).c_str( ))
