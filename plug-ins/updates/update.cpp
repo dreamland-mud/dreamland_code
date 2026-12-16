@@ -760,6 +760,11 @@ void char_update_lostlink()
         if (ch->getPC()->isCoder())
             continue;
 
+        /* A playtest character (attribute "tester") keeps its body over a lost
+         * link, so a private copy run can wait for the tester overnight. */
+        if (ch->getPC()->getAttributes().isAvailable("tester"))
+            continue;
+
         /* A web session that can still be resumed keeps its body: with
          * `lostlink: 0` this sweep runs every pulse and would quit the player
          * out a quarter of a second after their phone suspended the tab,
