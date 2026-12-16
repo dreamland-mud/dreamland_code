@@ -283,6 +283,7 @@ void apply_mob_tier(NPCharacter *mob, int level, int tier)
     m.tier = tier;
     m.formAc = mob->pIndexData->formAcPct / 100.0;
     m.sentient = IS_SET(mob->form, FORM_SENTIENT);
+    m.style = mob->pIndexData->tierStyle;
     m.acts = MobBody::names(&act_flags, (unsigned int)mob->act.getValue());
 
     MobTiers::Centres c = tc.centres(m);
