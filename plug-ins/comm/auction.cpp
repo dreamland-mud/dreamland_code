@@ -316,12 +316,14 @@ void auction_update (void)
             }
             else /* not sold */
             {
-                talk_auction(_("Ставок не получено -- %1$#O1{Y снят%1$Gо||а|ы с аукциона{x."), auction->item);
                 // A bidder the lot cannot reach (inside a dungeon) gets the bet back.
                 if (auction->bet > 0 && auction->buyer != 0) {
+                    talk_auction(_("%1$#O1{Y снят%1$Gо||а|ы с аукциона -- покупатель вне досягаемости{x."), auction->item);
                     auction->buyer->gold += auction->bet;
-                    auction->buyer->pecho(_("Твои деньги возвращены."));
+                    auction->buyer->pecho(_("Аукционер не может до тебя добраться. Твои деньги возвращены."));
                 }
+                else
+                    talk_auction(_("Ставок не получено -- %1$#O1{Y снят%1$Gо||а|ы с аукциона{x."), auction->item);
                 auction_return_lot();
             } /* else */
 
