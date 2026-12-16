@@ -651,8 +651,19 @@ CMDRUNP( auction )
                         msg = fmt(0, _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);                           
                         talk_auction(_("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);
                         // Discord relay in English (%O renders the item's EN short_descr).
-                        send_to_discord_stream(":moneybag: " + fmtLang(LANG_EN,
-                            _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item));
+                        {
+                            DLString discord = fmtLang(LANG_EN,
+                                _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);
+                            // The relays carry the start price too: off-game
+                            // readers decide whether to log in from it.
+                            if (auction->startbet != 0) {
+                                discord += " " + fmtLang(LANG_EN,
+                                    _("Начальная цена: %1$d золот%1$Iая|ые|ых монет%1$Iа|ы|{x."), auction->startbet);
+                                msg += " " + fmt(0,
+                                    _("Начальная цена: %1$d золот%1$Iая|ые|ых монет%1$Iа|ы|{x."), auction->startbet);
+                            }
+                            send_to_discord_stream(":moneybag: " + discord);
+                        }
                         send_telegram(msg);
 
                         if (auction->startbet == 0)
