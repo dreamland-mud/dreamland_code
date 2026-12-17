@@ -361,10 +361,14 @@ int xp_compute(PCharacter* gch, Character* victim, int npccount, int pccount, Ch
 
         if ((sameAlignKills % 100) == 99)
         {
-            gch->pecho(_("На твоем счету {%2$s%1$d{x труп%1$I|а|ов {%2$s%3$s{x персонажей."), 
-                sameAlignKills,
-                IS_GOOD(gch) ? "Y" : IS_NEUTRAL(gch) ? "W" : IS_EVIL(gch) ? "r" : "w",
-                IS_GOOD(gch) ? "хороших" : IS_NEUTRAL(gch) ? "нейтральных" : IS_EVIL(gch) ? "злых" : "");
+            // One whole catalog line per alignment: a word passed as an
+            // argument is never translated.
+            if (IS_GOOD(gch))
+                gch->pecho(_("На твоем счету {Y%1$d{x труп%1$I|а|ов {Yхороших{x персонажей."), sameAlignKills);
+            else if (IS_EVIL(gch))
+                gch->pecho(_("На твоем счету {r%1$d{x труп%1$I|а|ов {rзлых{x персонажей."), sameAlignKills);
+            else
+                gch->pecho(_("На твоем счету {W%1$d{x труп%1$I|а|ов {Wнейтральных{x персонажей."), sameAlignKills);
 
             if (gch->perm_stat[STAT_CHA] > 3 && IS_GOOD(gch))
             {

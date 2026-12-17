@@ -674,23 +674,6 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
         return;
     } 
    
-    // Newbies are exempt from the charisma refusal: a first-life character still
-    // learning the questor should never be turned away over low обаяние (Trello
-    // 398). The gate resumes once they stop being a newbie -- past first remort
-    // or 50 wins, exactly when the stat starts mattering.
-    if (client->getQuestPoints() > 0 && !Player::isNewbie(client)) {
-        int cha = client->getCurrStat( STAT_CHA );
-
-        if (cha < 20 && number_percent( ) < (20 - cha) * 5) {
-            tell_raw( client, ch, _("Знаешь, что-то душа не лежит давать тебе задание.") );
-            delay_noquest(attr, client);        
-            tell_fmt( _("Приходи через {Y%3$d{G мину%3$Iту|ты|т."), client, ch, attr->getTime() );
-            hint_fmt(client, _("Квестор может отказаться выдавать тебе задание, если у тебя слишком низкое {hhобаяние{x."));
-            hint_fmt(client, _("Обаяние, как и другие параметры, можно поднять вещами или {hh1353тренировками{x."));
-            return;
-        }
-    }
-  
     if (arg.empty() || arg_is_list(arg)) {
         QuestList quests = QuestManager::getThis()->list(client);
         if (quests.empty()) {
@@ -728,6 +711,24 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
         return;
     }
 
+    // Charisma refusal: only when a quest is taken, the list is free to
+    // browse. Newbies are exempt from the charisma refusal: a first-life character still
+    // learning the questor should never be turned away over low обаяние (Trello
+    // 398). The gate resumes once they stop being a newbie -- past first remort
+    // or 50 wins, exactly when the stat starts mattering.
+    if (client->getQuestPoints() > 0 && !Player::isNewbie(client)) {
+        int cha = client->getCurrStat( STAT_CHA );
+
+        if (cha < 20 && number_percent( ) < (20 - cha) * 5) {
+            tell_raw( client, ch, _("Знаешь, что-то душа не лежит давать тебе задание.") );
+            delay_noquest(attr, client);        
+            tell_fmt( _("Приходи через {Y%3$d{G мину%3$Iту|ты|т."), client, ch, attr->getTime() );
+            hint_fmt(client, _("Квестор может отказаться выдавать тебе задание, если у тебя слишком низкое {hhобаяние{x."));
+            hint_fmt(client, _("Обаяние, как и другие параметры, можно поднять вещами или {hh1353тренировками{x."));
+            return;
+        }
+    }
+  
     if (arg_is_strict(arg, "any")) {
         try {
             QuestManager::getThis( )->generate( client, ch );
