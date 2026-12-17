@@ -196,6 +196,24 @@ static bool obj_permanently_owned( Object *obj )
     return obj->timer <= 0 && !obj->getOwner( ).empty( );
 }
 
+// Items that never sink in deep water: hover (they keep their own long descr
+// on water) and prototypes with props.swim.never_sinks. Mirrors
+// .tmp.object.canSink on the Fenia side, which handles the drop.
+static bool obj_never_sinks( Object *obj )
+{
+    if (IS_SET( obj->extra_flags, ITEM_HOVER ))
+        return true;
+
+    const Json::Value &props = obj->pIndexData->props;
+    if (!props.isObject( ) || !props.isMember( "swim" ))
+        return false;
+
+    const Json::Value &swim = props["swim"];
+    return swim.isObject( ) && swim.isMember( "never_sinks" )
+        && swim["never_sinks"].isConvertibleTo( Json::booleanValue )
+        && swim["never_sinks"].asBool( );
+}
+
 void room_to_save( Room * room )
 {
     if ( room == 0 )
@@ -994,6 +1012,9 @@ void water_float_update( )
             continue;
 
         if (obj_permanently_owned( obj ))
+            continue;
+
+        if (obj_never_sinks( obj ))
             continue;
 
         // Don't drown items that reset in this location.
