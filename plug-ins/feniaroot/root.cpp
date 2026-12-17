@@ -2471,7 +2471,7 @@ NMI_INVOKE(Root, randomWeaponTier, "(bestTier[, legendaryPerMille]): случа�
     return Register(random_weapon_tier(bestTier, legendaryPerMille));
 }
 
-NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс или религия (бог клада из сна), по нему названа легендарка с сигнатурой; true если удалось")
+NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss, top]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс или религия (бог клада из сна), по нему названа легендарка с сигнатурой (null -- без имени); top true -- бюджет по верху окна (награда); true если удалось")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
@@ -2501,9 +2501,10 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
             if (!sigGod)
                 throw Scripting::Exception("Unknown religion for the signature.");
         }
-        else
+        else if (r.type != Register::NONE)
             sigBoss = argnum2character(args, 8);
     }
+    bool top = args.size() > 8 && argnum2boolean(args, 9);
 
     if (!armor_item_type_ok(obj->item_type))
         throw Scripting::Exception("Item is not armor, jewelry, clothing or treasure for randomize.");
@@ -2518,6 +2519,7 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
                 .signature(sigDamtype, sigSpells)
                 .signatureBoss(sigBoss)
                 .signatureGod(sigGod)
+                .topRoll(top)
                 .run();
 
     return Register(ok);
