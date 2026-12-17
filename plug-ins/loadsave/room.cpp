@@ -151,8 +151,14 @@ void Room::affectModify( Affect *paf, bool fAdd )
 
     case APPLY_NONE:
         break;
-        
-    case APPLY_HEAL_GAIN:        mod_heal_rate += mod;                break;
+
+    // Rooms have no hit or mana. The Fenia deforestation affect keeps its
+    // tree counts in these two slots, so they are data, not an error.
+    case APPLY_HIT:
+    case APPLY_MANA:
+        break;
+
+    case APPLY_HEAL_GAIN:       mod_heal_rate += mod;                break;
     case APPLY_MANA_GAIN:        mod_mana_rate += mod;                break;
 
     case APPLY_SECTOR_TYPE:
