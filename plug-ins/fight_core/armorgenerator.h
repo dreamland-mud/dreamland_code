@@ -235,6 +235,9 @@ public:
         this->forcedSpec = forcedSpec;
         return *this;
     }
+    /** A reward rolled at the top of its window: the window's top is the
+     *  target and the roll gets a craft's tries to reach it. */
+    ArmorGenerator & topRoll(bool top) { this->top = top; return *this; }
     /** Measure rolls to scale the stats with, when the caller counts them its own way. */
     ArmorGenerator & measureRolls(int rolls) { this->rollsOverride = rolls; return *this; }
     /** Leave out the affixes marked "magic" (spellbane-refused): a battlerager crafted it. */
@@ -288,6 +291,7 @@ private:
     DLString wornBuff;
     Json::Value procs;
     bool keepName;
+    bool top;
     int craftMin, craftMax;
     DLString forcedSpec;
 };
