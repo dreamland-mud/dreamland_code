@@ -15,6 +15,11 @@ public:
     
     void hit( );
 
+    /** The next hit( ) skips the to-hit roll and lands. hit( ) clears it on
+     *  entry, so a blow struck from inside that hit rolls as usual. A static
+     *  keeps the class layout that groups and cards subclass. */
+    static bool landNext;
+
     virtual bool wakesSleepingVictim( ) const { return false; }
 
     virtual void init( ) = 0;

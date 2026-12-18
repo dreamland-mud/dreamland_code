@@ -54,8 +54,13 @@ OneHit::OneHit( Character *ch, Character *victim )
     critical = false;
 }
 
+bool OneHit::landNext = false;
+
 void OneHit::hit( )
 {
+    bool sure = landNext;
+    landNext = false;
+
     if (!canHit( ))
         return;
     
@@ -68,12 +73,12 @@ void OneHit::hit( )
     if (to_hit_model( ) == 1) {
         calcAccuracy( );
         calcEvasion( );
-        landed = rollToHit( );
+        landed = sure || rollToHit( );
     }
     else {
         calcTHAC0( );
         calcArmorClass( );
-        landed = diceroll( );
+        landed = sure || diceroll( );
     }
 
     if (!landed) {
