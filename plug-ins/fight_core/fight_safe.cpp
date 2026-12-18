@@ -110,6 +110,22 @@ bool groupmate_attack_held( Character *ch, Character *victim )
     return true;
 }
 
+/*
+ * Lets ch's next attack on groupmate victim through without the warning,
+ * for this second only: an attack the player did not choose (bloodlust).
+ */
+void groupmate_attack_confirm( Character *ch, Character *victim )
+{
+    if (!ch || !victim || ch->is_npc( ))
+        return;
+
+    GroupmateWarning &w = groupmateWarnings[ch->getID( )];
+    w.victim = victim->getID( );
+    w.serial = -1;
+    w.warnedAt = 0;
+    w.confirmedUntil = dreamland->getCurrentTime( );
+}
+
 bool is_safe_attack( Character *ch, Character *victim )
 {
     return is_safe( ch, victim ) || groupmate_attack_held( ch, victim );
