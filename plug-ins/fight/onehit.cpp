@@ -422,6 +422,18 @@ void OneHit::acApplyBlindFighting( )
         else
             victim_ac -= 4;
     }
+
+    // The mirror: a victim who can't see its attacker defends worse. A
+    // sleeper's position bonus already covers not seeing.
+    if ( IS_AWAKE(victim) && !victim->can_see( ch ) )
+    {
+        if (number_percent() < gsn_blind_fighting->getEffective( victim ))
+        {
+            gsn_blind_fighting->improve( victim, true, ch );
+        }
+        else
+            victim_ac += 4;
+    }
 }
 
 void OneHit::acApplyPosition( )
@@ -484,6 +496,15 @@ void OneHit::calcEvasion( )
             gsn_blind_fighting->improve( ch, true, victim );
         else
             evasion *= cfg.blind_factor;
+    }
+
+    // The mirror: a victim who can't see its attacker evades worse. A
+    // sleeper's evasion is already halved for position.
+    if (IS_AWAKE(victim) && !victim->can_see( ch )) {
+        if (number_percent( ) < gsn_blind_fighting->getEffective( victim ))
+            gsn_blind_fighting->improve( victim, true, ch );
+        else
+            evasion /= cfg.blind_factor;
     }
 }
 
