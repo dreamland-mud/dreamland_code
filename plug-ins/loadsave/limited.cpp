@@ -68,6 +68,13 @@ void limit_count_on_boot( OBJ_INDEX_DATA *pObjIndex, time_t ts, const DLString &
 // are going to be destroyed, but only once.
 static bool item_is_home(Object *obj)
 {
+    // Parked out of play (a dungeon run box, a parked pet's gear): the
+    // 'limitHold' property on the item or any container holding it pauses
+    // ground decay. Real expiry (limit_purge) still applies.
+    for (Object *o = obj; o; o = o->in_obj)
+        if (!o->getProperty("limitHold").empty())
+            return true;
+
     // Don't touch items no one can touch, e.g. roaming portal.
     if (!IS_SET(obj->wear_flags, ITEM_TAKE))
         return true;
