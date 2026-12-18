@@ -531,7 +531,30 @@ NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live priv
     return Register( instance_add_guest( copy, guest->getName( ) ) );
 }
 
-NMI_INVOKE( Root, instanceUnseal, "(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
+NMI_INVOKE( Root, instanceHold, "(id, ch, until): player ch left live private copy id in the middle of a run (quit) and may come back: the copy is not closed as empty before unix time until. One hold per player, the last call wins; until 0 (or a time already past) drops ch's hold. .instanceInfo lists them as holds (Map name: until). true if the copy is live" )
+{
+    if (args.size( ) < 3)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    PCharacter *pch = argnum2player( args, 2 );
+    Json::Int64 until = argnum2number( args, 3 );
+    if (!copy)
+        return Register( false );
+
+    if (until <= (Json::Int64)dreamland->getCurrentTime( )) {
+        if (copy->info.isMember("holds") && copy->info["holds"].isObject( ))
+            copy->info["holds"].removeMember( pch->getName( ) );
+        return Register( true );
+    }
+
+    if (!copy->info["holds"].isObject( ))
+        copy->info["holds"] = Json::Value(Json::objectValue);
+    copy->info["holds"][pch->getName( )] = until;
+    return Register( true );
+}
+
+NMI_INVOKE( Root, instanceUnseal,"(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
 {
     Area *copy = instance_find( argnum2number( args, 1 ) );
     if (!copy)
