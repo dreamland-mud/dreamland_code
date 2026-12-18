@@ -1012,6 +1012,22 @@ void one_hit_attack( Character *ch, Character *victim, int attack, bool secondar
     }
 }
 
+// One weapon blow that skips the to-hit roll (attack 0: the weapon's own).
+// Defenses, immunity and armor still apply.
+void one_hit_sure( Character *ch, Character *victim, int attack, bool secondary )
+{
+    try {
+        UndefinedOneHit hit( ch, victim, secondary );
+        if (attack > 0)
+            hit.setAttack( attack );
+        OneHit::landNext = true;
+        hit.hit( );
+    }
+    catch (const VictimDeathException& e) {
+    }
+    OneHit::landNext = false;
+}
+
 void one_hit( Character *ch, Character *victim, bool secondary, string command )
 {
     try {

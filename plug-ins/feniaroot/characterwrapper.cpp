@@ -3409,21 +3409,26 @@ NMI_INVOKE( CharacterWrapper, extra_attacks, "(): бросить second..fifth a
     return Register( ::roll_extra_attacks(target) );
 }
 
-NMI_INVOKE( CharacterWrapper, one_hit, "(vict[, attack[, secondary]]): нанести vict один удар оружием; attack (имя из .tables.weapon_flags, \"\" -- атака самого оружия) меняет тип атаки этого удара, урон, точность и защиты как у обычного удара; secondary true -- удар вторым оружием" )
+NMI_INVOKE( CharacterWrapper, one_hit, "(vict[, attack[, secondary[, sure]]]): нанести vict один удар оружием; attack (имя из .tables.weapon_flags, \"\" -- атака самого оружия) меняет тип атаки этого удара, урон, точность и защиты как у обычного удара; secondary true -- удар вторым оружием; sure true -- удар без броска на попадание (защиты, иммунитеты и броня работают)" )
 {
     checkTarget();
     Character *victim = argnum2character(args, 1);
     bool secondary = args.size() > 2 ? argnum2boolean(args, 3) : false;
+    bool sure = args.size() > 3 ? argnum2boolean(args, 4) : false;
+    int attack = 0;
 
     if (args.size() > 1 && !argnum(args, 2).toString().empty()) {
-        int attack = argnum2flag(args, 2, weapon_flags);
+        attack = argnum2flag(args, 2, weapon_flags);
         if (attack <= 0 || attack >= weapon_flags.size)
             throw Scripting::Exception(argnum(args, 2).toString() + ": attack does not exist.");
-        ::one_hit_attack(target, victim, attack, secondary);
-        return Register();
     }
 
-    ::one_hit(target, victim, secondary);
+    if (sure)
+        ::one_hit_sure(target, victim, attack, secondary);
+    else if (attack > 0)
+        ::one_hit_attack(target, victim, attack, secondary);
+    else
+        ::one_hit(target, victim, secondary);
     return Register();
 }
 

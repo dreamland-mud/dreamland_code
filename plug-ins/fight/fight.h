@@ -37,6 +37,7 @@ void        one_hit_nocatch( Character *ch, Character* victim, bool secondary = 
 /* One primary-hand swing as attack (weapon_flags value): weapon dice, procs,
  * hit roll and defenses as usual, only the attack type and its noun differ. */
 void        one_hit_attack( Character *ch, Character* victim, int attack, bool secondary = false );
+void        one_hit_sure( Character *ch, Character* victim, int attack, bool secondary = false );
 bool        damage( Character *ch, Character *victim, int dam, int sn, int dam_type, bool show, bitstring_t dam_flag);
 bool        damage_nocatch( Character *ch, Character *victim, int dam, int sn, int dam_type, bool show, bitstring_t dam_flag);
 bool        damage( Affect *paf, Character *victim, int dam, int sn, int dam_type, bool show, bitstring_t dam_flag);
