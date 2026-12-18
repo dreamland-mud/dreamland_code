@@ -585,6 +585,11 @@ static void account_switch(PCharacter *ch, DLString &args)
     // Mirrors quit.cpp order. resume_token_clear: this char leaves the descriptor for
     // good, so a stale web tab can never resume it. After this block ch is invalid --
     // never touch it again; use d/alt/altName/id.
+    // Out of a grave and off a mount first, as quit does: the leave-world
+    // hook must see the room the character stands in.
+    undig(ch);
+    ch->dismount();
+
     // Same leave-world hook as quit, before the save (pet pack, follower gear).
     gprog("onLeaveWorld", "Cs", (Character *)ch, "switch");
     rot_items_on_quit(ch);

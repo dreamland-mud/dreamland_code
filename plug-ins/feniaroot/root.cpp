@@ -485,7 +485,7 @@ NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in private 
     return wrap( r->second );
 }
 
-NMI_INVOKE( Root, instanceInfo, "(id): Map about private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, lastReset, options, emptyTicks, unsealed, closing and closeReason once it is closing, and id, area (file name), rooms, players, age (area ticks since its last reset). Answers for a closing copy too, until it is closed (onInstanceClose)" )
+NMI_INVOKE( Root, instanceInfo, "(id): Map about private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, lastReset, options, emptyTicks, holds (Map player name: unix time, see .instanceHold), unsealed, closing and closeReason once it is closing, and id, area (file name), rooms, players, age (area ticks since its last reset). Answers for a closing copy too, until it is closed (onInstanceClose)" )
 {
     Area *copy = instance_find_listed( argnum2number( args, 1 ) );
     if (!copy)
@@ -531,30 +531,34 @@ NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live priv
     return Register( instance_add_guest( copy, guest->getName( ) ) );
 }
 
-NMI_INVOKE( Root, instanceHold, "(id, ch, until): player ch left live private copy id in the middle of a run (quit) and may come back: the copy is not closed as empty before unix time until. One hold per player, the last call wins; until 0 (or a time already past) drops ch's hold. .instanceInfo lists them as holds (Map name: until). true if the copy is live" )
+NMI_INVOKE( Root, instanceHold, "(id, ch, until): player ch (or a player name: a deleted character) left live private copy id in the middle of a run (quit) and may come back: the copy is not closed as empty before unix time until. One hold per player, the last call wins; until 0 (or a time already past) drops the hold. .instanceInfo lists them as holds (Map name: until). true if the copy is live" )
 {
     if (args.size( ) < 3)
         throw Scripting::NotEnoughArgumentsException( );
 
     Area *copy = instance_find( argnum2number( args, 1 ) );
-    PCharacter *pch = argnum2player( args, 2 );
+    DLString name;
+    if (argnum( args, 2 ).type == Register::STRING)
+        name = argnum2string( args, 2 );
+    else
+        name = argnum2player( args, 2 )->getName( );
     Json::Int64 until = argnum2number( args, 3 );
-    if (!copy)
+    if (!copy || name.empty( ))
         return Register( false );
 
     if (until <= (Json::Int64)dreamland->getCurrentTime( )) {
         if (copy->info.isMember("holds") && copy->info["holds"].isObject( ))
-            copy->info["holds"].removeMember( pch->getName( ) );
+            copy->info["holds"].removeMember( name );
         return Register( true );
     }
 
     if (!copy->info["holds"].isObject( ))
         copy->info["holds"] = Json::Value(Json::objectValue);
-    copy->info["holds"][pch->getName( )] = until;
+    copy->info["holds"][name] = until;
     return Register( true );
 }
 
-NMI_INVOKE( Root, instanceUnseal,"(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
+NMI_INVOKE( Root, instanceUnseal, "(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
 {
     Area *copy = instance_find( argnum2number( args, 1 ) );
     if (!copy)
