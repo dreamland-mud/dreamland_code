@@ -360,12 +360,23 @@ void instance_close(Area *copy, const DLString &reason)
                              << mobs << " mobs and " << items << " items destroyed" << endl;
 }
 
-/** Somebody still holds the copy: a mortal, an immortal, or a vampire asleep
- *  in a grave dug in one of its rooms. */
+/** Somebody still holds the copy: a mortal, an immortal, a vampire asleep
+ *  in a grave dug in one of its rooms, or a player who quit in the middle
+ *  of a run and may still log back in (.instanceHold). */
 static bool instance_occupied(Area *copy)
 {
     if (copy->nplayer > 0)
         return true;
+
+    if (copy->info.isMember("holds")) {
+        const Json::Value &holds = copy->info["holds"];
+        Json::Int64 now = (Json::Int64)dreamland->getCurrentTime( );
+
+        if (holds.isObject( ))
+            for (auto h = holds.begin( ); h != holds.end( ); ++h)
+                if (h->isIntegral( ) && h->asInt64( ) > now)
+                    return true;
+    }
 
     std::set<Room *> rooms;
     for (auto &r: copy->rooms) {
