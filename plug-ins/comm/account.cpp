@@ -202,8 +202,9 @@ static void account_status(PCharacter *ch)
 
     ch->pecho(_("Аккаунт {W%1$s{x."), AccountManager::titleOf(id).c_str());
 
-    // The account id, shown so a Ko-fi payer can put it in the Ko-fi message.
-    ch->pecho(_("Код для Ko-fi: {W%1$s{x -- впиши его в сообщение к платежу на Ko-fi."), id.c_str());
+    // The account id, shown so a Ko-fi payer can put it in the Ko-fi message, or
+    // hand it to a friend abroad who gifts the support.
+    ch->pecho(_("Код для Ko-fi: {W%1$s{x -- впиши его в сообщение к платежу на Ko-fi или дай другу, который хочет подарить тебе поддержку ({hh5273подробнее{x)."), id.c_str());
 
     time_t supporter = AccountManager::supporterUntil(id);
     if (supporter > dreamland->getCurrentTime())
