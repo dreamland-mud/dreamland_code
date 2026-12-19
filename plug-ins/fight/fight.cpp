@@ -136,6 +136,7 @@ PROF(anti_paladin);
 PROF(ninja);
 PROF(ranger);
 PROF(samurai);
+PROF(thief);
 
 bool rprog_dive(Character *wch, int danger);
 
@@ -740,6 +741,7 @@ const struct second_weapon_t second_weapon_table [] = {
 { prof_ninja,       { 90, 45,  45, 90, 60, 18,  18, 18, 18, 18,  18, 18, 18, 18,  60 } }, 
 { prof_ranger,      { 60, 45,  40, 90, 90, 18,  18, 18, 60, 18,  18, 60, 18, 18,  90 } },
 { prof_samurai,     { 90, 45,  90, 60, 18, 18,  18, 18, 18, 18,  18, 18, 18, 18,  18 } },
+{ prof_thief,       { 18, 18,  18, 75, 18, 18,  18, 18, 18, 18,  18, 18, 18, 18,  18 } },
 { prof_none,        { 0,                                                    } },
 };
 
