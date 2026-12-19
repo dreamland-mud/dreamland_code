@@ -6372,9 +6372,8 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 }
 
 // Strike clause, every char with a weapon strike (item_value.json shared.strikes). A
-// strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit and
-// CircleOneHit calcDamage), so it carries (slevel / div + 1) plain hits of damroll and
-// dice. Counted per round: an opener ("fight") once per fight at its effective%, over
+// strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit
+// calcDamage), so it carries (slevel / div + 1) plain hits of damroll and dice. Counted per round: an opener ("fight") once per fight at its effective%, over
 // grant_skill.fight_rounds; backstab's off-hand follow-up ("dual") after a landed opener
 // at its own chance; circle ("round") once per lag, x not_tanking x active_use, the
 // knobs the granted circle uses. Over the char's own main-hand swings, that is what a
