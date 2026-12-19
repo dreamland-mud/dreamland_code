@@ -59,10 +59,14 @@ static DLString instance_option(const Json::Value &options, const char *key)
     return value.isString( ) ? DLString(value.asString( )) : DLString::emptyString;
 }
 
-/** True when owner may open one more counted copy now. Drops stale times. */
+/** True when owner may open one more counted copy now. Drops stale times.
+ *  Immortals and test characters (attribute inst_tester) are not capped. */
 static bool instance_rate_ok(PCharacter *owner, bool counted)
 {
     if (!counted || owner->is_immortal( ))
+        return true;
+
+    if (owner->getAttributes( ).isAvailable( "inst_tester" ))
         return true;
 
     std::map<DLString, std::deque<time_t> >::iterator o = instanceOpens.find(owner->getName( ));
