@@ -428,6 +428,26 @@ Object * fenia_quest_scroll( PCharacter *client )
     return scroll;
 }
 
+/** The questor's turn-in for a quest some other mob gave (a Guild fixer):
+ *  a throwaway Questor, never attached to giver, speaks with giver's mouth.
+ *  Installed as quest_complete_hook / quest_cancel_hook. */
+void fenia_quest_complete( PCharacter *client, NPCharacter *giver, const DLString &args )
+{
+    Questor::Pointer teller( NEW );
+    DLString arg = args;
+
+    teller->setChar( giver );
+    teller->doComplete( client, arg );
+}
+
+void fenia_quest_cancel( PCharacter *client, NPCharacter *giver, const DLString &args )
+{
+    Questor::Pointer teller( NEW );
+
+    teller->setChar( giver );
+    teller->doCancel( client );
+}
+
 void Questor::rewardScroll( PCharacter *client )
 {
     ostringstream report;

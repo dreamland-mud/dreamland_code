@@ -14,13 +14,18 @@
 #include "questmaster.h"
 #include "questor.h"
 #include "questscrollhook.h"
+#include "questturninhook.h"
 #include "questtypesplugin.h"
 
 class Object;
 class PCharacter;
+class NPCharacter;
 Object * fenia_quest_scroll( PCharacter *client );
+void fenia_quest_complete( PCharacter *client, NPCharacter *giver, const DLString &args );
+void fenia_quest_cancel( PCharacter *client, NPCharacter *giver, const DLString &args );
 
-/** Plugs the skill scroll into quest_core while this library is loaded. */
+/** Plugs the skill scroll and the turn-in for other givers into quest_core
+ *  while this library is loaded. */
 class QuestScrollHookPlugin : public Plugin {
 public:
     typedef ::Pointer<QuestScrollHookPlugin> Pointer;
@@ -28,11 +33,15 @@ public:
     virtual void initialization( )
     {
         quest_scroll_hook = &fenia_quest_scroll;
+        quest_complete_hook = &fenia_quest_complete;
+        quest_cancel_hook = &fenia_quest_cancel;
     }
 
     virtual void destruction( )
     {
         quest_scroll_hook = 0;
+        quest_complete_hook = 0;
+        quest_cancel_hook = 0;
     }
 };
 

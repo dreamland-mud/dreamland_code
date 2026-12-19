@@ -4,6 +4,7 @@
  */
 
 #include "questscrollhook.h"
+#include "questturninhook.h"
 #include <sstream>
 
 #include "dbio.h"
@@ -254,3 +255,9 @@ Object * quest_scroll_create( PCharacter *ch )
         return 0;
     return quest_scroll_hook( ch );
 }
+
+/*--------------------------------------------------------------------------
+ * Questor's turn-in and cancel for other givers (questturninhook.h)
+ *-------------------------------------------------------------------------*/
+QuestTurnInHook quest_complete_hook = 0;
+QuestTurnInHook quest_cancel_hook = 0;
