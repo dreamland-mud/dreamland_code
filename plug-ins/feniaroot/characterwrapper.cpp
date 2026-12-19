@@ -5689,7 +5689,7 @@ enum {
     GK_SPELLCRAFT,  // spell craft: casts at full level, giving back the class penalty
     GK_WEAPON,      // a weapon proficiency: priced jointly for the whole item
     GK_PET,         // a summon or a charm: a fighting follower
-    GK_CIRCLE,      // circle: a skill hit with a pierce weapon while nobody hits you
+    GK_CIRCLE,      // circle: a skill hit with a pierce weapon, half odds when watched
     GK_AMBUSH,      // ambush: worth something only with camouflage
     GK_XP,          // leadership: group xp, nothing at the max level
 };
@@ -5782,6 +5782,14 @@ static const GAGrantDef * ga_grantDef( const DLString &skill )
 static double ga_gk( const char *key, double def, int idx = -1 )
 {
     return item_value( "grant_skill", key, def, idx );
+}
+
+// Circle's odds over a fight (skillcommand/circle odds): full on a victim that fights
+// someone else (not_tanking), circle_watched of full on one that fights the thief.
+static double ga_circleShare( )
+{
+    double nt = ga_gk( "not_tanking", 0.2 );
+    return nt + (1 - nt) * ga_gk( "circle_watched", 0.5 );
 }
 
 // grant_skill.<table>.<skill> (nuke_cond, buff_uptime, ...), else the compiled default.
@@ -6375,7 +6383,7 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 // strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit
 // calcDamage), so it carries (slevel / div + 1) plain hits of damroll and dice. Counted per round: an opener ("fight") once per fight at its effective%, over
 // grant_skill.fight_rounds; backstab's off-hand follow-up ("dual") after a landed opener
-// at its own chance; circle ("round") once per lag, x not_tanking x active_use, the
+// at its own chance; circle ("round") once per lag, x ga_circleShare x active_use, the
 // knobs the granted circle uses. Over the char's own main-hand swings, that is what a
 // point of damroll or of the dice gains on top of a plain swing. Kept out of w.dr and
 // w.weaponWeight: those also price plain extra swings.
@@ -6420,7 +6428,7 @@ static void ga_strikeSetup( Character *target, GAWeights &w )
         double count;
         if (per == "round") {
             count = (double)pulse / std::max( 1, sk->getBeats( target ) ) * eff / 100.0
-                    * ga_gk( "not_tanking", 0.2 ) * ga_gk( "active_use", 0.5 );
+                    * ga_circleShare( ) * ga_gk( "active_use", 0.5 );
         }
         else if (per == "dual") {
             // backstab/run tryDual: chance = skill level - char level + effective x 0.8,
@@ -6736,8 +6744,8 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
             break;
         }
         case GK_CIRCLE: {
-            // class_thief.cpp circle: a pierce or dagger weapon, nobody hitting you;
-            // (slevel/40 + 1) x (dice + damroll) + slevel, effective% to land, one per lag.
+            // skillcommand/circle: a pierce or dagger weapon, full odds unwatched, half
+            // watched (ga_circleShare); (slevel/40 + 1) x (dice + damroll) + slevel, one per lag.
             // The 40 is the strike clause's (shared.strikes.circle.div).
             double dice = target != 0 ? std::max( 0.0, swing ) / std::max( 1.0, w.weaponWeight )
                                       : 0.0;
@@ -6754,7 +6762,7 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
             double hit = (lvl / ga_strikeDiv( "circle", 40 ) + 1) * (dice + damroll) + lvl;
             double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
             pve = item_combat_points( rate * pct / 100.0 * hit
-                                      * ga_gk( "not_tanking", 0.2 ) * activeUse, 0, lvl, caster );
+                                      * ga_circleShare( ) * activeUse, 0, lvl, caster );
             break;
         }
         case GK_AMBUSH:
