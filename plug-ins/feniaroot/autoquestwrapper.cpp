@@ -7,6 +7,7 @@
 #include "feniaquest.h"
 #include "questwrapper.h"
 #include "xmlattributequestdata.h"
+#include "questturninhook.h"
 #include "pcharacter.h"
 #include "npcharacter.h"
 #include "pcharactermanager.h"
@@ -172,6 +173,38 @@ NMI_INVOKE( AutoQuestWrapper, questOf, "(ch): текущее задание иг
         return Register( );
 
     return QuestWrapper::wrap( quest.getPointer( ) );
+}
+
+/* The turn-in and cancel of the questor, for a quest of this type a giver that
+ * is not a questor handed out (a Guild fixer). Runs the questor's own code with
+ * giver speaking: the same pay, wait, victory count and achievements. The
+ * caller has checked that giver is the right mob to report to. */
+static bool turn_in( QuestRegistratorBase *reg, const RegisterList &args, QuestTurnInHook hook )
+{
+    PCharacter *pch = argnum2player( args, 1 );
+    NPCharacter *giver = argnum2mobile( args, 2 );
+    DLString arg = args.size( ) > 2 ? argnum2string( args, 3 ) : DLString( );
+
+    FeniaQuest::Pointer quest = pch->getAttributes( ).findAttr<FeniaQuest>( "quest" );
+
+    if (!quest || quest->getName( ) != reg->getName( ))
+        return false;
+
+    if (!hook)
+        throw Scripting::Exception( "quest_command is not loaded" );
+
+    hook( pch, giver, arg );
+    return true;
+}
+
+NMI_INVOKE( AutoQuestWrapper, complete, "(ch, giver[, arg]): сдать задание этого типа мобу giver, как квестору (arg \"exp\" = награда опытом); false, если у ch нет задания этого типа" )
+{
+    return Register( turn_in( getTarget( ), args, quest_complete_hook ) );
+}
+
+NMI_INVOKE( AutoQuestWrapper, cancel, "(ch, giver): отменить задание этого типа у моба giver, как у квестора (-3 qp, ожидание); false, если у ch нет задания этого типа" )
+{
+    return Register( turn_in( getTarget( ), args, quest_cancel_hook ) );
 }
 
 NMI_INVOKE( AutoQuestWrapper, api, "(): печатает этот API" )
