@@ -16,6 +16,20 @@
 #include "merc.h"
 #include "def.h"
 #include "l10n.h"
+#include "lang.h"
+
+int quest_confirm_gate( PCharacter *client )
+{
+    XMLAttributeQuestData::Pointer attr
+        = client->getAttributes( ).getAttr<XMLAttributeQuestData>( "questdata" );
+
+    if (!IS_SET( client->act, PLR_CONFIRMED ))
+        return attr->getAllVictoriesCount( ) > 20 ? QGATE_UNCONFIRMED : QGATE_OK;
+
+    DLString descr = client->getDescription( LANG_DEFAULT );
+    descr.stripWhiteSpace( );
+    return descr.empty( ) ? QGATE_NO_DESCR : QGATE_OK;
+}
 
 bool XMLAttributeQuestData::handle( const DeathArguments &args ) 
 {

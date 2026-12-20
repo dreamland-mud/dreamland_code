@@ -654,7 +654,6 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
 {
     ProfilerBlock pb("quest request");
     XMLAttributeQuestData::Pointer attr;
-    DLString descr;
     
     if (arg.empty() || arg_is_list(arg)) {
         oldact(_("$c1 просит $C4 показать список заданий."),client, 0, ch, TO_ROOM);
@@ -679,20 +678,16 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
         return;
     }
     
-    descr = client->getDescription(LANG_DEFAULT);
-    descr.stripWhiteSpace( );
-
-    if (!IS_SET( client->act, PLR_CONFIRMED )) {
-        if (attr->getAllVictoriesCount() > 20) {
-            tell_raw( client, ch, _("Попроси у богов подтверждения своему персонажу, чтобы продолжить выполнять задания."));
-            tell_raw( client, ch, _("Если не знаешь, как это делается, прочитай {y{hcсправка подтверждение{x.") );
-            return;
-        }
-    } else if (descr.empty( )) {
+    switch (quest_confirm_gate( client )) {
+    case QGATE_UNCONFIRMED:
+        tell_raw( client, ch, _("Попроси у богов подтверждения своему персонажу, чтобы продолжить выполнять задания."));
+        tell_raw( client, ch, _("Если не знаешь, как это делается, прочитай {y{hcсправка подтверждение{x.") );
+        return;
+    case QGATE_NO_DESCR:
         tell_raw( client, ch, _("Я не хочу давать задание такой непримечательной личности, как ты!"));
         wiznet( WIZ_CONFIRM, 0, 0, "%C1 is confirmed but has no description!", client );
         return;
-    } 
+    }
    
     if (arg.empty() || arg_is_list(arg)) {
         QuestList quests = QuestManager::getThis()->list(client);

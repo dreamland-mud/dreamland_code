@@ -116,6 +116,13 @@ NMI_INVOKE( AutoQuestWrapper, getDifficulty, "(lang): сложность на я
     return Register( target->getDifficulty( argnum2lang( args, 1 ) ) );
 }
 
+/* The questor's confirmation rule for a scripted giver: it calls this before
+ * start(), which leaves that rule to the script. */
+NMI_INVOKE( AutoQuestWrapper, confirmGate, "(ch): may player ch take a quest by the questor's confirmation rule: 0 yes, 1 not confirmed and past 20 quest victories, 2 confirmed but no description" )
+{
+    return Register( quest_confirm_gate( argnum2player( args, 1 ) ) );
+}
+
 /* A quest handed out by someone other than a questor: a cult adept's rite.
  * Bypasses isApplicable on purpose -- such a type answers false there so the
  * questor never rolls it -- and leaves every "may this player have a quest"
