@@ -76,6 +76,10 @@ static bool my_message(const char *msg)
     // in their own language -- same gap the pet's "де ти?" had.
     if (arg_contains_someof(msg, "задание завдання квест quest"))
         return true;
+    // "I need a job", "есть работа?", "є робота": a work request in other
+    // words gets the same hint instead of falling to the AI talker.
+    if (arg_contains_someof(msg, "job work task работ робот"))
+        return true;
     
     return false;
 }
