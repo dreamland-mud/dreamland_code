@@ -86,6 +86,7 @@
 #include "damagelog.h"
 #include "xmlattributecoder.h"
 #include "xmlattributerestring.h"
+#include "xmlattributecards.h"
 #include "commonattributes.h"
 #include "player_menu.h"
 #include "recipeflags.h"
@@ -9368,6 +9369,66 @@ NMI_INVOKE( CharacterWrapper, eraseAttribute, "(attr): удаляет аттри
     CHK_NPC
     target->getPC( )->getAttributes( ).eraseAttribute( args2string( args ) );
     return Register( );
+}
+
+/* The Deck card of a player, or null when outside the Deck (a mob never holds one). */
+static XMLAttributeCards::Pointer deck_card( Character *ch )
+{
+    if (ch->is_npc( ))
+        return XMLAttributeCards::Pointer( );
+
+    return ch->getPC( )->getAttributes( ).findAttr<XMLAttributeCards>( "cards" );
+}
+
+NMI_GET( CharacterWrapper, cardLevel, "ранг в Колоде: 0 (шестерка) .. 8 (туз), -1 вне Колоды или для моба; козырная масть не учитывается" )
+{
+    checkTarget( );
+    XMLAttributeCards::Pointer card = deck_card( target );
+
+    if (!card)
+        return Register( -1 );
+
+    return Register( card->getLevel( ) );
+}
+
+NMI_INVOKE( CharacterWrapper, setCardLevel, "(n): ввести игрока в Колоду или сменить ранг, n от 0 (шестерка) до 8 (туз); масть случайная, если ее не было. Не сохраняет профиль" )
+{
+    checkTarget( );
+    CHK_NPC
+    int level = argnum2number( args, 1 );
+
+    if (level < 0 || level > XMLAttributeCards::getMaxLevel( ))
+        throw Scripting::Exception( "card level out of range" );
+
+    XMLAttributeCards::Pointer card
+        = target->getPC( )->getAttributes( ).getAttr<XMLAttributeCards>( "cards" );
+
+    card->setLevel( level );
+
+    if (card->getSuit( ) < 0)
+        card->setSuit( XMLAttributeCards::getRandomSuit( ) );
+
+    return Register( );
+}
+
+NMI_INVOKE( CharacterWrapper, cardFace, "([case]): карта игрока в Колоде на его языке в падеже case (1-6, по умолчанию 1), \"\" вне Колоды" )
+{
+    checkTarget( );
+    int cse = 1;
+
+    if (!args.empty( ))
+        cse = argnum2number( args, 1 );
+
+    if (cse < 1 || cse > 6)
+        throw Scripting::Exception( "case must be 1..6" );
+
+    XMLAttributeCards::Pointer card = deck_card( target );
+
+    if (!card || card->getLevel( ) < 0 || card->getLevel( ) > XMLAttributeCards::getMaxLevel( )
+        || card->getSuit( ) < 0 || card->getSuit( ) > 3)
+        return Register( "" );
+
+    return Register( card->getFace( Player::displayLang( target ), '0' + cse ) );
 }
 
 NMI_INVOKE( CharacterWrapper, visible, "(): проявиться из невидимости" )
