@@ -9976,7 +9976,7 @@ NMI_INVOKE(CharacterWrapper, hasBehavior, "(bhvName): true если среди �
     return Register(target->getNPC()->pIndexData->behaviors.isSet(bhv->getIndex()));
 }
 
-NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызвать метод MobileBehavior с аргументами")
+NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызвать метод MobileBehavior с аргументами: shot(ch, door), flee(), tell(ch, msg)")
 {
     checkTarget();
     CHK_PC
@@ -9995,6 +9995,15 @@ NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызв�
             target->getNPC()->behavior->flee();
         return Register();
 	}
+
+    // Replays a tell to legacy C++ behaviors (questor), which mob.trigger skips.
+    if (methodName == "tell") {
+        Character *teller = argnum2character(args, 2);
+        DLString speech = argnum2string(args, 3);
+        if (target->getNPC()->behavior)
+            target->getNPC()->behavior->tell(teller, speech.c_str());
+        return Register();
+    }
 
     throw Scripting::Exception(methodName + " behavior method not supported yet");
 }
