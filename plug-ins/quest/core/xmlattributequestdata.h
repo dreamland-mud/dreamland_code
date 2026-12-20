@@ -52,4 +52,14 @@ protected:
     XML_VARIABLE XMLLongLongNoEmpty startTime;
 };
 
+/* The questor's confirmation rule, one copy for every quest giver (the
+ * questor, scripted givers through AutoQuest.confirmGate): may client take
+ * a quest at all? */
+enum {
+    QGATE_OK = 0,          // yes
+    QGATE_UNCONFIRMED = 1, // not confirmed and past 20 quest victories
+    QGATE_NO_DESCR = 2,    // confirmed, but no description
+};
+int quest_confirm_gate( PCharacter *client );
+
 #endif
