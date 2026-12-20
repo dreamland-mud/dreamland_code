@@ -30,7 +30,7 @@ struct QuestSelectParams {
           roomNoCast( false ),
           allowNoTrack( false ), allowNoExits( false ),
           allowUnreachable( false ), allowSameAlign( false ),
-          allowShopkeepers( false )
+          allowShopkeepers( false ), allowForeignRoom( false )
     {
     }
 
@@ -141,6 +141,8 @@ struct QuestSelectParams {
                              *   plain basic one: a boss who also sells. The shop
                              *   lives on the prototype, so marking leaves it be.
                              *   Pet-shop stock and special behaviors stay out. */
+    bool allowForeignRoom;  /**< accept a victim standing outside its own
+                             *   area: Southern Midgaard resets Midgaard mobs */
 
     /** Victim prototypes whose room is not checked at all (safe, no_quest,
      *  underwater...). Boss Hunt lists bosses a hero drags out of a lair no

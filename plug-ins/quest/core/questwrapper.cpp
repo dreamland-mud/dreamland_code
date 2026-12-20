@@ -732,6 +732,16 @@ NMI_SET( QuestSelectWrapper, allowNoExits, "брать в жертвы мобо�
     params.allowNoExits = arg.toBoolean( );
 }
 
+NMI_GET( QuestSelectWrapper, allowForeignRoom, "accept a victim standing outside its own area (Southern Midgaard resets Midgaard mobs)" )
+{
+    return Register( params.allowForeignRoom );
+}
+
+NMI_SET( QuestSelectWrapper, allowForeignRoom, "accept a victim standing outside its own area (Southern Midgaard resets Midgaard mobs)" )
+{
+    params.allowForeignRoom = arg.toBoolean( );
+}
+
 NMI_GET( QuestSelectWrapper, allowUnreachable, "брать в жертвы мобов, до которых от квестора не дойти пешком (дверь, портал)" )
 {
     return Register( params.allowUnreachable );
