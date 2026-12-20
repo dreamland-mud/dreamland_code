@@ -120,6 +120,7 @@ class VictimQuestModel : public virtual MobileQuestModel {
 protected:
     virtual bool checkMobileVictim( PCharacter *, NPCharacter * );
     virtual bool victimRefusesNoTrack( ) const { return true; }
+    virtual bool victimRefusesForeignRoom( ) const { return true; }
     virtual bool victimRefusesSameAlign( ) const { return true; }
     virtual bool victimSkipsRoomCheck( NPCharacter * ) const { return false; }
     virtual bool victimNeedsPath( ) const { return true; }
