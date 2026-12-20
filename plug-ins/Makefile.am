@@ -37,6 +37,7 @@ languages \
 religion \
 quest \
 craft \
+cards \
 feniaroot \
 groups \
 learn \
@@ -45,7 +46,6 @@ mlove \
 note \
 misc_behaviors \
 race_aptitude \
-cards \
 web \
 gmcp \
 olc \

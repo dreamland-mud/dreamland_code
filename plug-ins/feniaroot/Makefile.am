@@ -96,6 +96,7 @@ plugin_INCLUDES = \
 -I$(top_srcdir)/plug-ins/servlets \
 -I$(top_srcdir)/plug-ins/quest/core \
 -I$(top_srcdir)/plug-ins/gquest/core \
+-I$(top_srcdir)/plug-ins/cards \
 $(INCLUDES_AI) \
 $(INCLUDES_SRC)
 
@@ -116,6 +117,7 @@ $(LIBADD_AI) \
 ../languages/core/liblanguages_core.la \
 ../quest/core/libquest_core.la \
 ../gquest/core/libgquest_core.la \
+../cards/libcards.la \
 -ljsoncpp \
 @BDB_LIBS@
 
