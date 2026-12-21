@@ -15,6 +15,7 @@
 #include "language.h"
 #include "languagemanager.h"
 #include "wordeffect.h"
+#include "xmlattributelanguage.h"
 #include "subprofession.h"
 #include "room.h"
 #include "pcharacter.h"
@@ -1925,6 +1926,36 @@ NMI_INVOKE( LanguageWrapper, effective, "(ch): узнать процент ра�
 {
     Character *ch = args2character(args);
     return Register( getTarget()->getEffective(ch) );
+}
+
+NMI_GET( LanguageWrapper, effects, "список слов-эффектов языка (.WordEffect), по алфавиту имен" )
+{
+    RegList::Pointer list(NEW);
+
+    for (auto &epair: getTarget()->getEffects()) {
+        WordEffect *effect = epair.second.getPointer();
+        if (effect)
+            list->push_back(WrapperManager::getThis()->getWrapper(effect));
+    }
+
+    return wrap(list);
+}
+
+NMI_INVOKE( LanguageWrapper, hinted, "(ch, dictum): true, если персонаж знает смысл слова или фразы dictum (подсказка в списке слов); false у моба" )
+{
+    Character *ch = argnum2character(args, 1);
+    DLString dictum = argnum2string(args, 2);
+
+    if (ch->is_npc())
+        return Register(false);
+
+    XMLAttributeLanguageHints::Pointer attr
+        = ch->getPC()->getAttributes().findAttr<XMLAttributeLanguageHints>("languageHints");
+    if (!attr)
+        return Register(false);
+
+    XMLAttributeLanguageHints::Hints::const_iterator h = attr->hints.find(dictum);
+    return Register(h != attr->hints.end() && h->second.getValue());
 }
 
 

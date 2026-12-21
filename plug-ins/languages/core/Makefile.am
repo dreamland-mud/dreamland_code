@@ -10,7 +10,8 @@ $(INCLUDES_SRC) \
 
 liblanguages_core_la_LIBADD = \
 $(LIBADD_AI) \
-../../skills_impl/libskills_impl.la
+../../skills_impl/libskills_impl.la \
+-ljsoncpp
 
 liblanguages_core_la_SOURCES = \
 impl.cpp \

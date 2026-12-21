@@ -15,6 +15,7 @@
 #include "player_utils.h"
 #include "math_utils.h"
 #include "poliglot.h"
+#include "act.h"
 #include "l10n.h"
 
 const int Language::SKILL_ADEPT  = 50;
@@ -190,7 +191,7 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
         if (!prof)
             continue;
 
-        if (r->second.maximum == SKILL_NATIVE)
+        if (c->second.maximum == SKILL_NATIVE)
             perfect.push_back( prof->getMltName( ).ruscase('1') );
         else 
             unperfect.push_back( prof->getMltName( ).ruscase('3') );
@@ -210,11 +211,11 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
                 buf << ", ";
         }
              
-        buf << " могут овладеть этим языком в совершенстве." << endl;
+        buf << l(ch, " могут овладеть этим языком в совершенстве.") << endl;
     }
 
     if (!unperfect.empty( )) {
-        buf << SKILL_INFO_PAD << "Неполные знания доступны ";
+        buf << SKILL_INFO_PAD << l(ch, "Неполные знания доступны ");
         
         for (n = unperfect.begin( ); n != unperfect.end( ); ) {
             buf << "{W" << *n << "{x";
@@ -229,14 +230,17 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
     if (visible( ch )) {
         int learned = getLearned( ch );
         
-        buf << SKILL_INFO_PAD << "Тебе язык доступен с уровня {C" << getLevel( ch ) << "{x";
-
-        if (learned > 1)
-            buf << ", изучен на {" << skill_learned_colour(this, ch) << learned << "%{x";
+        if (learned > 1) {
+            ostringstream learnedBuf;
+            learnedBuf << "{" << skill_learned_colour(this, ch) << learned << "%{x";
+            buf << SKILL_INFO_PAD << fmt(ch, _("Тебе язык доступен с уровня {C%1$d{x, изучен на %2$s."),
+                                         getLevel( ch ), learnedBuf.str( ).c_str( ));
+        }
         else
-            buf << ", пока не изучен";
+            buf << SKILL_INFO_PAD << fmt(ch, _("Тебе язык доступен с уровня {C%1$d{x, пока не изучен."),
+                                         getLevel( ch ));
         
-        buf << "." << endl;
+        buf << endl;
     }
 }
 
