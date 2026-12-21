@@ -12,6 +12,7 @@
 #include "khuzdul.h"
 #include "arcadian.h"
 #include "arcadian_effects.h"
+#include "cant.h"
 
 
 extern "C"
@@ -24,6 +25,7 @@ extern "C"
         Plugin::registerPlugin<AhennLanguage>( ppl );
         Plugin::registerPlugin<KhuzdulLanguage>( ppl );
         Plugin::registerPlugin<ArcadianLanguage>( ppl );
+        Plugin::registerPlugin<CantLanguage>( ppl );
         Plugin::registerPlugin<ObjectBehaviorRegistrator<ArcadianDrinkBehavior> >( ppl );
         Plugin::registerPlugin<MobileBehaviorRegistrator<BeerElementalBehavior> >( ppl );
 

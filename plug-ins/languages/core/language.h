@@ -179,6 +179,11 @@ private:
 };
 
 
+// Ask .tmp.language.onCheck(ch, langName, wordStr, kind, chance) for a verdict.
+// handled is false when no Fenia handler answered: the caller then decides.
+bool language_fenia_check( Character *ch, const DLString &langName, const DLString &wordStr,
+                           const char *kind, int chance, bool &handled );
+
 class LangInfo : public XMLVariableContainer {
 XML_OBJECT
 public:

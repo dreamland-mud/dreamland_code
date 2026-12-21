@@ -254,9 +254,10 @@ static bool runFeniaHook( Character *ch, const DLString &langName, const DLStrin
 // output and returns "did Fenia handle it"), this returns the check's boolean verdict;
 // `handled` reports whether a Fenia handler actually answered, so the caller can fall
 // back to its own C++ roll when the module is absent. `chance` is the speaker's
-// effective language-skill %. Additive and shared by all four languages: a missing
-// module or any error leaves the decision to C++.
-static bool runFeniaCheck( Character *ch, const DLString &langName, const DLString &wordStr,
+// effective language-skill %. Additive and shared by all languages: a missing
+// module or any error leaves the decision to C++. Declared in language.h, so a
+// language class can ask its own kinds (the cant's phrase gate).
+bool language_fenia_check( Character *ch, const DLString &langName, const DLString &wordStr,
                            const char *kind, int chance, bool &handled )
 {
     using namespace Scripting;
@@ -339,7 +340,7 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     // regardless and is deliberately not Fenia's call. The garble *output* is already
     // Fenia (runFeniaHook onEcho, below).
     bool checkHandled = false;
-    bool garbled = runFeniaCheck( ch, language->getName( ), arg1, "garble", chance, checkHandled );
+    bool garbled = language_fenia_check( ch, language->getName( ), arg1, "garble", chance, checkHandled );
     if (!checkHandled)
         garbled = number_percent( ) > chance;
     if (ch->isAffected( gsn_garble ))

@@ -22,7 +22,8 @@ arcadian.cpp \
 arcadian_effects.cpp \
 arcadian_behaviors.cpp \
 ahenn.cpp \
-khuzdul.cpp
+khuzdul.cpp \
+cant.cpp
 
 liblanguages_impl_la_MOC = \
 quenia.h \
@@ -30,7 +31,8 @@ arcadian.h \
 arcadian_effects.h \
 arcadian_behaviors.h \
 ahenn.h \
-khuzdul.h
+khuzdul.h \
+cant.h
 
 
 AM_CPPFLAGS += $(plugin_INCLUDES)
