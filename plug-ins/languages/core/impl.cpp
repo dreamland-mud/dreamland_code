@@ -3,6 +3,10 @@
  * ruffina, 2005
  */
 
+#include <jsoncpp/json/json.h>
+// Before any header that pulls in def.h: its one-letter flag macros (P, S)
+// break the template parameter names in configurable.h.
+#include "configurable.h"
 #include "so.h"
 #include "xmlattributeplugin.h"
 #include "mobilebehaviorplugin.h"
@@ -15,6 +19,9 @@
 #include "poliglot.h"
 #include "wordeffect.h"
 
+// The thieves' cant lexicon (config/cant.json): phrases, dialects, signs,
+// density. Read only by Fenia, through .config("config/cant").
+CONFIGURABLE_DECL(config, cant)
 
 extern "C"
 {

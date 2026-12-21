@@ -304,6 +304,20 @@ bool Language::isNative( PCharacter *ch ) const
     return true;
 }
 
+bool Language::hasLexicon( ) const
+{
+    return false;
+}
+
+bool Language::revealsSpeaker( ) const
+{
+    return true;
+}
+
+bool Language::ownsDictum( const DLString & ) const
+{
+    return false;
+}
 
 WordContainer * Language::locateWord( Word &word, PCharacter *ch, const DLString &arg ) const
 {

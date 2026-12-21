@@ -110,8 +110,26 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
         return;
     }
 
+    // A lexicon language speaks two-word phrases. Try the first two words as
+    // a phrase before the subcommands, so no phrase word is read as list,
+    // sense, forget or remember. A failed try falls through unchanged.
+    if (language->hasLexicon( )) {
+        DLString rest( arguments );
+        DLString second = rest.getOneArgument( );
+
+        if (!second.empty( )) {
+            DLString phrase = arg + " " + second;
+            Word word;
+
+            if (language->locateWord( word, ch, phrase )) {
+                doUtter( ch, phrase, rest );
+                return;
+            }
+        }
+    }
+
     if (arg_is_list( arg )) {
-        doKnown( ch );
+        doKnown( ch, arguments );
         return;
     }
         
@@ -154,7 +172,9 @@ static void locateTargets(WordEffect::Pointer effect, PCharacter *ch, Character 
 // defined, and its boolean return becomes the "word consumed" flag. Returns false
 // with fUsed untouched when no Fenia handler is present, so the C++ effect runs as
 // before -- this dispatch is additive and shared by all five languages.
-static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *obj, Character *victim, bool &fUsed )
+// A text-target effect gets the rest of the line as a third runVict argument.
+static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *obj, Character *victim,
+                            const DLString *text, bool &fUsed )
 {
     WrapperBase *base = effect->getWrapper( );
     if (!base)
@@ -175,7 +195,10 @@ static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *o
     static Scripting::IdRef runVictId( "runVict" );
     if (!base->triggerFunction( runVictId, prog ))
         return false;
-    fUsed = base->call( runVictId, "CC", ch, victim );
+    if (text)
+        fUsed = base->call( runVictId, "CCs", ch, victim, text->c_str( ) );
+    else
+        fUsed = base->call( runVictId, "CC", ch, victim );
     return true;
 }
 
@@ -184,7 +207,9 @@ static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *o
 // all four languages; `method` selects the handler and `tail` is its 6th arg:
 //   "onOutcome" -- an uttered word with no runnable effect (tail noword/nopower);
 //   "onEcho"    -- the self/victim/bystander echoes and the pronunciation-fail
-//                  lines (tail echo/garble).
+//                  lines (tail echo/garble);
+//   "onList"    -- '<lang> list' of a lexicon language (wordStr is the rest of
+//                  the line, tail list): the handler prints the list itself.
 // Returns true when Fenia owned the output, so the caller skips its C++ fallback.
 // Additive: a missing module or any error leaves the fallback to C++.
 static bool runFeniaHook( Character *ch, const DLString &langName, const DLString &wordStr,
@@ -290,8 +315,10 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
         return;
 
     // The command keeps hide (list/sense/remember/forget are silent), but a word
-    // spoken aloud, even a garbled one, gives the speaker away.
-    strip_hide_and_fade( ch );
+    // spoken aloud, even a garbled one, gives the speaker away -- unless the
+    // language is one spoken under the breath.
+    if (language->revealsSpeaker( ))
+        strip_hide_and_fade( ch );
 
     if (!rage_magic_allowed( ch, RAGE_LANGUAGE )) {
         rage_magic_refuse( ch );
@@ -338,8 +365,16 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
 
     wcontainer = language->locateWord( word, ch, arg1 );
     effect = word.getEffect( );
-    locateTargets(effect, ch, victim, obj, arg2);
-    fMiss = effect && !effect->isObject() && !victim;
+
+    // A text target (a sign, a direction) is the rest of the line, read by the
+    // Fenia handler itself: never looked up as a character or an item, and no
+    // miss when it names nobody.
+    bool fText = effect && effect->hasTextTarget( );
+    if (fText)
+        mudtags_strip_web( arg2, ch );
+    else
+        locateTargets(effect, ch, victim, obj, arg2);
+    fMiss = effect && !effect->isObject() && !victim && !fText;
          
     // Phase 1 M2: delegate the self/victim/bystander echoes to Fenia
     // (.tmp.language.onEcho) for trilingual, hot-reloadable output. The C++
@@ -396,7 +431,7 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
         fUsed = false;
     }
     else if (obj) {
-        if (!runFeniaEffect( effect, ch, obj, NULL, fUsed ))
+        if (!runFeniaEffect( effect, ch, obj, NULL, NULL, fUsed ))
             fUsed = effect->run( ch, obj );
     }
     else {
@@ -406,7 +441,7 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
         }
 
         Character *tgt = (!victim ? ch : victim);
-        if (!runFeniaEffect( effect, ch, NULL, tgt, fUsed ))
+        if (!runFeniaEffect( effect, ch, NULL, tgt, fText ? &arg2 : NULL, fUsed ))
             fUsed = effect->run( ch, tgt );
     }
     
@@ -449,8 +484,14 @@ void LanguageCommand::doInit( PCharacter *ch, DLString &arg ) const
     languageManager->eraseWords( language );
 }
 
-void LanguageCommand::doKnown( PCharacter *ch ) const
+void LanguageCommand::doKnown( PCharacter *ch, const DLString &args ) const
 {
+    // A lexicon language's phrases are no dreams and no rewards: Fenia lists
+    // them. With no handler loaded, fall back to the plain word lists.
+    if (language->hasLexicon( )
+        && runFeniaHook( ch, language->getName( ), args, 0, 0, "list", "onList" ))
+        return;
+
     bool hasDreams = showDreams( ch );
     bool hasRewards = showRewards( ch );
     if (!hasDreams && !hasRewards)
@@ -519,6 +560,15 @@ bool LanguageCommand::showDreams( PCharacter *ch ) const
     return true;
 }
 
+static bool lexiconOwnsDictum( const DLString &dictum )
+{
+    for (auto &lpair: languageManager->getLanguages( ))
+        if (lpair.second->hasLexicon( ) && lpair.second->ownsDictum( dictum ))
+            return true;
+
+    return false;
+}
+
 /*
  * Display words obtained as a quest reward. 
  */
@@ -548,6 +598,11 @@ bool LanguageCommand::showRewards( PCharacter *ch ) const
             if (attr->findWord( dreamedWord, dictum ))
                 continue;
         }
+
+        // A lexicon language's phrases are no world words, so the lookup below
+        // would expire their hints: leave them to that language's own list.
+        if (lexiconOwnsDictum( dictum ))
+            continue;
 
         // Resolve the word. Remember expired ones for further deletion.
         Word rewardWord;
@@ -590,6 +645,13 @@ void LanguageCommand::doIdent( PCharacter *ch, DLString &arguments ) const
     WordEffect::Pointer ef;
     Word word;
     DLString arg = arguments.getOneArgument();
+
+    // A lexicon language's phrase is two words: take the rest of the line
+    // too, so 'sense vart oyf' needs no quotes.
+    if (language->hasLexicon( ) && !arguments.stripWhiteSpace( ).empty( )) {
+        arg += " ";
+        arg += arguments;
+    }
     
     if (arg.empty( )) {
         ch->pecho( _("Смысл чего ты пытаешься понять?") );

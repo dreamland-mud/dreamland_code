@@ -31,7 +31,8 @@ static unsigned long long word_effect_hash( const DLString &s )
 }
 
 WordEffect::WordEffect( )
-               : object( false ), offensive(false)
+               : object( false ), offensive(false),
+                 learned( 0 ), rank( 0 ), basic( false )
 {
 }
 
@@ -58,6 +59,37 @@ bool WordEffect::isObject( ) const
 bool WordEffect::isOffensive( ) const
 {
     return offensive.getValue( );
+}
+
+DLString WordEffect::getDictum( lang_t lang ) const
+{
+    return dictum.get( lang );
+}
+
+int WordEffect::getLearned( ) const
+{
+    return learned.getValue( );
+}
+
+int WordEffect::getRank( ) const
+{
+    return rank.getValue( );
+}
+
+bool WordEffect::isBasic( ) const
+{
+    return basic.getValue( );
+}
+
+DLString WordEffect::getTargetKind( ) const
+{
+    static const DLString none( "none" );
+    return target.empty( ) ? none : target.getValue( );
+}
+
+bool WordEffect::hasTextTarget( ) const
+{
+    return target.getValue( ) == "text";
 }
 
 // Every effect lives in Fenia (runVict/runObj, called before run()). Reaching

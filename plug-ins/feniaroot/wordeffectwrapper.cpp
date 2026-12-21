@@ -92,6 +92,36 @@ NMI_GET(WordEffectWrapper, meaning, "человекочитаемый смысл
     return Register(target->getMeaning());
 }
 
+NMI_INVOKE(WordEffectWrapper, dictum, "(lang): фраза эффекта в письменности lang (0=en,1=ru,2=ua) у языка со словарем, пустая строка у древних языков")
+{
+    checkTarget();
+    return Register(target->getDictum(argnum2lang(args, 1)));
+}
+
+NMI_GET(WordEffectWrapper, learned, "с какого процента знания языка открыта фраза, 0 у древних языков")
+{
+    checkTarget();
+    return Register(target->getLearned());
+}
+
+NMI_GET(WordEffectWrapper, rank, "ранг в гильдии, нужный для фразы, 0 у древних языков")
+{
+    checkTarget();
+    return Register(target->getRank());
+}
+
+NMI_GET(WordEffectWrapper, basic, "true, если фраза открыта и без ранга в гильдии, false у древних языков")
+{
+    checkTarget();
+    return Register(target->isBasic());
+}
+
+NMI_GET(WordEffectWrapper, target, "что стоит после фразы: none, char (персонаж) или text (текст для runVict третьим аргументом); none у древних языков")
+{
+    checkTarget();
+    return Register(target->getTargetKind());
+}
+
 NMI_INVOKE(WordEffectWrapper, api, "(): печатает этот API")
 {
     ostringstream buf;
