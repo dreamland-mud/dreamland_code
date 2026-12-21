@@ -107,17 +107,21 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
     
     // A lexicon language speaks two-word phrases. Try the first two words as
     // a phrase before the subcommands, so no phrase word is read as list,
-    // sense, forget or remember. A failed try falls through unchanged.
+    // sense, forget or remember. A failed try falls through to them, and
+    // past them the two words are uttered as one failed phrase.
+    DLString phrase, rest;
+
     if (language->hasLexicon( )) {
-        DLString rest( arguments );
+        rest = arguments;
         DLString second = rest.getOneArgument( );
 
         if (!second.empty( )) {
-            DLString phrase = arg + " " + second;
+            phrase = arg + " " + second;
             Word word;
+            WordContainer *container = language->locateWord( word, ch, phrase );
 
-            if (language->locateWord( word, ch, phrase )) {
-                doUtter( ch, phrase, rest );
+            if (container) {
+                doUtter( ch, phrase, rest, &word, container );
                 return;
             }
         }
@@ -142,7 +146,13 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
         doRemember( ch, arguments );
         return;
     }
-    
+
+    if (!phrase.empty( )) {
+        Word none;
+        doUtter( ch, phrase, rest, &none, NULL );
+        return;
+    }
+
     doUtter( ch, arg, arguments );
 }
 
@@ -297,7 +307,8 @@ bool language_fenia_check( Character *ch, const DLString &langName, const DLStri
     return false;
 }
 
-void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) const
+void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2,
+                               const Word *located, WordContainer *container ) const
 {
     Character *rch, *victim;
     Object *obj;
@@ -363,7 +374,12 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     victim = NULL;
     fMiss = false;
 
-    wcontainer = language->locateWord( word, ch, arg1 );
+    if (located) {
+        word = *located;
+        wcontainer = container;
+    }
+    else
+        wcontainer = language->locateWord( word, ch, arg1 );
     effect = word.getEffect( );
 
     // A text target (a sign, a direction) is the rest of the line, read by the
@@ -379,7 +395,18 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     // Phase 1 M2: delegate the self/victim/bystander echoes to Fenia
     // (.tmp.language.onEcho) for trilingual, hot-reloadable output. The C++
     // block below is kept verbatim as the fallback for when the module is absent.
-    if (!runFeniaHook( ch, language->getName( ), arg1, obj, victim, "echo", "onEcho" )) {
+    // A lexicon language's phrase goes as kind "phrase" with its effect name,
+    // so each listener can be shown it in their own script; a failed phrase
+    // and every word of the old tongues go as "echo" with the text as typed.
+    const char *echoKind = "echo";
+    DLString echoWord = arg1;
+
+    if (language->hasLexicon( ) && effect) {
+        echoKind = "phrase";
+        echoWord = word.effect.getValue( );
+    }
+
+    if (!runFeniaHook( ch, language->getName( ), echoWord, obj, victim, echoKind, "onEcho" )) {
     if (obj) {
         if (number_bits( 1 ))
             ch->pecho( _("Ты проводишь рукой над %O5 и изрекаешь '{C%s{x'."), obj, arg1.c_str( ) );
@@ -446,7 +473,8 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     }
     
     if (fUsed) {
-        wcontainer->wordUsed( word, ch );
+        if (wcontainer)
+            wcontainer->wordUsed( word, ch );
         language->improve( ch, true );
         ch->getAttributes( ).getAttr<XMLAttributeLanguageHints>( "languageHints" )->addWord(word, true);
 
@@ -488,9 +516,14 @@ void LanguageCommand::doKnown( PCharacter *ch, const DLString &args ) const
 {
     // A lexicon language's phrases are no dreams and no rewards: Fenia lists
     // them. With no handler loaded, fall back to the plain word lists.
-    if (language->hasLexicon( )
-        && runFeniaHook( ch, language->getName( ), args, 0, 0, "list", "onList" ))
-        return;
+    if (language->hasLexicon( )) {
+        // The handler may print the topic back: no player {h tags in it.
+        DLString topic( args );
+        mudtags_strip_web( topic, ch );
+
+        if (runFeniaHook( ch, language->getName( ), topic, 0, 0, "list", "onList" ))
+            return;
+    }
 
     bool hasDreams = showDreams( ch );
     bool hasRewards = showRewards( ch );
@@ -719,9 +752,19 @@ void LanguageCommand::doForget( PCharacter *ch, const DLString &arg ) const
         return;
     }
 
-    // Find and forget a word among the rewards or overheard ones.
-    if (attrHints && attrHints->hasWord(arg)) {
-        attrHints->removeWord(arg);
+    // Find and forget a word among the rewards or overheard ones. A phrase
+    // of a lexicon language is kept under its dictum, not as typed.
+    DLString hintKey = arg;
+
+    if (language->hasLexicon( )) {
+        Word phrase;
+
+        if (language->locateWord( phrase, ch, arg ))
+            hintKey = phrase.dictum.getValue( );
+    }
+
+    if (attrHints && attrHints->hasWord(hintKey)) {
+        attrHints->removeWord(hintKey);
         ch->pecho(_("Ты забываешь слово %s."), arg.c_str());
         return;
     }
@@ -738,20 +781,38 @@ void LanguageCommand::doRemember( PCharacter *ch, const DLString &arg ) const
         return;
     }
     
-    if (attrHints->hasWord(arg)) {
+    // A phrase of a lexicon language is kept under its dictum, so it is
+    // looked up before the hint is checked, and shown in the reader's script.
+    bool lexicon = language->hasLexicon( );
+
+    if (!lexicon && attrHints->hasWord(arg)) {
         ch->pecho(_("Ты и так помнишь это слово."));
         return;
     }
     
     Word word;
     if (!language->locateWord( word, ch, arg )) {
-        // Dreamed words are per-player: a word heard from someone else's
-        // dream is real, it just isn't ours to recall.
-        ch->pecho(_("Ты не можешь вспомнить такого слова: возможно, оно приснилось кому-то другому."));
+        if (lexicon)
+            ch->pecho(_("Ты не знаешь такого слова."));
+        else
+            // Dreamed words are per-player: a word heard from someone else's
+            // dream is real, it just isn't ours to recall.
+            ch->pecho(_("Ты не можешь вспомнить такого слова: возможно, оно приснилось кому-то другому."));
         return;
     }
 
+    if (lexicon && attrHints->hasWord(word.dictum)) {
+        ch->pecho(_("Ты и так помнишь это слово."));
+        return;
+    }
+
+    DLString shown = word.dictum.getValue( );
+    WordEffect::Pointer ef = word.getEffect( );
+
+    if (lexicon && ef && !ef->getDictum( viewerLang(ch) ).empty( ))
+        shown = ef->getDictum( viewerLang(ch) );
+
     attrHints->addWord(word, false); 
-    ch->pecho(_("Ты запоминаешь слово %s."), word.dictum.c_str());
+    ch->pecho(_("Ты запоминаешь слово %s."), shown.c_str());
 }
 

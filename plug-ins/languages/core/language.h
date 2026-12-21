@@ -65,7 +65,11 @@ public:
     ::Pointer<Language> getLanguage() const;
 
 protected:    
-    void doUtter( PCharacter *, DLString &, DLString & ) const;
+    // located: the word run() already looked up (an empty one when the
+    // lookup failed), with its container, so the lookup and a language's
+    // gate are not asked twice. NULL: doUtter looks the word up itself.
+    void doUtter( PCharacter *, DLString &, DLString &,
+                  const Word *located = NULL, WordContainer *container = NULL ) const;
     void doInit( PCharacter *, DLString & ) const;
     void doList( PCharacter * ) const;
     void doKnown( PCharacter *, const DLString & ) const;
