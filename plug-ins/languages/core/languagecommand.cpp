@@ -105,11 +105,6 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
         return;
     }
     
-    if (!available( ch )) {
-        ch->pecho( _("Ты не умеешь разговаривать на %^N6."), language->getNamePad( Player::lang(ch) ).c_str( ) );
-        return;
-    }
-
     // A lexicon language speaks two-word phrases. Try the first two words as
     // a phrase before the subcommands, so no phrase word is read as list,
     // sense, forget or remember. A failed try falls through unchanged.
@@ -312,8 +307,12 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     WordContainer *wcontainer;
     WordEffect::Pointer effect;
     
-    if (!language->usable( ch, true ))
+    // Language::usable ignores its message flag, so say it here: a speaker
+    // who does not know the tongue must hear why nothing came out.
+    if (!language->usable( ch, true )) {
+        ch->pecho( _("Ты не умеешь разговаривать на %^N6."), language->getNamePad( Player::lang(ch) ).c_str( ) );
         return;
+    }
 
     // The command keeps hide (list/sense/remember/forget are silent), but a word
     // spoken aloud, even a garbled one, gives the speaker away -- unless the
