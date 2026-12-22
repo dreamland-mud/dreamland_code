@@ -33,6 +33,7 @@
 #include "def.h"
 #include "l10n.h"
 #include "fenia_utils.h"
+#include "screenreader.h"
 
 GSN(fetch_card);
 GSN(peek_card);
@@ -563,6 +564,21 @@ DLString CardBehavior::extraDescription( Character *ch, const DLString &args )
             buf << fmt( ch, _("Это карта неизвестной масти и достоинства.") );
     }
 
+    // The drawn character's own description, offline ones included. How much of
+    // it is legible depends on the drawing and on the viewer's skill.
+    const DLString *look = &victMemory->getDescription( lang );
+    if (look->empty( ))
+        look = &victMemory->getDescription( LANG_DEFAULT );
+
+    if (!look->empty( )) {
+        DLString text = spoilDescription( ch->getPC( ), look->c_str( ), quality * chance / 100 );
+        text.stripRightWhiteSpace( );
+
+        if (!text.empty( ))
+            buf << endl << fmt( ch, _("Рисунок передает и внешность:") ) << endl
+                << text << endl;
+    }
+
     return buf.str( );
 }
 
@@ -590,6 +606,27 @@ DLString CardBehavior::spoilDescription( PCharacter *pch, const char *cText, int
     DLString text( cText ), result;
     
     text.colourStrip( );
+
+    // Dots in place of letters are noise in a screen reader: drop whole words.
+    if (uses_screenreader( pch )) {
+        const char *t = text.c_str( );
+
+        while (*t) {
+            if (dl_isspace( *t )) {
+                result.append( *t++ );
+                continue;
+            }
+
+            DLString word;
+            while (*t && !dl_isspace( *t ))
+                word.append( *t++ );
+
+            if (chance( chance0 ))
+                result.append( word );
+        }
+
+        return result;
+    }
 
     for (const char *t = text.c_str( ); *t; t++) {
         if (!ispunct( *t ) 
