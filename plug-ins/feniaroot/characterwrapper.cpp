@@ -3464,6 +3464,21 @@ NMI_INVOKE( CharacterWrapper, skill_one_hit, "(vict,skillName,damDivisor[,thacCo
     return Register();
 }
 
+NMI_INVOKE( CharacterWrapper, skill_sure_hit, "(vict,skillName,damPct[,counter]): нанести vict удар оружием от умения skillName без броска на попадание (его делает сам сценарий). Урон оружия умножается на damPct процентов плюс уровень умения, counter добавляет бонус контратаки" )
+{
+    checkTarget( );
+    Character *victim = argnum2character(args, 1);
+    Skill *skill = argnum2skill(args, 2);
+    int damPct = argnum2number(args, 3);
+    bool applyCounter = args.size( ) > 3 ? argnum2boolean(args, 4) : false;
+
+    if (damPct <= 0)
+        throw Scripting::Exception( "skill_sure_hit: damPct must be above 0" );
+
+    ::skill_sure_hit_nocatch(target, victim, skill, damPct, applyCounter);
+    return Register();
+}
+
 NMI_INVOKE( CharacterWrapper, saves_spell, "(caster,level,dam_type[,dam_flag[,verbose]]): saving throw against a damage type (.tables.damage_table) with a damage flag (.tables.damage_flags). No dam_flag: 'other' under saves model 0; under model 1 'magic' or 'prayer' of the running spell script (so res spell counts), 'other' outside one")
 {
     checkTarget();
@@ -6365,26 +6380,27 @@ static double ga_formDamrollMult( Character *target )
     return mult;
 }
 
-// Damage divisor of a weapon strike: item_value.json shared.strikes.<skill>.div, else def.
-static int ga_strikeDiv( const char *skill, int def )
+// A number of circle's strike rule: item_value.json shared.strikes.circle.<key>, else def.
+static double ga_circleRule( const char *key, double def )
 {
     const Json::Value &t = item_value_object( "shared", "strikes" );
-    if (t.isObject( ) && t[skill].isObject( ) && t[skill]["div"].isNumeric( ))
-        return std::max( 1, t[skill]["div"].asInt( ) );
+    if (t.isObject( ) && t["circle"].isObject( ) && t["circle"][key].isNumeric( ))
+        return t["circle"][key].asDouble( );
     return def;
 }
 
-// A strike with x2_from (circle) lands doubled from that skill level on, not from div:
-// between the two its divisor is the skill level itself (Fenia skillcommand/circle div).
-static int ga_strikeDivAt( const char *skill, int div, int slevel )
+// Circle's rule (Fenia skillcommand/circle prices the same numbers): plain
+// hits one landed strike is worth, 1 at no skill up to dam_pct / 100 at a full one. The
+// skill percent buys damage only: the chance comes from the levels (hit_pct on an equal).
+static double ga_circleMult( int eff )
 {
-    const Json::Value &t = item_value_object( "shared", "strikes" );
-    if (t.isObject( ) && t[skill].isObject( ) && t[skill]["x2_from"].isNumeric( )) {
-        int from = t[skill]["x2_from"].asInt( );
-        if (from > 0 && slevel >= from && slevel < div)
-            return slevel;
-    }
-    return div;
+    double full = ga_circleRule( "dam_pct", 360 );
+    return 1.0 + (full - 100) / 100.0 * URANGE( 0, eff, 100 ) / 100.0;
+}
+
+static double ga_circleHit( )
+{
+    return ga_circleRule( "hit_pct", 90 ) / 100.0;
 }
 
 // The strike multiplier of one weapon (pProto/inst; a non-weapon is judged by primary):
@@ -6430,7 +6446,7 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 // strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit
 // calcDamage), so it carries (slevel / div + 1) plain hits of damroll and dice. Counted per round: an opener ("fight") once per fight at its effective%, over
 // grant_skill.fight_rounds; backstab's off-hand follow-up ("dual") after a landed opener
-// at its own chance; circle ("round") once per lag, x ga_circleShare x active_use, the
+// at its own chance; circle ("round", ga_circleMult hits) once per lag, x ga_circleShare x active_use, the
 // knobs the granted circle uses. Over the char's own main-hand swings, that is what a
 // point of damroll or of the dice gains on top of a plain swing. Kept out of w.dr and
 // w.weaponWeight: those also price plain extra swings.
@@ -6466,17 +6482,17 @@ static void ga_strikeSetup( Character *target, GAWeights &w )
         // A subclass skill keeps its divisor with the subclass (fencer lunge.dam_div).
         if (rules.isObject( ) && rules[name].isObject( ) && rules[name]["dam_div"].isNumeric( ))
             div = rules[name]["dam_div"].asInt( );
-        if (div <= 0)
+        bool byPct = e["dam_pct"].isNumeric( );
+        if (div <= 0 && !byPct)
             continue;
         int slevel = skill_level( *sk, target );
-        div = ga_strikeDivAt( name.c_str( ), div, slevel );
-        double mult = slevel / div + 1;
+        double mult = byPct ? ga_circleMult( eff ) : slevel / div + 1;
 
         DLString per = e["per"].asString( );
         double count;
         if (per == "round") {
-            count = (double)pulse / std::max( 1, sk->getBeats( target ) ) * eff / 100.0
-                    * ga_circleShare( ) * ga_gk( "active_use", 0.5 );
+            count = (double)pulse / std::max( 1, sk->getBeats( target ) )
+                    * (byPct ? ga_circleHit( ) : eff / 100.0) * ga_circleShare( ) * ga_gk( "active_use", 0.5 );
         }
         else if (per == "dual") {
             // backstab/run tryDual: chance = skill level - char level + effective x 0.8,
@@ -6793,8 +6809,7 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
         }
         case GK_CIRCLE: {
             // skillcommand/circle: a pierce or dagger weapon, full odds unwatched, half
-            // watched (ga_circleShare); (slevel/40 + 1) x (dice + damroll) + slevel, one per lag.
-            // The 40 is the strike clause's (shared.strikes.circle.div).
+            // watched (ga_circleShare); ga_circleMult x (dice + damroll) + slevel, one per lag.
             double dice = target != 0 ? std::max( 0.0, swing ) / std::max( 1.0, w.weaponWeight )
                                       : 0.0;
             double damroll = target != 0 ? (double)target->damroll : item_pc_dmg( lvl, caster );
@@ -6807,10 +6822,9 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
                     break;
                 }
             }
-            int div = ga_strikeDivAt( "circle", ga_strikeDiv( "circle", 40 ), lvl );
-            double hit = (lvl / div + 1) * (dice + damroll) + lvl;
+            double hit = ga_circleMult( (int)pct ) * (dice + damroll) + lvl;
             double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
-            pve = item_combat_points( rate * pct / 100.0 * hit
+            pve = item_combat_points( rate * ga_circleHit( ) * hit
                                       * ga_circleShare( ) * activeUse, 0, lvl, caster );
             break;
         }

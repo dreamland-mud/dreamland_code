@@ -431,6 +431,9 @@ public:
     virtual void calcDamage( );
     virtual double hitrollEff( ) const;
 
+    // Above 0: weapon damage in percent, in place of the level multiplier.
+    int damPct;
+
 protected:
     Skill *skillPtr;
     int damDivisor;
@@ -443,6 +446,7 @@ GenericSkillOneHit::GenericSkillOneHit( Character *ch, Character *victim, Skill 
             : Damage(ch, victim, 0, 0, DAMF_WEAPON),
               SkillWeaponOneHit( ch, victim, skill->getIndex( ) )
 {
+    this->damPct = 0;
     this->skillPtr = skill;
     this->damDivisor = damDivisor;
     this->thacCoeff = thacCoeff;
@@ -456,7 +460,9 @@ void GenericSkillOneHit::calcDamage( )
     damApplyDamroll( );
 
     // The multiplier needs a weapon in hand: bare-handed callers keep plain damage.
-    if (wield != 0 && damDivisor > 0) {
+    if (wield != 0 && damPct > 0)
+        dam = dam * damPct / 100 + skill_level(*skillPtr, ch);
+    else if (wield != 0 && damDivisor > 0) {
         int slevel = skill_level(*skillPtr, ch);
         dam = ( slevel / damDivisor + 1 ) * dam + slevel;
     }
@@ -496,5 +502,16 @@ void skill_one_hit_nocatch( Character *ch, Character *victim, Skill *skill,
         onehit.miss( );
     else
         onehit.hit( );
+}
+
+void skill_sure_hit_nocatch( Character *ch, Character *victim, Skill *skill,
+                             int damPct, bool applyCounter )
+{
+    GenericSkillOneHit onehit( ch, victim, skill, 0, 0, applyCounter );
+
+    onehit.damPct = damPct;
+    // hit() takes the flag down again before anything can throw.
+    OneHit::landNext = true;
+    onehit.hit( );
 }
 
