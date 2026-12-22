@@ -3833,9 +3833,10 @@ NMI_INVOKE( CharacterWrapper, stop_fighting, "(): прекратить битв�
     return Register( );
 }
 
-NMI_INVOKE( CharacterWrapper, move_char, "(door[,movetype]): переместить персонажа в дверь door, с типом движения movetype('running','crawl'). Вернет true если переместили.")
+NMI_INVOKE( CharacterWrapper, move_char, "(door[,movetype]): переместить персонажа в дверь door (номер или объект выхода из room.exit/room.extraExits, в том числе экстра-выход), с типом движения movetype('running','crawl'). Вернет true если переместили.")
 {
     int door, rc;
+    EXTRA_EXIT_DATA *peexit = 0;
     DLString movetypeName;
     
     checkTarget( );
@@ -3846,8 +3847,12 @@ NMI_INVOKE( CharacterWrapper, move_char, "(door[,movetype]): перемести�
     if (args.size( ) > 2)
         throw Scripting::TooManyArgumentsException( );
     
-    door = args.front( ).toNumber( );
-    if (door < 0 || door >= DIR_SOMEWHERE)
+    if (args.front( ).type == Register::OBJECT)
+        wrapper_cast<ExitWrapper>( args.front( ) )->resolveIn( target->in_room, door, peexit );
+    else
+        door = args.front( ).toNumber( );
+
+    if (!peexit && (door < 0 || door >= DIR_SOMEWHERE))
         return false;
     
     if (args.size( ) > 1)
@@ -3857,7 +3862,9 @@ NMI_INVOKE( CharacterWrapper, move_char, "(door[,movetype]): перемести�
 
     // "flee" is the scripted flee step: it may leave while still fighting.
     if (movetypeName == "flee")
-        rc = ::move_char_flee( target, door );
+        rc = peexit ? ::move_char_flee( target, peexit ) : ::move_char_flee( target, door );
+    else if (peexit)
+        rc = ::move_char( target, peexit, movetypeName.c_str( ) );
     else
         rc = ::move_char( target, door, movetypeName.c_str( ) );
 

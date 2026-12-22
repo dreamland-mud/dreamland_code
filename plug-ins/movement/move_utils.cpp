@@ -45,6 +45,11 @@ public:
     {
     }
 
+    ScriptedFleeMovement( Character *ch, EXTRA_EXIT_DATA *peexit )
+                : ExitsMovement( ch, peexit, MOVETYPE_FLEE )
+    {
+    }
+
 protected:
     virtual bool canMove( Character *wch )
     {
@@ -80,6 +85,11 @@ protected:
 int move_char_flee( Character *ch, int door )
 {
     return ScriptedFleeMovement( ch, door ).move( );
+}
+
+int move_char_flee( Character *ch, EXTRA_EXIT_DATA *peexit )
+{
+    return ScriptedFleeMovement( ch, peexit ).move( );
 }
 
 int move_char( Character *ch, int door, const char *argument )
