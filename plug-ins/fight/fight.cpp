@@ -123,6 +123,7 @@ GSN(fifth_attack);
 GSN(forest_fighting);
 GSN(fourth_attack);
 GSN(frenzy);
+GSN(headbutt);
 GSN(paralysis);
 GSN(second_attack);
 GSN(second_weapon);
@@ -970,6 +971,16 @@ static void multi_hit_strikes( Character *ch, Character *victim, string command 
     
     if (gsn_area_attack->usable(ch))
         gsn_area_attack->getCommand( )->apply( ch, victim );
+
+    if (ch->fighting != victim)
+        return;
+
+    // Race skill of the horned player races: rolls its own chance in Fenia.
+    if (gsn_headbutt->usable(ch))
+        gsn_headbutt->getCommand( )->apply( ch, victim );
+
+    if (ch->fighting != victim)
+        return;
 
     if (IS_QUICK(ch))
         one_hit_nocatch( ch, victim );
