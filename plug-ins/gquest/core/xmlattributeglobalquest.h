@@ -24,7 +24,6 @@ public:
 
         bool getNoExp( ) const;
         void setNoExp( bool );
-        virtual bool isJoined( ) const;
 
 protected:
         XML_VARIABLE XMLBoolean noexp;
