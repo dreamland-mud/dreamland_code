@@ -5,6 +5,7 @@
  */
 
 #include <ctime>
+#include <map>
 
 #include "configs.h"
 #include "configweb.h"
@@ -23,6 +24,8 @@
 #include "interp.h"
 #include "comm.h"
 #include "descriptor.h"
+#include "rpccommandmanager.h"
+#include "websocketrpc.h"
 #include "servlet_utils.h"
 #include "accountmanager.h"
 #include "fenia_utils.h"
@@ -47,6 +50,7 @@ static void config_discord(PCharacter *ch, const DLString &constArguments);
 static void config_discord_print(PCharacter *ch);
 static void config_lang(PCharacter *ch, const DLString &constArguments);
 static void config_lang_print(PCharacter *ch);
+static void config_latency_print(PCharacter *ch);
 static void config_color(PCharacter *ch, const DLString &constArguments);
 static void config_color_print(PCharacter *ch);
 static void config_persist(PCharacter *ch, const DLString &key);
@@ -278,6 +282,7 @@ COMMAND(ConfigCommand, "config")
         config_telegram_print(pch);
         config_discord_print(pch);
         config_lang_print(pch);
+        config_latency_print(pch);
 
         ch->pecho(_("\r\nПодробнее смотри по команде {yрежим {Dнастройка{w."));
         return;
@@ -421,6 +426,61 @@ static void config_lang_print(PCharacter *ch)
                     l(ch, "язык"),
                     CLR_YES(ch),
                     langname.c_str());
+}
+
+/*-------------------------------------------------------------------------
+ * How fast the game answers the web client. Only the client can measure it: it
+ * times its own pings and reports the summary here every 20 seconds or so.
+ * Kept in memory only, read-only in 'config', absent for telnet.
+ *------------------------------------------------------------------------*/
+struct ConfigLatency {
+    int average;
+    int worst;
+    time_t reported;
+};
+
+static const int LATENCY_MAX_MS = 15000;
+static const int LATENCY_FRESH_SECONDS = 180;
+static std::map<long long, ConfigLatency> config_latencies;
+
+RPCRUN(latency)
+{
+    PCharacter *pch = ch->getPC();
+    if (!pch || args.size() < 2)
+        return;
+
+    // atoi, not toInteger: the frame is client input and must never throw.
+    ConfigLatency report;
+    report.average = URANGE(0, atoi(args[0].c_str()), LATENCY_MAX_MS);
+    report.worst = URANGE(report.average, atoi(args[1].c_str()), LATENCY_MAX_MS);
+    report.reported = dreamland->getCurrentTime();
+
+    // Players who left would pile up otherwise.
+    for (auto it = config_latencies.begin(); it != config_latencies.end(); )
+        if (report.reported - it->second.reported > LATENCY_FRESH_SECONDS)
+            it = config_latencies.erase(it);
+        else
+            ++it;
+
+    config_latencies[pch->getID()] = report;
+}
+
+static void config_latency_print(PCharacter *ch)
+{
+    if (!is_websock(ch))
+        return;
+
+    auto it = config_latencies.find(ch->getID());
+    if (it == config_latencies.end()
+        || dreamland->getCurrentTime() - it->second.reported > LATENCY_FRESH_SECONDS)
+        return;
+
+    ch->pecho( _("  {%s%-14s {%s%5d {xмс в среднем отвечает игра, самый медленный ответ %d мс"),
+                    CLR_NAME(ch),
+                    l(ch, "связь"),
+                    CLR_YES(ch),
+                    it->second.average,
+                    it->second.worst);
 }
 
 /*-------------------------------------------------------------------------
