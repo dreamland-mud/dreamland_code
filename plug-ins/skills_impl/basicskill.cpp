@@ -471,6 +471,10 @@ int BasicSkill::getMana(Character *ch) const
     // the skill's level, so neither can come back. slook shows this same number.
     int cost = skill_cost_curve(ch, mana.getValue(), SKILL_COST_MANA);
 
+    // Spells and prayers only: cheaper melee and agile skills are not what this buys.
+    if (ch->mod_mana_cost != 0 && getSpell() && getSpell()->isCasted())
+        cost = max(1, percentage(cost, mana_cost_mod(ch->mod_mana_cost)));
+
     if (!ch->is_npc() && bonus_mana->isActive(ch->getPC(), time_info))
         cost /= 2;
 

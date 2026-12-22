@@ -1407,19 +1407,25 @@ struct ExtraDescList : public list<EDInfo> {
 
             size_type startSize = size( );
 
-            DLString desc = oprog_extra_descr( obj, ch, arg );
-            if (!desc.empty( ))
-                push_back( EDInfo( arg, desc, obj, 0 ) );
-                
-            size_type mySize = size( );
-            putDescriptions( obj->extraDescriptions, obj, 0 );
+            putObject( obj );
 
-            if (size( ) == mySize)
-                putDescriptions( obj->pIndexData->extraDescriptions, obj, 0 );
-            
             if (size( ) == startSize)
                 putDefaultDescription( obj );
         }
+    }
+
+    // What this one item says about the word, without the 'nothing special' line.
+    void putObject( Object *obj )
+    {
+        DLString desc = oprog_extra_descr( obj, ch, arg );
+        if (!desc.empty( ))
+            push_back( EDInfo( arg, desc, obj, 0 ) );
+
+        size_type mySize = size( );
+        putDescriptions( obj->extraDescriptions, obj, 0 );
+
+        if (size( ) == mySize)
+            putDescriptions( obj->pIndexData->extraDescriptions, obj, 0 );
     }
     
     void putDefaultDescription( Object *obj )
@@ -1507,8 +1513,40 @@ struct ExtraDescList : public list<EDInfo> {
     list<EDInfo> fallbacks;
 };
 
+// 'book:page1' or '2.book:page1': a description of that one item, for when several
+// books in reach have a page1. Same item:part form as container pockets, and the
+// number counts the items.
+static bool look_item_extradescr( Character *ch, const char *arg, int number )
+{
+    DLString item = arg;
+    DLString::size_type pos = item.find( ':' );
+    if (pos == DLString::npos || pos == 0 || pos + 1 >= item.size( ))
+        return false;
+
+    DLString part = item.substr( pos + 1 );
+    part.stripWhiteSpace( );
+    item = item.substr( 0, pos );
+    if (part.empty( ))
+        return false;
+
+    if (number > 1)
+        item = DLString( number ) + "." + item;
+
+    // get_obj_here also finds what the character can only hear.
+    Object *obj = get_obj_here( ch, item );
+    if (!obj || !ch->can_see( obj ))
+        return false;
+
+    ExtraDescList edlist( ch, part.c_str( ) );
+    edlist.putObject( obj );
+    return edlist.output( );
+}
+
 bool do_look_extradescr( Character *ch, const char *arg, int number )
 {
+    if (look_item_extradescr( ch, arg, number ))
+        return true;
+
     ExtraDescList edlist( ch, arg, number );
     
     edlist.putObjects( ch->carrying );
