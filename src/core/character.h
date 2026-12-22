@@ -240,6 +240,8 @@ public:
     int                           roundDamage; // total damage dealt this combat round; reset+summarized by violence_update for fightspam-OFF viewers
     std::vector<std::pair<long long, int> > roundDamageOn; // the same total split by victim ID: a room-wide attack must not read as one hit
     unsigned int                  roundImmune; // damtype bits (1 << dam_type) the victim was immune to this round, for the same summary
+    time_t                        fight_start; // when the current fight began (set_fighting); a break shorter than FIGHT_DELAY_TIME is still the same fight
+    time_t                        fight_end;   // when stop_fighting last cleared fighting
     int                           fightEmptyStreak; // consecutive fightspam-OFF empty rounds (no damage summary), for the "You're fighting! >>>" indicator
     bool extracted;
     // True while the corpse is being made: items leave the body and their

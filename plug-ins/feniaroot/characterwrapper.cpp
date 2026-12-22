@@ -1714,6 +1714,12 @@ NMI_SET( CharacterWrapper, x, help) \
 }
 INT_FIELD(off_flags, "флаги поведения моба (таблица .tables.off_flags)")
 
+NMI_GET(CharacterWrapper, fight_start, "время начала текущего боя (как .current_time), 0 вне боя; перерыв короче 20 секунд бой не начинает заново")
+{
+    checkTarget();
+    return target->fighting ? (int)target->fight_start : 0;
+}
+
 NMI_GET(CharacterWrapper, last_fight_delay, "задержка после боя в секундах")
 {
     checkTarget();
