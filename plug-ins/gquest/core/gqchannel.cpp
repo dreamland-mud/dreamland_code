@@ -26,6 +26,12 @@
 const char * const GQChannel::BOLD = "{Y";
 const char * const GQChannel::NORMAL = "{y";
 
+/* 'gquest off': no broadcast reaches this player. */
+static bool opted_out( Character *ch )
+{
+    return ch->getPC( ) && ch->getPC( )->getAttributes( ).isAvailable( "nogq" );
+}
+
 void GQChannel::zecho( GlobalQuest *gquest, Area *area, const MultiMessage &msg, Character *actor ) 
 {
     Descriptor *d;
@@ -65,6 +71,8 @@ void GQChannel::gecho( const DLString& name, const DLString& msg, PCharacter *pc
         Character *ch = d->character;
         if (!ch || (pch && pch == ch->getPC( )))
             continue;
+        if (opted_out( ch ))
+            continue;
 
         std::basic_ostringstream<char> buf;
         buf << BOLD << "[" << NORMAL << l( ch, "Глобал" ) << BOLD << ": "
@@ -96,6 +104,8 @@ void GQChannel::gecho( GlobalQuest *gq, const MultiMessage &msg, PCharacter *pch
         Character *ch = d->character;
         if (!ch || (pch && pch == ch->getPC( )))
             continue;
+        if (opted_out( ch ))
+            continue;
 
         std::basic_ostringstream<char> buf;
         buf << BOLD << "[" << NORMAL << l( ch, "Глобал" ) << BOLD << ": "
@@ -122,6 +132,8 @@ void GQChannel::gecho( const DLString &name, const MultiMessage &msg, PCharacter
         Character *ch = d->character;
         if (!ch || (pch && pch == ch->getPC( )))
             continue;
+        if (opted_out( ch ))
+            continue;
 
         std::basic_ostringstream<char> buf;
         buf << BOLD << "[" << NORMAL << l( ch, "Глобал" ) << BOLD << ": "
@@ -143,7 +155,7 @@ void GQChannel::gecho( const DLString& msg )
 
     for ( d = descriptor_list; d; d = d->next ) 
         if (d->connected == CON_PLAYING)
-            if (d->character) {
+            if (d->character && !opted_out( d->character )) {
                 std::basic_ostringstream<char> buf;
                 buf << BOLD << "[" << NORMAL << l( d->character, "Глобал" ) << BOLD << "] "
                     << NORMAL << msg << "{x" << endl;
@@ -162,7 +174,7 @@ void GQChannel::infoHint( Character *ch )
 void GQChannel::infoHint( )
 {
     for (Descriptor *d = descriptor_list; d; d = d->next)
-        if (d->connected == CON_PLAYING && d->character)
+        if (d->connected == CON_PLAYING && d->character && !opted_out( d->character ))
             infoHint( d->character );
 }
 
