@@ -187,15 +187,15 @@ void sound_pk_attacked( Character *ch, Character *victim )
     }
 }
 
-/*
- * Start fights, configuring ch to attack victim and adjusting positions.
- */
 void stamp_fight_start( Character *ch )
 {
     if (dreamland->getCurrentTime( ) - ch->fight_end >= FIGHT_DELAY_TIME)
         ch->fight_start = dreamland->getCurrentTime( );
 }
 
+/*
+ * Start fights, configuring ch to attack victim and adjusting positions.
+ */
 void set_fighting( Character *ch, Character *victim, bool standUp )
 {
     if (ch->fighting != 0)
