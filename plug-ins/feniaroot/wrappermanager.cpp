@@ -57,6 +57,11 @@ WrapperManager * WrapperManager::getThis( )
 {
     return static_cast<WrapperManager *>( FeniaManager::wrapperManager.getPointer( ) );
 }
+
+long long room_wrapper_id( Room *room )
+{
+    return room->isInstanced( ) ? room->getID( ) : ROOM_VNUM2ID( room->vnum );
+}
 /*
  * wrapping methods
  */
@@ -81,7 +86,7 @@ Scripting::Register WrapperManager::getWrapper( Room *room )
     if (!room)
         return Scripting::Register( );
 
-    return wrapperAux<RoomWrapper>( ROOM_VNUM2ID( room->vnum ), room );
+    return wrapperAux<RoomWrapper>( room_wrapper_id( room ), room );
 }
 
 Scripting::Register WrapperManager::getWrapper( mob_index_data *mob )
@@ -248,7 +253,7 @@ void WrapperManager::linkWrapper( ::Object * obj )
 }
 void WrapperManager::linkWrapper( Room *room )
 {
-    linkAux<RoomWrapper>( ROOM_VNUM2ID( room->vnum ), room );
+    linkAux<RoomWrapper>( room_wrapper_id( room ), room );
 }
 void WrapperManager::linkWrapper( mob_index_data *mob )
 {

@@ -4,6 +4,7 @@
  */
 #include "loadsave.h"
 #include "save.h"
+#include "instances.h"
 
 #include "affect.h"
 #include "outofband.h"
@@ -41,6 +42,8 @@ void char_from_room( Character *ch )
         {
                 --ch->in_room->area->nplayer;
         }
+
+        instance_note_from( ch );
 
         if ( ch->death_ground_delay > 0 )
         {
@@ -151,6 +154,8 @@ void char_to_room( Character *ch, Room *pRoomIndex )
         }
 
         ch->in_room->updateLight();
+
+        instance_note_to( ch );
 
         if ( ch->is_npc( )
                 && !IS_CHARMED(ch)  )

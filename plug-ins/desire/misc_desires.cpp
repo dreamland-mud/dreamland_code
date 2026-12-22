@@ -102,6 +102,8 @@ void BloodlustDesire::damage( PCharacter *ch )
             {
                 // The vampire yells in its own language, like any player yell.
                 interpret_raw( ch, "yell", "%s", _("КРОВИ! Я ЖАЖДУ КРОВИ!").getMessage( ch ).c_str( ) );
+                // the madness spares no groupmate: no "are you sure" warning
+                groupmate_attack_confirm( ch, vch );
                 interpret_raw( ch, "murder",  "%s", vch->getNameC());
                 return;
             }

@@ -30,6 +30,7 @@ character.cpp \
 pcharacter.cpp \
 pcharactermanager.cpp \
 room.cpp \
+instances.cpp \
 save_charmed.cpp \
 mobilebehaviormanager.cpp \
 objectbehaviormanager.cpp \

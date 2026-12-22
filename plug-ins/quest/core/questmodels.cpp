@@ -303,7 +303,7 @@ struct PortalFunc {
             return false;
         }
 
-        return model->checkRoomForTraverse(pch, get_room_instance( portal->value3() ));
+        return model->checkRoomForTraverse(pch, get_room_instance( portal->value3(), room ));
     }
 
     PCharacter *pch;
@@ -545,7 +545,7 @@ bool VictimQuestModel::checkMobileVictim( PCharacter *pch, NPCharacter *mob )
         && ((IS_EVIL(mob) && IS_EVIL(pch)) || (IS_GOOD(mob) && IS_GOOD(pch))))
         return false;
 
-    if (mob->in_room->areaIndex() != mob->pIndexData->area)
+    if (victimRefusesForeignRoom( ) && mob->in_room->areaIndex() != mob->pIndexData->area)
         return false;
 
     if (mob->getRealLevel( ) != mob->pIndexData->level)

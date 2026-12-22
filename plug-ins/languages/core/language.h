@@ -65,10 +65,14 @@ public:
     ::Pointer<Language> getLanguage() const;
 
 protected:    
-    void doUtter( PCharacter *, DLString &, DLString & ) const;
+    // located: the word run() already looked up (an empty one when the
+    // lookup failed), with its container, so the lookup and a language's
+    // gate are not asked twice. NULL: doUtter looks the word up itself.
+    void doUtter( PCharacter *, DLString &, DLString &,
+                  const Word *located = NULL, WordContainer *container = NULL ) const;
     void doInit( PCharacter *, DLString & ) const;
     void doList( PCharacter * ) const;
-    void doKnown( PCharacter * ) const;
+    void doKnown( PCharacter *, const DLString & ) const;
     bool showDreams( PCharacter * ) const;
     bool showRewards( PCharacter * ) const;
     void doIdent( PCharacter *, DLString & ) const;
@@ -136,6 +140,17 @@ public:
     Effects & getEffects( ) { return effects; }
     bool isNative( PCharacter * ) const;
     virtual DLString createDictum( ) const = 0;
+
+    // A lexicon language speaks a fixed set of phrases (its effects' dictum
+    // fields) instead of random world words: no world words, no dreams, no
+    // questor reward, and its list is Fenia's. The old tongues answer the
+    // defaults, so none of the branches these gate ever runs for them.
+    virtual bool hasLexicon( ) const;
+    // Whether an uttered word gives the speaker away (strips hide and fade).
+    virtual bool revealsSpeaker( ) const;
+    // Whether a hint key (a dictum in languageHints) belongs to this language,
+    // so the world-word lookup must neither show nor expire it.
+    virtual bool ownsDictum( const DLString & ) const;
     
 protected:
     Word createGlobalWord( ) const;
@@ -145,7 +160,7 @@ protected:
     virtual void dream( const Word &, PCharacter * ) const = 0;
     const RaceLangInfo * getRaceInfo( CharacterMemoryInterface * ) const;
     const ClassLangInfo * getClassInfo( CharacterMemoryInterface * ) const;
-    WordContainer * locateWord( Word &, PCharacter *, const DLString & ) const;
+    virtual WordContainer * locateWord( Word &, PCharacter *, const DLString & ) const;
 
     XML_VARIABLE XMLPointerNoEmpty<LanguageCommand> command;
     XML_VARIABLE XMLMultiString name;
@@ -167,6 +182,11 @@ private:
     mutable std::map<lang_t, DLString> nominatives;
 };
 
+
+// Ask .tmp.language.onCheck(ch, langName, wordStr, kind, chance) for a verdict.
+// handled is false when no Fenia handler answered: the caller then decides.
+bool language_fenia_check( Character *ch, const DLString &langName, const DLString &wordStr,
+                           const char *kind, int chance, bool &handled );
 
 class LangInfo : public XMLVariableContainer {
 XML_OBJECT

@@ -2,6 +2,8 @@
  *
  * ruffina, 2004
  */
+#include <set>
+
 #include "wrapperbase.h"
 #include "logstream.h"
 
@@ -68,6 +70,32 @@ bool WrapperBase::targetExists() const
     return true;
 }
 
+WrapperBase * WrapperBase::templateBase() const
+{
+    return 0;
+}
+
+// Never destroyed: wrappers may unregister during plugin unload at exit.
+static std::set<const WrapperBase *> &inheritors( )
+{
+    static std::set<const WrapperBase *> *set = new std::set<const WrapperBase *>;
+    return *set;
+}
+
+void WrapperBase::setInherits( const WrapperBase *w, bool on )
+{
+    if (on)
+        inheritors( ).insert( w );
+    else
+        inheritors( ).erase( w );
+}
+
+bool WrapperBase::inherits( ) const
+{
+    const std::set<const WrapperBase *> &set = inheritors( );
+    return !set.empty( ) && set.count( this ) != 0;
+}
+
 WrapperBase *
 get_wrapper(Scripting::Object *obj)
 {
@@ -118,6 +146,9 @@ void WrapperBase::postpone(const Register &progName, const Register &progFun, co
 bool 
 WrapperBase::call( Register id, const char *fmt, ... )
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     Register rc;
     bool success;
     va_list ap;
@@ -143,6 +174,9 @@ WrapperBase::call( Register id, const char *fmt, ... )
 
 bool WrapperBase::call(Register &rc, const Register &progName, const Register &progFun, const RegisterList &progArgs)
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     try {
         rc = progFun.toFunction()->invoke(Register(self), progArgs);
         return true;
@@ -216,8 +250,13 @@ bool WrapperBase::triggerFunction(const Register &key, Register &prog) const
     
     Guts::const_iterator i = guts.find(id);
 
-    if(i == guts.end( )) 
-        return false;
+    if(i == guts.end( )) {
+        if (!inherits( ))
+            return false;
+
+        WrapperBase *base = templateBase( );
+        return base ? base->triggerFunction(key, prog) : false;
+    }
     
     prog = i->second.target;
 
@@ -262,6 +301,9 @@ bool WrapperBase::numberCall( Register id, int &result, const char *fmt, ... )
 DLString
 WrapperBase::stringCall( Register id, const char *fmt, ... )
 {
+    // The trigger may extract our target and free us when it returns: croak
+    // below still needs this wrapper.
+    Pointer dummy( this );
     Register rc;
     bool success;
     va_list ap;
@@ -339,8 +381,16 @@ Register WrapperBase::callMethod(const Register &key, const RegisterList &args )
     
     Guts::iterator i = guts.find( id );
 
-    if(i == guts.end( ))
+    if(i == guts.end( )) {
+        // An inherited function runs on this wrapper, not on the one it lives on.
+        Register prog;
+        WrapperBase *base = inherits( ) ? templateBase( ) : 0;
+
+        if (base && base->triggerFunction(key, prog))
+            return prog.toFunction()->invoke(Register(self), args);
+
         throw Scripting::UnknownNativeMethodException();
+    }
 
     return i->second.target.toFunction()->invoke(i->second.backref, args);
 }
@@ -361,4 +411,8 @@ void WrapperBase::collectTriggers(StringSet &triggers, StringSet &misc) const
         else
             misc.insert(idName);
     }        
+
+    WrapperBase *base = inherits( ) ? templateBase( ) : 0;
+    if (base)
+        base->collectTriggers(triggers, misc);
 }

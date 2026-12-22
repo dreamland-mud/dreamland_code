@@ -447,7 +447,7 @@ VisibilityTags::VisibilityTags( const char *text, Character *ch )
 
     my_web = is_websock(ch);
 
-    my_sky = weather_info.sky;
+    my_sky = (ch && ch->in_room) ? weather_at( ch->in_room ).sky : weather_info.sky;
     if (time_info.month < 4) {
         my_season = SEASON_WINTER;
     } else if (time_info.month < 8) {

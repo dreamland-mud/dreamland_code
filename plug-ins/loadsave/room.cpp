@@ -63,35 +63,41 @@ exit_data *exit_data::create()
 
 Room * RoomIndexData::create()
 {
-    if (room) // FIXME allow multiple instances
-        throw Exception("Attempt to create second instance of room " + DLString(room->vnum));
+    if (room)
+        throw Exception("Attempt to create second public instance of room " + DLString(room->vnum));
 
-    room = new Room;
+    room = create(areaIndex->area);
+    return room;
+}
+
+Room * RoomIndexData::create(Area *area)
+{
+    Room *instance = new Room;
     
-    room->area = areaIndex->area; // FIXME point to relevant instance
-    room->vnum = vnum;
-    room->room_flags = room_flags;
-    room->pIndexData = this;    
-    room->setID( dreamland->genID( ) );    
+    instance->area = area;
+    instance->vnum = vnum;
+    instance->room_flags = room_flags;
+    instance->pIndexData = this;    
+    instance->setID( dreamland->genID( ) );    
 
-    RoomBehaviorManager::assign(room);
+    RoomBehaviorManager::assign(instance);
 
     for (int i = 0; i < DIR_SOMEWHERE; i++)
         if (exit[i])
-            room->exit[i] = exit[i]->create();
+            instance->exit[i] = exit[i]->create();
 
     for (auto &eexit: extra_exits)
-        room->extra_exits.push_back(eexit->create());
+        instance->extra_exits.push_back(eexit->create());
 
-    room->position = roomInstances.size();
-    roomInstances.push_back(room);
+    instance->position = roomInstances.size();
+    roomInstances.push_back(instance);
 
-    room->area->rooms[vnum] = room;
+    area->rooms[vnum] = instance;
 
     if (FeniaManager::wrapperManager)
-        FeniaManager::wrapperManager->linkWrapper( room );    
+        FeniaManager::wrapperManager->linkWrapper( instance );    
 
-    return room;
+    return instance;
 }
 
 
@@ -145,8 +151,14 @@ void Room::affectModify( Affect *paf, bool fAdd )
 
     case APPLY_NONE:
         break;
-        
-    case APPLY_HEAL_GAIN:        mod_heal_rate += mod;                break;
+
+    // Rooms have no hit or mana. The Fenia deforestation affect keeps its
+    // tree counts in these two slots, so they are data, not an error.
+    case APPLY_HIT:
+    case APPLY_MANA:
+        break;
+
+    case APPLY_HEAL_GAIN:       mod_heal_rate += mod;                break;
     case APPLY_MANA_GAIN:        mod_mana_rate += mod;                break;
 
     case APPLY_SECTOR_TYPE:

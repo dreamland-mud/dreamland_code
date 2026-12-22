@@ -63,6 +63,8 @@
 #include "damageflags.h"
 #include "attacks.h"
 #include "loadsave.h"
+#include "instances.h"
+#include "instancelife.h"
 #include "calendar_utils.h"
 #include "material-table.h"
 #include "stats_apply.h"
@@ -393,6 +395,204 @@ NMI_INVOKE( Root, get_room_index , "(vnum): возвращает комнату 
     room = ::get_room_instance( vnum );
     
     return WrapperManager::getThis( )->getWrapper( room ); 
+}
+
+// Why the last instanceOpen opened nothing, for .instanceRefusal.
+static DLString lastInstanceRefusal;
+
+NMI_INVOKE( Root, instanceOpen, "(areaFile, vnums, owner[, options]): opens a private copy of the rooms in List vnums (all rooms of the area when vnums is null or empty) for player owner and returns its id, or 0 (why: .instanceRefusal). options is a Map: exit = vnum of the public room the copy leads out to, by default the room owner stands in; mode = \"login\" keeps the copy out of the limit of 6 opened by a mortal per hour; respawn = \"dungeon\" (resets while somebody is inside), \"none\" (never resets after opening) or null (the area's own rules); replace = true closes the owner's live copy once this one is open, instead of refusing; seal = true lets no mortal player out to a public room by any move (death and quit still do) until .instanceUnseal; corpses = \"stay\" keeps a player corpse where it fell, and it dies with the copy; keepKeyDoors = true: a reset leaves a door that has a key as the players left it; resetMinutes = N (1 to 10080) resets the copy every N minutes of wall clock, whoever is inside. Nobody is moved in" )
+{
+    lastInstanceRefusal = DLString::emptyString;
+
+    if (args.size( ) < 3)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    DLString file = argnum2string( args, 1 );
+    AreaIndexData *pArea = get_area_index( file );
+    if (!pArea)
+        throw Scripting::Exception( "instanceOpen: no area file " + file );
+
+    std::vector<int> vnums;
+    const Register &vreg = argnum( args, 2 );
+    if (vreg.type != Register::NONE)
+        for (auto &v: *arg2reglist( vreg ))
+            vnums.push_back( v.toNumber( ) );
+
+    PCharacter *owner = argnum2player( args, 3 );
+
+    Json::Value options( Json::objectValue );
+    if (args.size( ) > 3)
+        options = JsonUtils::fromRegister( argnum( args, 4 ) );
+
+    // A wrong exit would silently become the owner's room: say so instead.
+    if (options.isObject( ) && options.isMember( "exit" )) {
+        const Json::Value &exitVnum = options["exit"];
+        if (!exitVnum.isInt( ) || exitVnum.asInt( ) <= 0 || !get_room_instance( exitVnum.asInt( ) ))
+            throw Scripting::Exception( "instanceOpen: options.exit is not the vnum of a room" );
+    }
+
+    // A misspelt respawn would silently keep the area's rules.
+    if (options.isObject( ) && options.isMember( "respawn" )) {
+        const Json::Value &respawn = options["respawn"];
+        if (!respawn.isNull( )
+            && (!respawn.isString( ) || (respawn.asString( ) != "dungeon" && respawn.asString( ) != "none")))
+            throw Scripting::Exception( "instanceOpen: options.respawn is not dungeon or none" );
+    }
+
+    // The rest is read where it acts: a misspelt value would silently do nothing.
+    if (options.isObject( )) {
+        static const char *flags[] = { "seal", "keepKeyDoors", "replace" };
+        for (const char *flag: flags)
+            if (options.isMember( flag )) {
+                const Json::Value &v = options[flag];
+                if (!v.isNull( ) && !v.isBool( ) && !v.isInt( ))
+                    throw Scripting::Exception( DLString( "instanceOpen: options." ) + flag + " is not true or false" );
+            }
+
+        if (options.isMember( "corpses" )) {
+            const Json::Value &v = options["corpses"];
+            if (!v.isNull( ) && (!v.isString( ) || v.asString( ) != "stay"))
+                throw Scripting::Exception( "instanceOpen: options.corpses is not stay" );
+        }
+
+        if (options.isMember( "resetMinutes" )) {
+            const Json::Value &v = options["resetMinutes"];
+            if (!v.isNull( ) && (!v.isInt( ) || v.asInt( ) < 1 || v.asInt( ) > 10080))
+                throw Scripting::Exception( "instanceOpen: options.resetMinutes is not a number of minutes" );
+        }
+    }
+
+    InstanceRefusal refusal;
+    Area *copy = instance_create( pArea, vnums, owner, options, refusal );
+    lastInstanceRefusal = instance_refusal_name( refusal );
+
+    if (refusal == INSTANCE_BAD_ROOMS)
+        throw Scripting::Exception( "instanceOpen: no such room in " + file );
+
+    return Register( copy ? copy->id : 0 );
+}
+
+NMI_INVOKE( Root, instanceRoom, "(id, vnum): the room with this vnum in private copy id, or null. Answers for a closing copy too, until it is closed (onInstanceClose)" )
+{
+    Area *copy = instance_find_listed( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( );
+
+    map<int, Room *>::iterator r = copy->rooms.find( argnum2number( args, 2 ) );
+    if (r == copy->rooms.end( ))
+        return Register( );
+
+    return wrap( r->second );
+}
+
+NMI_INVOKE( Root, instanceInfo, "(id): Map about private copy id, or null: owner (Map name, id), guests (Array: iterate .values), exit, created, lastReset, options, emptyTicks, holds (Map player name: unix time, see .instanceHold), unsealed, closing and closeReason once it is closing, and id, area (file name), rooms, players, age (area ticks since its last reset). Answers for a closing copy too, until it is closed (onInstanceClose)" )
+{
+    Area *copy = instance_find_listed( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( );
+
+    Json::Value info = copy->info;
+    info["id"] = copy->id;
+    info["area"] = copy->pIndexData->area_file->file_name;
+    info["rooms"] = (int)copy->rooms.size( );
+    info["players"] = copy->nplayer;
+    info["age"] = copy->age;
+
+    return JsonUtils::toRegister( info );
+}
+
+NMI_INVOKE( Root, instanceClose, "(id[, reason]): closes live private copy id. Nobody can enter it from now on. At the start of the next pulse onInstanceClose fires with reason (default \"imm\"), then players go to its exit room, player corpses too, every other mob and floor item is destroyed. true if it was open. Safe from the copy's own triggers" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( false );
+
+    DLString reason = "imm";
+    if (args.size( ) > 1 && argnum( args, 2 ).type != Register::NONE)
+        reason = argnum2string( args, 2 );
+
+    return Register( instance_close_request( copy, reason ) );
+}
+
+NMI_INVOKE( Root, instanceGuest, "(id, ch[, add]): lets player ch into live private copy id, on top of its owner; with add false takes ch off the guest list instead (an owner stays the owner of record but is admitted no more). true if the copy is live" )
+{
+    if (args.size( ) < 2)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    PCharacter *guest = argnum2player( args, 2 );
+    bool add = args.size( ) < 3 || argnum( args, 3 ).toBoolean( );
+    if (!copy)
+        return Register( false );
+
+    if (!add)
+        return Register( instance_remove_guest( copy, guest->getName( ) ) );
+
+    return Register( instance_add_guest( copy, guest->getName( ) ) );
+}
+
+NMI_INVOKE( Root, instanceHold, "(id, ch, until): player ch (or a player name: a deleted character) left live private copy id in the middle of a run (quit) and may come back: the copy is not closed as empty before unix time until. One hold per player, the last call wins; until 0 (or a time already past) drops the hold. .instanceInfo lists them as holds (Map name: until). true if the copy is live" )
+{
+    if (args.size( ) < 3)
+        throw Scripting::NotEnoughArgumentsException( );
+
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    DLString name;
+    if (argnum( args, 2 ).type == Register::STRING)
+        name = argnum2string( args, 2 );
+    else
+        name = argnum2player( args, 2 )->getName( );
+    Json::Int64 until = argnum2number( args, 3 );
+    if (!copy || name.empty( ))
+        return Register( false );
+
+    if (until <= (Json::Int64)dreamland->getCurrentTime( )) {
+        if (copy->info.isMember("holds") && copy->info["holds"].isObject( ))
+            copy->info["holds"].removeMember( name );
+        return Register( true );
+    }
+
+    if (!copy->info["holds"].isObject( ))
+        copy->info["holds"] = Json::Value(Json::objectValue);
+    copy->info["holds"][name] = until;
+    return Register( true );
+}
+
+NMI_INVOKE( Root, instanceUnseal, "(id): lifts the seal of live private copy id (option seal of .instanceOpen): mortals may leave it by any move from now on. true if the copy is live" )
+{
+    Area *copy = instance_find( argnum2number( args, 1 ) );
+    if (!copy)
+        return Register( false );
+
+    copy->info["unsealed"] = true;
+    return Register( true );
+}
+
+NMI_GET( Root, instanceRefusal, "why the last .instanceOpen opened nothing: \"total\" (the cap of live copies), \"owner\" (the owner has a live copy), \"rate\" (6 copies opened within the hour), or \"\" after a success" )
+{
+    return Register( lastInstanceRefusal );
+}
+
+NMI_GET( Root, instances, "List of the ids of all live private area copies, oldest first" )
+{
+    RegList::Pointer list(NEW);
+    std::vector<Area *> copies;
+
+    instance_list( copies );
+    for (Area *copy: copies)
+        list->push_back( Register( copy->id ) );
+
+    return wrap( list );
+}
+
+NMI_GET( Root, instanceCap, "most private area copies alive at once" )
+{
+    return Register( INSTANCE_MAX_TOTAL );
+}
+
+NMI_GET( Root, instanceShells, "number of room shells closed private copies left allocated since the boot" )
+{
+    return Register( instance_shell_count( ) );
 }
 
 NMI_INVOKE( Root, get_area_index , "(filename): возвращает зону с этим именем файла")
@@ -1328,14 +1528,63 @@ NMI_GET( Root, sunlight , "время суток: 0=ночь, 1=рассвет, 
     return Register( weather_info.sunlight ); 
 }
 
-NMI_GET( Root, sky , "текущая погода: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии") 
+NMI_GET( Root, sky , "погода региона по умолчанию (запад, weather/regions.json): 0=безоблачно, 1=облачно, 2=дождь, 3=молнии; погода над комнатой: room.sky") 
 {
     return Register( weather_info.sky ); 
 }
 
-NMI_SET( Root, sky , "текущая погода: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии") 
+NMI_SET( Root, sky , "погода региона по умолчанию (запад, weather/regions.json): 0=безоблачно, 1=облачно, 2=дождь, 3=молнии; погода над комнатой: room.sky") 
 {
     weather_info.sky = check_range(arg, 0, 3);
+}
+
+NMI_GET( Root, mmhg , "атмосферное давление региона по умолчанию, мм рт. ст. (960..1040); гроза бывает только ниже 970; в комнате: room.mmhg") 
+{
+    return Register( weather_info.mmhg ); 
+}
+
+NMI_GET( Root, mmhgChange , "тенденция давления региона по умолчанию (-12..12): меньше нуля = падает, больше нуля = растет; в комнате: room.mmhgChange") 
+{
+    return Register( weather_info.change ); 
+}
+
+NMI_GET( Root, weatherRegions, "список (List) id всех климатических регионов (weather/regions.json)" )
+{
+    RegList::Pointer list(NEW);
+
+    for (auto &r: weather_regions( ))
+        list->push_back( Register( r.id ) );
+
+    return wrap(list);
+}
+
+NMI_INVOKE( Root, weatherRegionInfo, "(id): Map климатического региона: id, nameEn/nameRu/nameUa, climate (none/cold/normal/hot), offset, sky, mmhg, mmhgChange, snowSeason, neighbours (List id), isDefault; null для неизвестного id" )
+{
+    const WeatherRegion *r = weather_region_find( arg2string( args ) );
+    if (r == 0)
+        return Register( );
+
+    Register rc = Register::handler<IdContainer>( );
+    IdContainer *map = rc.toHandler( ).getDynamicPointer<IdContainer>( );
+
+    RegList::Pointer neighbours(NEW);
+    for (auto &id: r->neighbours)
+        neighbours->push_back( Register( id ) );
+
+    map->setField( IdRef( "id" ), Register( r->id ) );
+    map->setField( IdRef( "nameEn" ), Register( r->nameEn ) );
+    map->setField( IdRef( "nameRu" ), Register( r->nameRu ) );
+    map->setField( IdRef( "nameUa" ), Register( r->nameUa ) );
+    map->setField( IdRef( "climate" ), Register( DLString( climate_name( r->climate ) ) ) );
+    map->setField( IdRef( "offset" ), Register( r->offset ) );
+    map->setField( IdRef( "sky" ), Register( r->state->sky ) );
+    map->setField( IdRef( "mmhg" ), Register( r->state->mmhg ) );
+    map->setField( IdRef( "mmhgChange" ), Register( r->state->change ) );
+    map->setField( IdRef( "snowSeason" ), Register( weather_snows( r ) ) );
+    map->setField( IdRef( "neighbours" ), wrap( neighbours ) );
+    map->setField( IdRef( "isDefault" ), Register( r->isDefault ) );
+
+    return rc;
 }
 
 NMI_SET( Root, tmp, "структура где можно хранить глобальные переменные") {
@@ -2249,7 +2498,7 @@ NMI_INVOKE(Root, randomWeaponTier, "(bestTier[, legendaryPerMille]): случа�
     return Register(random_weapon_tier(bestTier, legendaryPerMille));
 }
 
-NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс или религия (бог клада из сна), по нему названа легендарка с сигнатурой; true если удалось")
+NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spells, boss, top]): случайная броня на базовом прототипе (armor, jewelry, clothing или treasure; AC только у armor): slot head|body|arms|hands|legs|feet|shield или neck|finger|wrist|ears|float|hold|about|waist (любой ключ fight/armor_names.json), profile caster берет цены аффиксов для кастера; damtype и spells (через запятую) убитого босса дают легендарке его signature-аффикс, boss -- сам босс или религия (бог клада из сна), по нему названа легендарка с сигнатурой (null -- без имени); top true -- бюджет по верху окна (награда); true если удалось")
 {
     ::Object *obj = argnum2item(args, 1);
     Character *ch = argnum2character(args, 2);
@@ -2279,9 +2528,10 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
             if (!sigGod)
                 throw Scripting::Exception("Unknown religion for the signature.");
         }
-        else
+        else if (r.type != Register::NONE)
             sigBoss = argnum2character(args, 8);
     }
+    bool top = args.size() > 8 && argnum2boolean(args, 9);
 
     if (!armor_item_type_ok(obj->item_type))
         throw Scripting::Exception("Item is not armor, jewelry, clothing or treasure for randomize.");
@@ -2296,6 +2546,7 @@ NMI_INVOKE(Root, randomizeArmor, "(obj, ch, tier, slot[, profile, damtype, spell
                 .signature(sigDamtype, sigSpells)
                 .signatureBoss(sigBoss)
                 .signatureGod(sigGod)
+                .topRoll(top)
                 .run();
 
     return Register(ok);

@@ -66,6 +66,7 @@
 #include "rageoath.h"
 #include "areaquestutils.h"
 #include "material.h"
+#include "auction.h"
 #include "feniaquest.h"
 #include "immunity.h"
 #include "magic.h"
@@ -85,6 +86,7 @@
 #include "damagelog.h"
 #include "xmlattributecoder.h"
 #include "xmlattributerestring.h"
+#include "xmlattributecards.h"
 #include "commonattributes.h"
 #include "player_menu.h"
 #include "recipeflags.h"
@@ -914,6 +916,13 @@ NMI_SET( CharacterWrapper, password, "пароль" )
     password_set( target->getPC( ), arg.toString( ) );
 }
 
+NMI_GET( CharacterWrapper, auctionBusy, "true while this character has the lot on the auction or the highest bid on it" )
+{
+    checkTarget( );
+    return Register( auction->item != 0
+                     && (auction->seller == target || auction->buyer == target) );
+}
+
 NMI_GET( CharacterWrapper, remort_count, "кол-во ремортов" )
 {
     checkTarget( );
@@ -1540,6 +1549,12 @@ NMI_GET( CharacterWrapper, mod_beats, "на сколько процентов у
 {
     checkTarget( );
     return target->mod_beats;
+}
+
+NMI_GET( CharacterWrapper, mod_mana_cost, "на сколько процентов дороже или дешевле (минус) заклинания и молитвы, без учета предела" )
+{
+    checkTarget( );
+    return target->mod_mana_cost;
 }
 
 #define DEF_STAT(x, stat, help) \
@@ -3401,21 +3416,26 @@ NMI_INVOKE( CharacterWrapper, extra_attacks, "(): бросить second..fifth a
     return Register( ::roll_extra_attacks(target) );
 }
 
-NMI_INVOKE( CharacterWrapper, one_hit, "(vict[, attack[, secondary]]): нанести vict один удар оружием; attack (имя из .tables.weapon_flags, \"\" -- атака самого оружия) меняет тип атаки этого удара, урон, точность и защиты как у обычного удара; secondary true -- удар вторым оружием" )
+NMI_INVOKE( CharacterWrapper, one_hit, "(vict[, attack[, secondary[, sure]]]): нанести vict один удар оружием; attack (имя из .tables.weapon_flags, \"\" -- атака самого оружия) меняет тип атаки этого удара, урон, точность и защиты как у обычного удара; secondary true -- удар вторым оружием; sure true -- удар без броска на попадание (защиты, иммунитеты и броня работают)" )
 {
     checkTarget();
     Character *victim = argnum2character(args, 1);
     bool secondary = args.size() > 2 ? argnum2boolean(args, 3) : false;
+    bool sure = args.size() > 3 ? argnum2boolean(args, 4) : false;
+    int attack = 0;
 
     if (args.size() > 1 && !argnum(args, 2).toString().empty()) {
-        int attack = argnum2flag(args, 2, weapon_flags);
+        attack = argnum2flag(args, 2, weapon_flags);
         if (attack <= 0 || attack >= weapon_flags.size)
             throw Scripting::Exception(argnum(args, 2).toString() + ": attack does not exist.");
-        ::one_hit_attack(target, victim, attack, secondary);
-        return Register();
     }
 
-    ::one_hit(target, victim, secondary);
+    if (sure)
+        ::one_hit_sure(target, victim, attack, secondary);
+    else if (attack > 0)
+        ::one_hit_attack(target, victim, attack, secondary);
+    else
+        ::one_hit(target, victim, secondary);
     return Register();
 }
 
@@ -4845,13 +4865,14 @@ static double ga_svsPoints( Character *target, const GAWeights &w, int delta, in
     return w.savesPerPct * (after - before) / 10.0;   // permille -> percent
 }
 
-// The char's own mod_beats outside one wear slot, same rules as ga_svsOutside: no
-// temporary affects (haste, fervor come and go), no worn gear in that slot.
-static int ga_beatsOutside( Character *target, int slot )
+// The char's own sum of a capped percent apply (skill lag, mana cost) outside one wear
+// slot, same rules as ga_svsOutside: no temporary affects (haste, fervor come and go),
+// no worn gear in that slot.
+static int ga_cappedOutside( Character *target, int location, int slot )
 {
-    int b = target->mod_beats;
+    int b = location == APPLY_MANA_COST ? target->mod_mana_cost : target->mod_beats;
     for (auto &paf: target->affected)
-        if (paf->duration >= 0 && paf->location == APPLY_BEATS)
+        if (paf->duration >= 0 && paf->location == location)
             b -= paf->modifier;
     if (slot < 0)
         return b;
@@ -4863,27 +4884,29 @@ static int ga_beatsOutside( Character *target, int slot )
         if (ws != slot)
             continue;
         for (auto &paf: wo->pIndexData->affected)
-            if (paf->location == APPLY_BEATS)
+            if (paf->location == location)
                 b -= paf->modifier;
         for (auto &paf: wo->affected)
-            if (paf->location == APPLY_BEATS)
+            if (paf->location == location)
                 b -= paf->modifier;
     }
     return b;
 }
 
-// Points of an item's summed skill lag modifier. Lag is floored at SKILL_BEATS_FLOOR
+// Points of an item's summed skill lag or mana cost modifier. Both are floored
 // (math_utils.h), so only the part that moves the char's effective modifier from its
-// base outside the slot counts: lag gear past the floor scores 0. No char: par price.
-static double ga_beatsPoints( Character *target, const GAWeights &w, int delta, int slot )
+// base outside the slot counts: gear past the floor scores 0. No char: par price.
+static double ga_cappedPoints( Character *target, const GAWeights &w, int location, int delta, int slot )
 {
     if (delta == 0)
         return 0;
     if (target == 0)
-        return item_apply_points( APPLY_BEATS, delta, w );
-    int base = ga_beatsOutside( target, slot );
-    return item_apply_points( APPLY_BEATS,
-                              skill_beats_mod( base + delta ) - skill_beats_mod( base ), w );
+        return item_apply_points( location, delta, w );
+    int base = ga_cappedOutside( target, location, slot );
+    int moved = location == APPLY_MANA_COST
+        ? mana_cost_mod( base + delta ) - mana_cost_mod( base )
+        : skill_beats_mod( base + delta ) - skill_beats_mod( base );
+    return item_apply_points( location, moved, w );
 }
 
 static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index_data *pProto,
@@ -4891,12 +4914,12 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 
 // svsDelta: when given, the saves applies are summed there instead of priced one by one,
 // so the caller prices the item's whole svs at once on the saves curve (ga_svsPoints).
-// beatsDelta: the same for skill lag (ga_beatsPoints).
+// beatsDelta, costDelta: the same for skill lag and mana cost (ga_cappedPoints).
 // drMult: the strike clause's multiplier on damroll (ga_itemStrike).
 static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int statDelta[6],
                             Character *target, bool worn, int itemLevel = -1,
                             const GAGrantCtx *grants = 0, int *svsDelta = 0,
-                            int *beatsDelta = 0, double drMult = 1.0 )
+                            int *beatsDelta = 0, int *costDelta = 0, double drMult = 1.0 )
 {
     int m = af.modifier;
     int noted = m;   // raw amount filed with the term; a skill boost files the headroom it uses
@@ -4952,6 +4975,12 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
     case APPLY_BEATS:
         if (beatsDelta != 0)
             *beatsDelta += m;
+        else
+            s += item_apply_points( af.location, m, w );
+        break;
+    case APPLY_MANA_COST:
+        if (costDelta != 0)
+            *costDelta += m;
         else
             s += item_apply_points( af.location, m, w );
         break;
@@ -5199,13 +5228,13 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
     int itemLevel = inst != 0 ? inst->level : (pProto != 0 ? pProto->level : -1);
     GAGrantCtx grants{ target, pProto, inst };
     const GAGrantCtx *gp = (target != 0 && pProto != 0) ? &grants : 0;
-    int svsDelta = 0, beatsDelta = 0;
+    int svsDelta = 0, beatsDelta = 0, costDelta = 0;
     double strike = ga_itemStrike( target, w, itemType, pProto, inst );
     for (auto &paf: protoAff)
-        ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, strike );
+        ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, &costDelta, strike );
     if (instAff != 0)
         for (auto &paf: *instAff)
-            ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, strike );
+            ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, &costDelta, strike );
     int mySlot = -1;
     if (pProto != 0) {
         mySlot = pProto->wear_flags;
@@ -5217,8 +5246,13 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         s += pts;
     }
     if (beatsDelta != 0) {
-        double pts = ga_beatsPoints( target, w, beatsDelta, mySlot );
+        double pts = ga_cappedPoints( target, w, APPLY_BEATS, beatsDelta, mySlot );
         ga_note( "beats", pts, beatsDelta );
+        s += pts;
+    }
+    if (costDelta != 0) {
+        double pts = ga_cappedPoints( target, w, APPLY_MANA_COST, costDelta, mySlot );
+        ga_note( "mana_cost", pts, costDelta );
         s += pts;
     }
     for (int k = 0; k < 6; k++) {
@@ -5454,23 +5488,6 @@ static bool ga_defenderClass( Character *ch )
     return n == "warrior" || n == "samurai" || n == "paladin";
 }
 
-// Is the char holding a staff in the grip right now (dreamland_fenia .tmp.combat.staffGrip):
-// a staff-class weapon wielded, shield, hold and second_wield all empty?
-static bool ga_staffGripNow( Character *ch )
-{
-    const char *locs[] = { "shield", "hold", "second_wield" };
-    Wearlocation *wieldLoc = wearlocationManager->findExisting( "wield" );
-    ::Object *wield = wieldLoc ? wieldLoc->find( ch ) : 0;
-    if (wield == 0 || wield->item_type != ITEM_WEAPON || get_weapon_class( wield ) != WEAPON_STAFF)
-        return false;
-    for (int i = 0; i < 3; i++) {
-        Wearlocation *loc = wearlocationManager->findExisting( locs[i] );
-        if (loc != 0 && loc->find( ch ) != 0)
-            return false;
-    }
-    return true;
-}
-
 // The char's own main-hand swings per round: 1 + the extra attacks that fire
 // (fight.cpp next_attack: chance = effective / coef + skill_level_bonus, no usable()
 // gate). extra, when given, gets each extra attack's chance c_k.
@@ -5574,7 +5591,7 @@ static GAOffhand ga_offhandModel( Character *target, const GAWeights &w, ::Objec
     if (wclass == WEAPON_STAFF) {
         double pg = parryChance( weapon_defense_factor( wclass, "parry_with_grip", with ), true );
         om.pGrip = std::max( 0.0, pg - p );
-        if (ga_staffGripNow( target ))
+        if (staff_in_grip( target ))
             om.reachNow = 1.0 - pg;
     }
     Skill *sb = skillManager->findExisting( "shield block" );
@@ -5693,7 +5710,7 @@ enum {
     GK_SPELLCRAFT,  // spell craft: casts at full level, giving back the class penalty
     GK_WEAPON,      // a weapon proficiency: priced jointly for the whole item
     GK_PET,         // a summon or a charm: a fighting follower
-    GK_CIRCLE,      // circle: a skill hit with a pierce weapon while nobody hits you
+    GK_CIRCLE,      // circle: a skill hit with a pierce weapon, half odds when watched
     GK_AMBUSH,      // ambush: worth something only with camouflage
     GK_XP,          // leadership: group xp, nothing at the max level
 };
@@ -5786,6 +5803,14 @@ static const GAGrantDef * ga_grantDef( const DLString &skill )
 static double ga_gk( const char *key, double def, int idx = -1 )
 {
     return item_value( "grant_skill", key, def, idx );
+}
+
+// Circle's odds over a fight (skillcommand/circle odds): full on a victim that fights
+// someone else (not_tanking), circle_watched of full on one that fights the thief.
+static double ga_circleShare( )
+{
+    double nt = ga_gk( "not_tanking", 0.2 );
+    return nt + (1 - nt) * ga_gk( "circle_watched", 0.5 );
 }
 
 // grant_skill.<table>.<skill> (nuke_cond, buff_uptime, ...), else the compiled default.
@@ -6376,11 +6401,10 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 }
 
 // Strike clause, every char with a weapon strike (item_value.json shared.strikes). A
-// strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit and
-// CircleOneHit calcDamage), so it carries (slevel / div + 1) plain hits of damroll and
-// dice. Counted per round: an opener ("fight") once per fight at its effective%, over
+// strike lands (slevel / div + 1) x (dice + damroll) + slevel (GenericSkillOneHit
+// calcDamage), so it carries (slevel / div + 1) plain hits of damroll and dice. Counted per round: an opener ("fight") once per fight at its effective%, over
 // grant_skill.fight_rounds; backstab's off-hand follow-up ("dual") after a landed opener
-// at its own chance; circle ("round") once per lag, x not_tanking x active_use, the
+// at its own chance; circle ("round") once per lag, x ga_circleShare x active_use, the
 // knobs the granted circle uses. Over the char's own main-hand swings, that is what a
 // point of damroll or of the dice gains on top of a plain swing. Kept out of w.dr and
 // w.weaponWeight: those also price plain extra swings.
@@ -6425,7 +6449,7 @@ static void ga_strikeSetup( Character *target, GAWeights &w )
         double count;
         if (per == "round") {
             count = (double)pulse / std::max( 1, sk->getBeats( target ) ) * eff / 100.0
-                    * ga_gk( "not_tanking", 0.2 ) * ga_gk( "active_use", 0.5 );
+                    * ga_circleShare( ) * ga_gk( "active_use", 0.5 );
         }
         else if (per == "dual") {
             // backstab/run tryDual: chance = skill level - char level + effective x 0.8,
@@ -6741,8 +6765,8 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
             break;
         }
         case GK_CIRCLE: {
-            // class_thief.cpp circle: a pierce or dagger weapon, nobody hitting you;
-            // (slevel/40 + 1) x (dice + damroll) + slevel, effective% to land, one per lag.
+            // skillcommand/circle: a pierce or dagger weapon, full odds unwatched, half
+            // watched (ga_circleShare); (slevel/40 + 1) x (dice + damroll) + slevel, one per lag.
             // The 40 is the strike clause's (shared.strikes.circle.div).
             double dice = target != 0 ? std::max( 0.0, swing ) / std::max( 1.0, w.weaponWeight )
                                       : 0.0;
@@ -6759,7 +6783,7 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
             double hit = (lvl / ga_strikeDiv( "circle", 40 ) + 1) * (dice + damroll) + lvl;
             double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
             pve = item_combat_points( rate * pct / 100.0 * hit
-                                      * ga_gk( "not_tanking", 0.2 ) * activeUse, 0, lvl, caster );
+                                      * ga_circleShare( ) * activeUse, 0, lvl, caster );
             break;
         }
         case GK_AMBUSH:
@@ -6801,15 +6825,16 @@ static double ga_setValue( Character *target, SetBehavior *sb, const GAWeights &
     // char's level with the formula eqset applies (eqset uses the lowest
     // worn piece level instead, so a worn set can differ).
     int ref = sb->getRefLevel( );
-    int svsDelta = 0, beatsDelta = 0;
+    int svsDelta = 0, beatsDelta = 0, costDelta = 0;
     for (auto &sa: sb->affects) {
         Affect af;
         sa.fillScaled( af, target->getLevel( ), ref );
         // A set bonus is a chase reward (candidate), so it gets the redundancy check too.
-        ga_accumAffect( af, w, s, statDelta, target, false, -1, 0, &svsDelta, &beatsDelta, w.strikeMult );
+        ga_accumAffect( af, w, s, statDelta, target, false, -1, 0, &svsDelta, &beatsDelta, &costDelta, w.strikeMult );
     }
     s += ga_svsPoints( target, w, svsDelta, -1 );
-    s += ga_beatsPoints( target, w, beatsDelta, -1 );
+    s += ga_cappedPoints( target, w, APPLY_BEATS, beatsDelta, -1 );
+    s += ga_cappedPoints( target, w, APPLY_MANA_COST, costDelta, -1 );
     for (int k = 0; k < 6; k++) {
         if (statDelta[k] == 0 || (w.stat[k] == 0 && !(k == 3 && w.dexModel)))
             continue;
@@ -9367,6 +9392,66 @@ NMI_INVOKE( CharacterWrapper, eraseAttribute, "(attr): удаляет аттри
     return Register( );
 }
 
+/* The Deck card of a player, or null when outside the Deck (a mob never holds one). */
+static XMLAttributeCards::Pointer deck_card( Character *ch )
+{
+    if (ch->is_npc( ))
+        return XMLAttributeCards::Pointer( );
+
+    return ch->getPC( )->getAttributes( ).findAttr<XMLAttributeCards>( "cards" );
+}
+
+NMI_GET( CharacterWrapper, cardLevel, "ранг в Колоде: 0 (шестерка) .. 8 (туз), -1 вне Колоды или для моба; козырная масть не учитывается" )
+{
+    checkTarget( );
+    XMLAttributeCards::Pointer card = deck_card( target );
+
+    if (!card)
+        return Register( -1 );
+
+    return Register( card->getLevel( ) );
+}
+
+NMI_INVOKE( CharacterWrapper, setCardLevel, "(n): ввести игрока в Колоду или сменить ранг, n от 0 (шестерка) до 8 (туз); масть случайная, если ее не было. Не сохраняет профиль" )
+{
+    checkTarget( );
+    CHK_NPC
+    int level = argnum2number( args, 1 );
+
+    if (level < 0 || level > XMLAttributeCards::getMaxLevel( ))
+        throw Scripting::Exception( "card level out of range" );
+
+    XMLAttributeCards::Pointer card
+        = target->getPC( )->getAttributes( ).getAttr<XMLAttributeCards>( "cards" );
+
+    card->setLevel( level );
+
+    if (card->getSuit( ) < 0)
+        card->setSuit( XMLAttributeCards::getRandomSuit( ) );
+
+    return Register( );
+}
+
+NMI_INVOKE( CharacterWrapper, cardFace, "([case]): карта игрока в Колоде на его языке в падеже case (1-6, по умолчанию 1), \"\" вне Колоды" )
+{
+    checkTarget( );
+    int cse = 1;
+
+    if (!args.empty( ))
+        cse = argnum2number( args, 1 );
+
+    if (cse < 1 || cse > 6)
+        throw Scripting::Exception( "case must be 1..6" );
+
+    XMLAttributeCards::Pointer card = deck_card( target );
+
+    if (!card || card->getLevel( ) < 0 || card->getLevel( ) > XMLAttributeCards::getMaxLevel( )
+        || card->getSuit( ) < 0 || card->getSuit( ) > 3)
+        return Register( "" );
+
+    return Register( card->getFace( Player::displayLang( target ), '0' + cse ) );
+}
+
 NMI_INVOKE( CharacterWrapper, visible, "(): проявиться из невидимости" )
 {
     checkTarget();
@@ -9912,7 +9997,7 @@ NMI_INVOKE(CharacterWrapper, hasBehavior, "(bhvName): true если среди �
     return Register(target->getNPC()->pIndexData->behaviors.isSet(bhv->getIndex()));
 }
 
-NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызвать метод MobileBehavior с аргументами")
+NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызвать метод MobileBehavior с аргументами: shot(ch, door), flee(), tell(ch, msg)")
 {
     checkTarget();
     CHK_PC
@@ -9931,6 +10016,15 @@ NMI_INVOKE(CharacterWrapper, behaviorMethod, "(methodName[, args...]): вызв�
             target->getNPC()->behavior->flee();
         return Register();
 	}
+
+    // Replays a tell to legacy C++ behaviors (questor), which mob.trigger skips.
+    if (methodName == "tell") {
+        Character *teller = argnum2character(args, 2);
+        DLString speech = argnum2string(args, 3);
+        if (target->getNPC()->behavior)
+            target->getNPC()->behavior->tell(teller, speech.c_str());
+        return Register();
+    }
 
     throw Scripting::Exception(methodName + " behavior method not supported yet");
 }

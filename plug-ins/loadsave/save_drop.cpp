@@ -424,6 +424,11 @@ void save_room_objects( Room *room )
         return;
     }
 
+    // A private copy shares its vnum with the public room: never let it
+    // overwrite the public drop file. Nothing of a copy is saved.
+    if (room->isInstanced( ))
+        return;
+
     sprintf( fname, "%s/%s/%d/%d", dreamland->getSavedDir( ).getPath( ).c_str( ),"objects", room->vnum % 16, room->vnum );
     save_room_objects_to( room, fname, false );
 }
@@ -465,6 +470,10 @@ void save_room_mobiles( Room *room )
             bug("Save_room_mobiles: null room",0);
             return;
     }
+
+    // Same as save_room_objects: a private copy is never saved.
+    if (room->isInstanced( ))
+        return;
 
     sprintf( fname, "%s/%s/%d/%d", dreamland->getSavedDir( ).getPath( ).c_str( ),"mobiles", room->vnum % 16, room->vnum );
 

@@ -31,6 +31,7 @@
 #include "skillreference.h"
 #include "spelltarget.h"
 #include "clanreference.h"
+#include "clan.h"
 #include "race.h"
 #include "pcharacter.h"
 #include "npcharacter.h"
@@ -189,6 +190,7 @@ void Character::init( )
     heal_gain = 0;
     mana_gain = 0;
     mod_beats = 0;
+    mod_mana_cost = 0;
 
     perm_stat.clear( );
     perm_stat.fill( 13 );
@@ -361,6 +363,32 @@ bool Character::seesInDark( ) const
 }
 
 /*
+ * Clan fade+ adds imp_invis to the fade affect itself. That layer hides a
+ * clan member from outsiders only: clanmates (players and clan mobs alike)
+ * still see each other with plain detect fade. Any other source of imp_invis
+ * (the spell, innate mob bits) hides from everyone.
+ */
+static bool sees_clanmate_fade_plus( const Character *ch, const Character *victim )
+{
+    if (!IS_AFFECTED(victim, AFF_FADE))
+        return false;
+
+    ClanReference &clan = const_cast<Character *>( ch )->getClan( );
+    if (clan->isDispersed( ) || clan != const_cast<Character *>( victim )->getClan( ))
+        return false;
+
+    list<Affect *> owners = victim->affected.findAllWithBits(&affect_flags, AFF_IMP_INVIS);
+    if (owners.empty())
+        return false;
+
+    for (auto &paf: owners)
+        if (!(paf->bitvector & AFF_FADE))
+            return false;
+
+    return true;
+}
+
+/*
  * True if char can see victim.
  * ignoreDark: would ch see victim if the room were lit.
  */
@@ -418,7 +446,8 @@ bool Character::can_see( const Character *victim, bool ignoreDark ) const
     if ( IS_AFFECTED(victim, AFF_INVISIBLE) && !CAN_DETECT(this, DETECT_INVIS) )
         return false;
 
-    if ( IS_AFFECTED(victim, AFF_IMP_INVIS) && !CAN_DETECT(this, DETECT_IMP_INVIS) )
+    if ( IS_AFFECTED(victim, AFF_IMP_INVIS) && !CAN_DETECT(this, DETECT_IMP_INVIS)
+        && !sees_clanmate_fade_plus( this, victim ) )
         return false;
 
     if ( IS_AFFECTED(victim,AFF_CAMOUFLAGE) && !CAN_DETECT(this,ACUTE_VISION))

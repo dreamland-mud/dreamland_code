@@ -122,6 +122,10 @@ int Room::getCapacity( ) const
 
 bool Room::isCommon( ) 
 {
+    // A private copy is never handed out by a random pick or a quest.
+    if (isInstanced( ))
+        return false;
+
     if (IS_SET(room_flags, ROOM_IMP_ONLY | ROOM_GODS_ONLY | ROOM_HEROES_ONLY ))
         return false;
 
@@ -214,12 +218,22 @@ RoomIndexData *get_room_index( int vnum )
     return 0;
 }
 
-// FIXME: should look up by vnum and instance.
 Room *get_room_instance(int vnum)
 {
     RoomIndexData *pRoomIndex = get_room_index(vnum);
     if (pRoomIndex)
         return pRoomIndex->room;
     return 0;
+}
+
+Room *get_room_instance(int vnum, Room *from)
+{
+    if (from && from->isInstanced( )) {
+        map<int, Room *>::iterator r = from->area->rooms.find(vnum);
+        if (r != from->area->rooms.end( ))
+            return r->second;
+    }
+
+    return get_room_instance(vnum);
 }
 

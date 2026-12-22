@@ -105,13 +105,30 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
         return;
     }
     
-    if (!available( ch )) {
-        ch->pecho( _("Ты не умеешь разговаривать на %^N6."), language->getNamePad( Player::lang(ch) ).c_str( ) );
-        return;
+    // A lexicon language speaks two-word phrases. Try the first two words as
+    // a phrase before the subcommands, so no phrase word is read as list,
+    // sense, forget or remember. A failed try falls through to them, and
+    // past them the two words are uttered as one failed phrase.
+    DLString phrase, rest;
+
+    if (language->hasLexicon( )) {
+        rest = arguments;
+        DLString second = rest.getOneArgument( );
+
+        if (!second.empty( )) {
+            phrase = arg + " " + second;
+            Word word;
+            WordContainer *container = language->locateWord( word, ch, phrase );
+
+            if (container) {
+                doUtter( ch, phrase, rest, &word, container );
+                return;
+            }
+        }
     }
 
     if (arg_is_list( arg )) {
-        doKnown( ch );
+        doKnown( ch, arguments );
         return;
     }
         
@@ -129,7 +146,13 @@ void LanguageCommand::run( Character *ach, const DLString &constArguments )
         doRemember( ch, arguments );
         return;
     }
-    
+
+    if (!phrase.empty( )) {
+        Word none;
+        doUtter( ch, phrase, rest, &none, NULL );
+        return;
+    }
+
     doUtter( ch, arg, arguments );
 }
 
@@ -154,7 +177,9 @@ static void locateTargets(WordEffect::Pointer effect, PCharacter *ch, Character 
 // defined, and its boolean return becomes the "word consumed" flag. Returns false
 // with fUsed untouched when no Fenia handler is present, so the C++ effect runs as
 // before -- this dispatch is additive and shared by all five languages.
-static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *obj, Character *victim, bool &fUsed )
+// A text-target effect gets the rest of the line as a third runVict argument.
+static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *obj, Character *victim,
+                            const DLString *text, bool &fUsed )
 {
     WrapperBase *base = effect->getWrapper( );
     if (!base)
@@ -175,7 +200,10 @@ static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *o
     static Scripting::IdRef runVictId( "runVict" );
     if (!base->triggerFunction( runVictId, prog ))
         return false;
-    fUsed = base->call( runVictId, "CC", ch, victim );
+    if (text)
+        fUsed = base->call( runVictId, "CCs", ch, victim, text->c_str( ) );
+    else
+        fUsed = base->call( runVictId, "CC", ch, victim );
     return true;
 }
 
@@ -184,7 +212,9 @@ static bool runFeniaEffect( WordEffect::Pointer effect, Character *ch, Object *o
 // all four languages; `method` selects the handler and `tail` is its 6th arg:
 //   "onOutcome" -- an uttered word with no runnable effect (tail noword/nopower);
 //   "onEcho"    -- the self/victim/bystander echoes and the pronunciation-fail
-//                  lines (tail echo/garble).
+//                  lines (tail echo/garble);
+//   "onList"    -- '<lang> list' of a lexicon language (wordStr is the rest of
+//                  the line, tail list): the handler prints the list itself.
 // Returns true when Fenia owned the output, so the caller skips its C++ fallback.
 // Additive: a missing module or any error leaves the fallback to C++.
 static bool runFeniaHook( Character *ch, const DLString &langName, const DLString &wordStr,
@@ -229,9 +259,10 @@ static bool runFeniaHook( Character *ch, const DLString &langName, const DLStrin
 // output and returns "did Fenia handle it"), this returns the check's boolean verdict;
 // `handled` reports whether a Fenia handler actually answered, so the caller can fall
 // back to its own C++ roll when the module is absent. `chance` is the speaker's
-// effective language-skill %. Additive and shared by all four languages: a missing
-// module or any error leaves the decision to C++.
-static bool runFeniaCheck( Character *ch, const DLString &langName, const DLString &wordStr,
+// effective language-skill %. Additive and shared by all languages: a missing
+// module or any error leaves the decision to C++. Declared in language.h, so a
+// language class can ask its own kinds (the cant's phrase gate).
+bool language_fenia_check( Character *ch, const DLString &langName, const DLString &wordStr,
                            const char *kind, int chance, bool &handled )
 {
     using namespace Scripting;
@@ -276,7 +307,8 @@ static bool runFeniaCheck( Character *ch, const DLString &langName, const DLStri
     return false;
 }
 
-void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) const
+void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2,
+                               const Word *located, WordContainer *container ) const
 {
     Character *rch, *victim;
     Object *obj;
@@ -286,12 +318,18 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     WordContainer *wcontainer;
     WordEffect::Pointer effect;
     
-    if (!language->usable( ch, true ))
+    // Language::usable ignores its message flag, so say it here: a speaker
+    // who does not know the tongue must hear why nothing came out.
+    if (!language->usable( ch, true )) {
+        ch->pecho( _("Ты не умеешь разговаривать на %^N6."), language->getNamePad( Player::lang(ch) ).c_str( ) );
         return;
+    }
 
     // The command keeps hide (list/sense/remember/forget are silent), but a word
-    // spoken aloud, even a garbled one, gives the speaker away.
-    strip_hide_and_fade( ch );
+    // spoken aloud, even a garbled one, gives the speaker away -- unless the
+    // language is one spoken under the breath.
+    if (language->revealsSpeaker( ))
+        strip_hide_and_fade( ch );
 
     if (!rage_magic_allowed( ch, RAGE_LANGUAGE )) {
         rage_magic_refuse( ch );
@@ -312,7 +350,7 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     // regardless and is deliberately not Fenia's call. The garble *output* is already
     // Fenia (runFeniaHook onEcho, below).
     bool checkHandled = false;
-    bool garbled = runFeniaCheck( ch, language->getName( ), arg1, "garble", chance, checkHandled );
+    bool garbled = language_fenia_check( ch, language->getName( ), arg1, "garble", chance, checkHandled );
     if (!checkHandled)
         garbled = number_percent( ) > chance;
     if (ch->isAffected( gsn_garble ))
@@ -336,15 +374,39 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
     victim = NULL;
     fMiss = false;
 
-    wcontainer = language->locateWord( word, ch, arg1 );
+    if (located) {
+        word = *located;
+        wcontainer = container;
+    }
+    else
+        wcontainer = language->locateWord( word, ch, arg1 );
     effect = word.getEffect( );
-    locateTargets(effect, ch, victim, obj, arg2);
-    fMiss = effect && !effect->isObject() && !victim;
+
+    // A text target (a sign, a direction) is the rest of the line, read by the
+    // Fenia handler itself: never looked up as a character or an item, and no
+    // miss when it names nobody.
+    bool fText = effect && effect->hasTextTarget( );
+    if (fText)
+        mudtags_strip_web( arg2, ch );
+    else
+        locateTargets(effect, ch, victim, obj, arg2);
+    fMiss = effect && !effect->isObject() && !victim && !fText;
          
     // Phase 1 M2: delegate the self/victim/bystander echoes to Fenia
     // (.tmp.language.onEcho) for trilingual, hot-reloadable output. The C++
     // block below is kept verbatim as the fallback for when the module is absent.
-    if (!runFeniaHook( ch, language->getName( ), arg1, obj, victim, "echo", "onEcho" )) {
+    // A lexicon language's phrase goes as kind "phrase" with its effect name,
+    // so each listener can be shown it in their own script; a failed phrase
+    // and every word of the old tongues go as "echo" with the text as typed.
+    const char *echoKind = "echo";
+    DLString echoWord = arg1;
+
+    if (language->hasLexicon( ) && effect) {
+        echoKind = "phrase";
+        echoWord = word.effect.getValue( );
+    }
+
+    if (!runFeniaHook( ch, language->getName( ), echoWord, obj, victim, echoKind, "onEcho" )) {
     if (obj) {
         if (number_bits( 1 ))
             ch->pecho( _("Ты проводишь рукой над %O5 и изрекаешь '{C%s{x'."), obj, arg1.c_str( ) );
@@ -396,7 +458,7 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
         fUsed = false;
     }
     else if (obj) {
-        if (!runFeniaEffect( effect, ch, obj, NULL, fUsed ))
+        if (!runFeniaEffect( effect, ch, obj, NULL, NULL, fUsed ))
             fUsed = effect->run( ch, obj );
     }
     else {
@@ -406,12 +468,13 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2 ) 
         }
 
         Character *tgt = (!victim ? ch : victim);
-        if (!runFeniaEffect( effect, ch, NULL, tgt, fUsed ))
+        if (!runFeniaEffect( effect, ch, NULL, tgt, fText ? &arg2 : NULL, fUsed ))
             fUsed = effect->run( ch, tgt );
     }
     
     if (fUsed) {
-        wcontainer->wordUsed( word, ch );
+        if (wcontainer)
+            wcontainer->wordUsed( word, ch );
         language->improve( ch, true );
         ch->getAttributes( ).getAttr<XMLAttributeLanguageHints>( "languageHints" )->addWord(word, true);
 
@@ -449,8 +512,19 @@ void LanguageCommand::doInit( PCharacter *ch, DLString &arg ) const
     languageManager->eraseWords( language );
 }
 
-void LanguageCommand::doKnown( PCharacter *ch ) const
+void LanguageCommand::doKnown( PCharacter *ch, const DLString &args ) const
 {
+    // A lexicon language's phrases are no dreams and no rewards: Fenia lists
+    // them. With no handler loaded, fall back to the plain word lists.
+    if (language->hasLexicon( )) {
+        // The handler may print the topic back: no player {h tags in it.
+        DLString topic( args );
+        mudtags_strip_web( topic, ch );
+
+        if (runFeniaHook( ch, language->getName( ), topic, 0, 0, "list", "onList" ))
+            return;
+    }
+
     bool hasDreams = showDreams( ch );
     bool hasRewards = showRewards( ch );
     if (!hasDreams && !hasRewards)
@@ -519,6 +593,15 @@ bool LanguageCommand::showDreams( PCharacter *ch ) const
     return true;
 }
 
+static bool lexiconOwnsDictum( const DLString &dictum )
+{
+    for (auto &lpair: languageManager->getLanguages( ))
+        if (lpair.second->hasLexicon( ) && lpair.second->ownsDictum( dictum ))
+            return true;
+
+    return false;
+}
+
 /*
  * Display words obtained as a quest reward. 
  */
@@ -548,6 +631,11 @@ bool LanguageCommand::showRewards( PCharacter *ch ) const
             if (attr->findWord( dreamedWord, dictum ))
                 continue;
         }
+
+        // A lexicon language's phrases are no world words, so the lookup below
+        // would expire their hints: leave them to that language's own list.
+        if (lexiconOwnsDictum( dictum ))
+            continue;
 
         // Resolve the word. Remember expired ones for further deletion.
         Word rewardWord;
@@ -590,6 +678,13 @@ void LanguageCommand::doIdent( PCharacter *ch, DLString &arguments ) const
     WordEffect::Pointer ef;
     Word word;
     DLString arg = arguments.getOneArgument();
+
+    // A lexicon language's phrase is two words: take the rest of the line
+    // too, so 'sense vart oyf' needs no quotes.
+    if (language->hasLexicon( ) && !arguments.stripWhiteSpace( ).empty( )) {
+        arg += " ";
+        arg += arguments;
+    }
     
     if (arg.empty( )) {
         ch->pecho( _("Смысл чего ты пытаешься понять?") );
@@ -657,9 +752,19 @@ void LanguageCommand::doForget( PCharacter *ch, const DLString &arg ) const
         return;
     }
 
-    // Find and forget a word among the rewards or overheard ones.
-    if (attrHints && attrHints->hasWord(arg)) {
-        attrHints->removeWord(arg);
+    // Find and forget a word among the rewards or overheard ones. A phrase
+    // of a lexicon language is kept under its dictum, not as typed.
+    DLString hintKey = arg;
+
+    if (language->hasLexicon( )) {
+        Word phrase;
+
+        if (language->locateWord( phrase, ch, arg ))
+            hintKey = phrase.dictum.getValue( );
+    }
+
+    if (attrHints && attrHints->hasWord(hintKey)) {
+        attrHints->removeWord(hintKey);
         ch->pecho(_("Ты забываешь слово %s."), arg.c_str());
         return;
     }
@@ -676,20 +781,38 @@ void LanguageCommand::doRemember( PCharacter *ch, const DLString &arg ) const
         return;
     }
     
-    if (attrHints->hasWord(arg)) {
+    // A phrase of a lexicon language is kept under its dictum, so it is
+    // looked up before the hint is checked, and shown in the reader's script.
+    bool lexicon = language->hasLexicon( );
+
+    if (!lexicon && attrHints->hasWord(arg)) {
         ch->pecho(_("Ты и так помнишь это слово."));
         return;
     }
     
     Word word;
     if (!language->locateWord( word, ch, arg )) {
-        // Dreamed words are per-player: a word heard from someone else's
-        // dream is real, it just isn't ours to recall.
-        ch->pecho(_("Ты не можешь вспомнить такого слова: возможно, оно приснилось кому-то другому."));
+        if (lexicon)
+            ch->pecho(_("Ты не знаешь такого слова."));
+        else
+            // Dreamed words are per-player: a word heard from someone else's
+            // dream is real, it just isn't ours to recall.
+            ch->pecho(_("Ты не можешь вспомнить такого слова: возможно, оно приснилось кому-то другому."));
         return;
     }
 
+    if (lexicon && attrHints->hasWord(word.dictum)) {
+        ch->pecho(_("Ты и так помнишь это слово."));
+        return;
+    }
+
+    DLString shown = word.dictum.getValue( );
+    WordEffect::Pointer ef = word.getEffect( );
+
+    if (lexicon && ef && !ef->getDictum( viewerLang(ch) ).empty( ))
+        shown = ef->getDictum( viewerLang(ch) );
+
     attrHints->addWord(word, false); 
-    ch->pecho(_("Ты запоминаешь слово %s."), word.dictum.c_str());
+    ch->pecho(_("Ты запоминаешь слово %s."), shown.c_str());
 }
 

@@ -33,6 +33,8 @@
 #include "occupations.h"
 #include "itemevents.h"
 #include "save.h"
+#include "instances.h"
+#include "instancelife.h"
 #include "merc.h"
 
 #include "def.h"
@@ -80,22 +82,43 @@ std::list<AreaResetEvent> areasToReset;
  */
 void area_update( int flags )
 {
-    for (auto &pArea: areaInstances)
+    // By index: an area trigger may open a private copy, which appends to
+    // areaInstances and may move it.
+    for (size_t i = 0; i < areaInstances.size( ); i++)
     {
-        aprog_update(pArea);
+        Area *pArea = areaInstances[i];
 
-        if (!IS_SET(flags, FRESET_ALWAYS) && ++pArea->age < 3)
-            continue;
+        // Area triggers act on the public world and know no copy: once a tick.
+        if (pArea->id == 0)
+            aprog_update(pArea);
 
-        /*
-         * If a reset is forced (e.g. after world startup): mark for reset immediately.
-         * Popular areas (newbie ones): reset every 3 minutes.
-         * Areas with some recent activity (empty == false): reset every 15 minutes or once all players are out.
-         * All other areas: reset every 30 minutes.
-         */
-        if ((!pArea->empty && (pArea->nplayer == 0 || pArea->age >= 15))
-                || pArea->age >= 31
-                || IS_SET(flags, FRESET_ALWAYS))
+        bool due;
+
+        if (IS_SET(flags, FRESET_ALWAYS)) {
+            due = true;
+        }
+        else if (instance_option_int(pArea, "resetMinutes") > 0) {
+            // A copy opened with resetMinutes resets on the wall clock, whoever is inside.
+            due = instance_reset_due(pArea);
+        }
+        else {
+            if (++pArea->age < 3)
+                continue;
+
+            // A copy opened with respawn "none" keeps what its opening reset made.
+            if (instance_skips_resets(pArea))
+                continue;
+
+            /*
+             * Popular areas (newbie ones): reset every 3 minutes.
+             * Areas with some recent activity (empty == false): reset every 15 minutes or once all players are out.
+             * All other areas: reset every 30 minutes.
+             */
+            due = (!pArea->empty && (pArea->nplayer == 0 || pArea->age >= 15))
+                  || pArea->age >= 31;
+        }
+
+        if (due)
         {            
             // Re-put the area into the waiting queue, to be reset in the next pulse.
             areasToReset.remove_if([&pArea] (auto &event) {
@@ -107,6 +130,9 @@ void area_update( int flags )
             wiznet( WIZ_RESETS, 0, 0, "%s has been marked for reset.", pArea->pIndexData->getName().c_str() );
         }
     }
+
+    // Closing edits areaInstances: never inside the loop above.
+    instance_sweep_empty();
 }
 
 /** Resets top area from the waiting queue. */
@@ -120,6 +146,10 @@ void area_update_next()
     // Take first area out of the queue and reset it. 
     AreaResetEvent event = areasToReset.front();
     areasToReset.pop_front();
+
+    // A private copy closed while it waited here: its shell has no rooms.
+    if (event.pArea->id != 0 && !instance_live(event.pArea))
+        return;
 
     reset_area(event.pArea, event.flags);
 
@@ -197,6 +227,10 @@ static int item_reset_chance(RESET_DATA *pReset, OBJ_INDEX_DATA *pObjIndex, Obje
     if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit)
         return 0;
 
+    // Nor inside a private copy, forced or not: world limits stay world-wide.
+    if (pObjIndex->limit != -1 && container->getRoom() && container->getRoom()->isInstanced())
+        return 0;
+
     // 'redit reset' called explicitly always resets everything, for testing.
     if (isForced)
         return 100;
@@ -226,6 +260,10 @@ static int item_reset_chance(RESET_DATA *pReset, OBJ_INDEX_DATA *pObjIndex, NPCh
 {
     // Obj limit reached, do nothing.
     if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit) 
+        return 0;
+
+    // A private copy never makes a limited item.
+    if (pObjIndex->limit != -1 && mob->in_room && mob->in_room->isInstanced())
         return 0;
 
     // Limited items are not reset in populated areas; have a chance to be reset in an empty area.
@@ -383,7 +421,7 @@ static bool reset_one_mob(NPCharacter *mob)
     // Find room where this mob was created and corresponding reset for it.
     // Reset may not be exact, p.ex. when several guards are reset in the same room with different equipment.
     // Such situations should be avoided in general, by creating different vnums for guards.
-    Room *home = get_room_instance(mob->reset_room);
+    Room *home = get_room_instance(mob->reset_room, mob->in_room);
     if (!home)
         return false;
 
@@ -656,21 +694,25 @@ void reset_room(Room *pRoom, int flags)
     int iExit;
     bool changedMob, changedObj;
     
-    if (weather_info.sky == SKY_RAINING 
+    if (weather_at(pRoom).sky == SKY_RAINING 
         && !IS_SET(pRoom->room_flags, ROOM_INDOORS) ) 
     {
         // RoomHistory::erase only trims past MAX_SIZE; rain wipes every footprint.
         pRoom->history.clear( );
     }
 
+    // A copy opened with keepKeyDoors leaves a door with a key as the players left it.
+    bool keepKeyDoors = pRoom->isInstanced( ) && instance_option_on(pRoom->area, "keepKeyDoors");
+
     for(iExit = 0; iExit < DIR_SOMEWHERE; iExit++) {
         EXIT_DATA *pExit = pRoom->exit[iExit];
-        if (pExit)
+        if (pExit && !(keepKeyDoors && pExit->key > 0))
             pExit->reset();
     }
 
     for(auto &eexit: pRoom->extra_exits)
-        eexit->reset();
+        if (!(keepKeyDoors && eexit->key > 0))
+            eexit->reset();
 
     mob     = 0;
     last    = true;
@@ -713,7 +755,16 @@ void reset_room(Room *pRoom, int flags)
                 continue;
             }
 
-            worldCount = pMobIndex->count; // FIXME: global count should consider room instances and charmed mobs
+            // A private copy counts its own mobs; the public world leaves
+            // out the mobs standing in copies. Charmed mobs still count.
+            if (pRoom->isInstanced())
+                worldCount = instance_count_mob(pRoom->area, pMobIndex);
+            else {
+                worldCount = pMobIndex->count;
+                if (!pRoom->areaIndex()->instances.empty())
+                    worldCount -= instance_count_mob_copies(pRoom->areaIndex(), pMobIndex);
+            }
+
             if (pReset->arg2 != -1 && worldCount >= pReset->arg2) {
                 last = false;
                 break;
@@ -754,7 +805,9 @@ void reset_room(Room *pRoom, int flags)
                 break;
             }
 
-            if (pObjIndex->limit != -1 && pObjIndex->count >= pObjIndex->limit) {
+            if (pObjIndex->limit != -1
+                && (pObjIndex->count >= pObjIndex->limit || pRoom->isInstanced()))
+            {
                 last = false;
                 break;
             }
@@ -880,7 +933,8 @@ void reset_area( Area *pArea, int flags )
     for (map<int, Room *>::iterator i = pArea->rooms.begin( ); i != pArea->rooms.end( ); i++)
         reset_room( i->second, flags );
 
-    if (pArea->pIndexData->behavior)
+    // The area behavior works on the public rooms: once, not per copy.
+    if (pArea->pIndexData->behavior && pArea->id == 0)
         pArea->pIndexData->behavior->update( );
 
     // The ambient reset line is resolved in each recipient's own language below
@@ -898,7 +952,7 @@ void reset_area( Area *pArea, int flags )
                 && !IS_SET(ch->in_room->room_flags, ROOM_NOWHERE)
                 && ch->in_room->area == pArea) 
         {
-            if (weather_info.sky == SKY_RAINING 
+            if (weather_at(ch->in_room).sky == SKY_RAINING 
                 && !IS_SET(ch->in_room->room_flags, ROOM_INDOORS)
                 && gsn_track->getEffective( ch ) > 50)
             {

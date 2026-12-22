@@ -165,7 +165,7 @@ struct GoPortalSameArea
         if (IS_SET(portal->value2(), GATE_RANDOM|GATE_BUGGY))
             return false;
 
-        Room *to_room = get_room_instance(portal->value3());
+        Room *to_room = get_room_instance(portal->value3(), r);
         return to_room && to_room->area == area && ch->canEnter(to_room);
     }
 
@@ -174,6 +174,35 @@ struct GoPortalSameArea
 };
 
 typedef RoomRoadsIterator<GoDoorSameArea, GoEExitSameArea, GoPortalSameArea> SameAreaHookIterator; 
+
+// Never stops the traverse: records how many steps away each room is.
+struct DistanceComplete
+{
+    typedef NodesEntry<RoomTraverseTraits> MyNodesEntry;
+
+    DistanceComplete(std::map<Room *, int> &d) : distances(d)
+    {
+    }
+
+    inline bool operator () (const MyNodesEntry *const head, bool last)
+    {
+        // The start room is not marked, so the traverse meets it again from its
+        // neighbours: the first visit is the nearest one, keep that.
+        distances.emplace(head->node, head->generation);
+        return false;
+    }
+
+    std::map<Room *, int> &distances;
+};
+
+void area_distances(Character *ch, std::map<Room *, int> &distances)
+{
+    GoDoorSameArea goDoor(ch); GoEExitSameArea goEExit(ch); GoPortalSameArea goPortal(ch);
+    SameAreaHookIterator iter(goDoor, goEExit, goPortal);
+    DistanceComplete complete(distances);
+
+    room_traverse<SameAreaHookIterator>(ch->in_room, iter, complete, 10000);
+}
 
 CMDRUN( path )
 {
@@ -216,7 +245,8 @@ CMDRUN( path )
     // ever pairs a bare-number room name with a colliding vnum.
     if (!vnumArg.empty() && vnumArg.length() <= 7
             && vnumArg.find_first_not_of("0123456789") == DLString::npos) {
-        Room *room = get_room_instance(vnumArg.toInt());
+        // As seen from here: inside a private copy the copy's own room.
+        Room *room = get_room_instance(vnumArg.toInt(), ch->in_room);
 
         // A vnum outside this area falls through to the name search below, which
         // finds nothing and prints the ordinary 'no such place here' message.

@@ -87,6 +87,7 @@
 #include "player_account.h"
 #include "update.h"
 #include "update_areas.h"
+#include "instancelife.h"
 #include "resume.h"
 #include "weather.h"
 
@@ -193,6 +194,24 @@ static int saving_position = 0;
 static bool obj_permanently_owned( Object *obj )
 {
     return obj->timer <= 0 && !obj->getOwner( ).empty( );
+}
+
+// Items that never sink in deep water: hover (they keep their own long descr
+// on water) and prototypes with props.swim.never_sinks. Mirrors
+// .tmp.object.canSink on the Fenia side, which handles the drop.
+static bool obj_never_sinks( Object *obj )
+{
+    if (IS_SET( obj->extra_flags, ITEM_HOVER ))
+        return true;
+
+    const Json::Value &props = obj->pIndexData->props;
+    if (!props.isObject( ) || !props.isMember( "swim" ))
+        return false;
+
+    const Json::Value &swim = props["swim"];
+    return swim.isObject( ) && swim.isMember( "never_sinks" )
+        && swim["never_sinks"].isConvertibleTo( Json::booleanValue )
+        && swim["never_sinks"].asBool( );
 }
 
 void room_to_save( Room * room )
@@ -759,6 +778,11 @@ void char_update_lostlink()
         if (ch->getPC()->isCoder())
             continue;
 
+        /* A playtest character (attribute "tester") keeps its body over a lost
+         * link, so a private copy run can wait for the tester overnight. */
+        if (ch->getPC()->getAttributes().isAvailable("tester"))
+            continue;
+
         /* A web session that can still be resumed keeps its body: with
          * `lostlink: 0` this sweep runs every pulse and would quit the player
          * out a quarter of a second after their phone suspended the tab,
@@ -882,9 +906,16 @@ void diving_update( )
 {
     ProfilerBlock profiler("diving_update", 100);
     static long dv_calls = 0;
+    // A private copy opened or closed since the last build: rebuild now, so
+    // its traps work at once and closed rooms leave the sets.
+    static size_t dv_rooms = 0;
+    static int dv_copies = 0;
 
-    if (dv_calls % 150 == 0)
+    if (dv_calls % 150 == 0 || dv_rooms != roomInstances.size( ) || dv_copies != top_instance_id) {
         rebuild_diving_registry( );
+        dv_rooms = roomInstances.size( );
+        dv_copies = top_instance_id;
+    }
 
     // Dispatch domain = always-responders + rooms with a live affect (roomAffected,
     // for the rafprog_spec onSpec branch) + only those trap/deathtrap rooms that hold
@@ -981,6 +1012,9 @@ void water_float_update( )
             continue;
 
         if (obj_permanently_owned( obj ))
+            continue;
+
+        if (obj_never_sinks( obj ))
             continue;
 
         // Don't drown items that reset in this location.
@@ -1737,6 +1771,12 @@ void update_handler( void )
 
     LastLogStream::send( ) <<  "Start handler"  << endl;
 
+    // Private copies scripts asked to close: here, outside every loop and trigger.
+    instance_close_pending( );
+
+    // Players who stepped out of a copy since the last pulse, evictions above included.
+    instance_leave_pending( );
+
     LastLogStream::send( ) <<  "Erase dead NPC handler"  << endl;
 
     {
@@ -1973,7 +2013,7 @@ struct LightVampireDamage : public Damage {
         default:        n = 0;  break;
         }
         
-        switch (weather_info.sky) {
+        switch (weather_at(ch->in_room).sky) {
         case SKY_CLOUDLESS: 
             n *= 2;
             break;

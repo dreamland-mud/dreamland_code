@@ -142,7 +142,7 @@ void ItemAffixRoller::flushAffects()
  *-------------------------------------------------------------------------*/
 ArmorGenerator::ArmorGenerator(Object *obj, PCharacter *pch, int tier, const DLString &slot)
         : ItemAffixRoller(obj, pch, tier, "armor", slot), sigIndex(-1),
-          procs(Json::arrayValue), keepName(false), craftMin(0), craftMax(0)
+          procs(Json::arrayValue), keepName(false), top(false), craftMin(0), craftMax(0)
 {
 }
 
@@ -202,8 +202,10 @@ bool ArmorGenerator::run()
                     craftAttempts());
     } else {
         double curve = windowCurve();
-        pickAffixes((int)(t.min_m * curve), (int)(t.max_m * curve), t.worst_penalty_m, t.min_affixes_m,
-                    t.max_affixes_m, t.max_negatives_m, forced);
+        int hi = (int)(t.max_m * curve);
+        int lo = top ? hi : (int)(t.min_m * curve);
+        pickAffixes(lo, hi, t.worst_penalty_m, t.min_affixes_m, t.max_affixes_m, t.max_negatives_m, forced,
+                    top ? craftAttempts() : 3);
     }
     applyAffixes();
 

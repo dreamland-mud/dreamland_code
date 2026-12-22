@@ -136,6 +136,7 @@ PROF(anti_paladin);
 PROF(ninja);
 PROF(ranger);
 PROF(samurai);
+PROF(thief);
 
 bool rprog_dive(Character *wch, int danger);
 
@@ -740,6 +741,7 @@ const struct second_weapon_t second_weapon_table [] = {
 { prof_ninja,       { 90, 45,  45, 90, 60, 18,  18, 18, 18, 18,  18, 18, 18, 18,  60 } }, 
 { prof_ranger,      { 60, 45,  40, 90, 90, 18,  18, 18, 60, 18,  18, 60, 18, 18,  90 } },
 { prof_samurai,     { 90, 45,  90, 60, 18, 18,  18, 18, 18, 18,  18, 18, 18, 18,  18 } },
+{ prof_thief,       { 18, 18,  18, 75, 18, 18,  18, 18, 18, 18,  18, 18, 18, 18,  18 } },
 { prof_none,        { 0,                                                    } },
 };
 
@@ -781,13 +783,10 @@ static bool staff_offend_hit( Character *ch, Character *victim, int chance )
     if (ch->is_npc( ))
         return false;
 
-    Object *staff = get_eq_char( ch, wear_wield );
-    if (!staff || staff->item_type != ITEM_WEAPON || get_weapon_class( staff ) != WEAPON_STAFF)
+    if (!staff_in_grip( ch ))
         return false;
 
-    if (get_eq_char( ch, wear_shield ) || get_eq_char( ch, wear_hold )
-        || get_eq_char( ch, wear_second_wield ))
-        return false;
+    Object *staff = get_eq_char( ch, wear_wield );
 
     // A trained second weapon owns the free hand; an untrained one (learned 1%,
     // e.g. a ranger just past its level) must not trade the off-end for a 0.6% punch.
@@ -1013,6 +1012,22 @@ void one_hit_attack( Character *ch, Character *victim, int attack, bool secondar
     }
     catch (const VictimDeathException& e) {
     }
+}
+
+// One weapon blow that skips the to-hit roll (attack 0: the weapon's own).
+// Defenses, immunity and armor still apply.
+void one_hit_sure( Character *ch, Character *victim, int attack, bool secondary )
+{
+    try {
+        UndefinedOneHit hit( ch, victim, secondary );
+        if (attack > 0)
+            hit.setAttack( attack );
+        OneHit::landNext = true;
+        hit.hit( );
+    }
+    catch (const VictimDeathException& e) {
+    }
+    OneHit::landNext = false;
 }
 
 void one_hit( Character *ch, Character *victim, bool secondary, string command )

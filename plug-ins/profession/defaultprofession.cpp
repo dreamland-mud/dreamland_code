@@ -259,18 +259,6 @@ DLString ProfessionHelp::getTitle(const DLString &label, lang_t lang) const
     return "{c" + name.upperFirstCharacter() + "{x";
 }
 
-// Per-viewer plural (multiple) race name: UA name for a UA viewer (RU fallback),
-// latin for EN, declinable RU otherwise.
-static DLString raceMltNameFor( Race *race, Character *ch, char gcase )
-{
-    lang_t lang = Player::displayLang( ch );
-    if (lang == LANG_UA && !race->getMltNameUa( ).empty( ))
-        return race->getMltNameUa( ).ruscase( gcase );
-    if (lang == LANG_EN)
-        return race->getName( );
-    return race->getMltName( ).ruscase( gcase );
-}
-
 void ProfessionHelp::getRawText( Character *ch, ostringstream &in ) const
 {
     // One name, the reader's own: getNameFor returns a form that setProfession
@@ -282,7 +270,7 @@ void ProfessionHelp::getRawText( Character *ch, ostringstream &in ) const
 
     in << text.getForLang( Player::displayLang(ch) ) << endl;
 
-    in << "{cНатура{x    : " << align_name_for_range( prof->getMinAlign( ), prof->getMaxAlign( ), ch ) << endl;
+    in << "{c" << l(ch, "Натура") << "{x    : " << align_name_for_range( prof->getMinAlign( ), prof->getMaxAlign( ), ch ) << endl;
 
     if (prof->getEthos( ).equalsToBitNumber( ETHOS_LAWFUL ))
         in << "{c" << l(ch, "Этос") << "{x      : " << l(ch, "законопослушный") << endl;
@@ -315,9 +303,9 @@ void ProfessionHelp::getRawText( Character *ch, ostringstream &in ) const
         Race *race = raceManager->find(i);
         if (race->isPC()) {
             if (race->getPC()->getClasses()[prof->getIndex()] <= 0)
-                noraces.push_back(raceMltNameFor(race, ch, '2'));
+                noraces.push_back(Player::raceMltName(race, ch, '2'));
             else
-                races.push_back(raceMltNameFor(race, ch, '1'));
+                races.push_back(Player::raceMltName(race, ch, '1'));
         }
     }
     in << "{c" << l(ch, "Расы") << "      {x: ";
@@ -346,8 +334,10 @@ void ProfessionHelp::getRawText( Character *ch, ostringstream &in ) const
     in << endl;
     in << endl << l(ch, "Подробнее обо всех параметрах читай в %H% {hh28таблица классов{x. ");
     if (prof->skillHelp && prof->skillHelp->getID() > 0)
-        in << "%SA% %H% [(" << prof->getName() << " skills,умения " 
-           << prof->getRusName().ruscase('2') << ")].";
+        in << "%SA% %H% {W{hh" << prof->skillHelp->getID()
+           << help_title_fmt(Player::displayLang(ch), _("Умения %1$s"),
+                             prof_name_for(prof, Player::displayLang(ch), '2')).toLower()
+           << "{x.";
     in << endl;
 }
 

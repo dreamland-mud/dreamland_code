@@ -165,6 +165,8 @@ void DreamLand::run( )
         // the currently running tick, or plugin reload should be happening outside of
         // the Scheduler.
         LastLogStream::send( ) <<  "Plugins reload"  << endl;
+        if (pluginManager->hasReloadRequest( ))
+            eventBus->publish( PluginReloadEvent( ) );
         pluginManager->checkReloadRequest( );
 
         LastLogStream::send( ) <<  "Time goes..."  << endl;

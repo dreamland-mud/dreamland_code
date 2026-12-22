@@ -66,7 +66,6 @@
 GSN(backguard);
 GSN(backstab);
 GSN(blackjack);
-GSN(circle);
 GSN(dual_backstab);
 GSN(envenom);
 GSN(key_forgery);
@@ -75,47 +74,6 @@ GSN(poison);
 GSN(push);
 GSN(rear_kick);
 GSN(steal);
-
-BONUS(thief_skills);
-
-/*----------------------------------------------------------------------------
- * Circle
- *---------------------------------------------------------------------------*/
-class CircleOneHit: public SkillWeaponOneHit {
-public:
-    CircleOneHit( Character *ch, Character *victim );
-
-    virtual void calcDamage( );
-    virtual void priorDamageEffects( );
-};
-
-CircleOneHit::CircleOneHit( Character *ch, Character *victim )
-            : Damage(ch, victim, 0, 0, DAMF_WEAPON), SkillWeaponOneHit( ch, victim, gsn_circle )
-{
-}
-
-void CircleOneHit::calcDamage( )
-{
-    damBase( );
-    damapply_class(ch, dam);
-    damApplyDamroll( );
-
-    // The gear sage prices this divisor from item_value.json shared.strikes.circle.div:
-    // change both together.
-    int slevel = skill_level(*gsn_circle, ch);    
-    dam = ( slevel / 40 + 1 ) * dam + slevel;
-
-    damApplyCounter( );
-
-    WeaponOneHit::calcDamage( );
-}
-
-/* Only a blow that lands gets here: a roll to hit can still miss. */
-void CircleOneHit::priorDamageEffects( )
-{
-    skill_sound( ch, victim, "skill/stab" );
-    WeaponOneHit::priorDamageEffects( );
-}
 
 /*
  * 'pick lock' skill command
@@ -151,89 +109,6 @@ SKILL_RUNP( pick )
     }
 
     keyhole->doPick( arg2 );
-}
-
-
-/*
- * 'circle' skill command
- */
-
-SKILL_RUNP( circle )
-{
-    Character *victim;
-    Character *person;
-    Object *obj;
-
-    if ( MOUNTED(ch) )
-    {
-            ch->pecho(_("Только не верхом!"));
-            return;
-    }
-
-    if ( ( victim = ch->fighting ) == 0 )
-    {
-            ch->pecho(_("Сейчас ты не сражаешься."));
-            return;
-    }
-
-    if ( (obj = get_eq_char(ch,wear_wield)) == 0
-            || (attack_table[get_weapon_attack(obj)].damage != DAM_PIERCE 
-            && get_weapon_class(obj) != WEAPON_DAGGER))
-    {
-            ch->pecho(_("Вооружись для этого кинжалом или другим колющим оружием."));
-            return;
-    }
-
-    if (is_safe_attack(ch,victim))
-            return;
-
-    // Getting behind a foe is easiest while it fights someone else. One-on-one
-    // it can still be done at half the chance; anyone else on you blocks it.
-    bool oneOnOne = false;
-    for ( person = ch->in_room->people; person != 0; person = person->next_in_room )
-    {
-            if (person->fighting != ch)
-                    continue;
-
-            if (person == victim) {
-                    oneOnOne = true;
-                    continue;
-            }
-
-            ch->pecho(_("Ты не можешь сделать это, защищаясь от ударов."));
-            return;
-    }
- 
-    CircleOneHit circ( ch, victim );
-    int circleBonus = 0;
-    circleBonus += skill_level_bonus(*gsn_circle, ch);
-
-    if (!ch->is_npc() && bonus_thief_skills->isActive(ch->getPC(), time_info)) {
-        ostringstream ostr;
-        bonus_thief_skills->reportAction(ch->getPC(), ostr);
-        ch->send_to(ostr);
-        circleBonus+= number_range(20,25);
-    }
-
-
-    try {
-        int chance = ch->is_npc( ) ? 100 : min( 100, circleBonus + gsn_circle->getEffective( ch ) );
-        if (oneOnOne)
-            chance /= 2;
-
-        if ((ch->is_npc( ) && !oneOnOne) || number_percent( ) < chance)
-        {
-                circ.hit( );
-                gsn_circle->improve( ch, true, victim );
-        }
-        else
-        {
-                circ.miss( );
-                gsn_circle->improve( ch, false, victim );
-        }
-    }
-    catch (const VictimDeathException& e) {
-    }
 }
 
 

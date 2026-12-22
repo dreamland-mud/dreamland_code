@@ -33,6 +33,17 @@ public:
 };
 
 /**
+ * Published from the main loop right before a requested plugin load, unload or
+ * reload runs, while every plugin .so is still loaded. Plugins go one by one and
+ * take their dependents along, feniaroot among the first: a subscriber ends here
+ * whatever it cannot take apart safely from its own destruction().
+ */
+class PluginReloadEvent : public Event {
+public:
+    virtual ~PluginReloadEvent();
+};
+
+/**
  * Base class for anyone capable of handling events of a certain type.
  */
 class EventHandler : public virtual DLObject {

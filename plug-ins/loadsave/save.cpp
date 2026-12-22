@@ -848,7 +848,10 @@ void fwrite_pet( NPCharacter *pet, FILE *fp)
 
         fprintf(fp,"Vnum %d\n",pet->pIndexData->vnum);
 
-        if (pet->in_room && pet->master && pet->master->in_room != pet->in_room)
+        // A vnum names only the public room: a pet left inside a private
+        // copy wakes next to its owner instead.
+        if (pet->in_room && pet->master && pet->master->in_room != pet->in_room
+                && !pet->in_room->isInstanced( ))
             fprintf(fp,"Room %d\n", pet->in_room->vnum);
             
         fprintf( fp, "Id   %s\n", id_to_string(pet->getID()).c_str() );

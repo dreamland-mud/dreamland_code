@@ -15,6 +15,7 @@
 #include "language.h"
 #include "languagemanager.h"
 #include "wordeffect.h"
+#include "xmlattributelanguage.h"
 #include "subprofession.h"
 #include "room.h"
 #include "pcharacter.h"
@@ -1927,6 +1928,36 @@ NMI_INVOKE( LanguageWrapper, effective, "(ch): узнать процент ра�
     return Register( getTarget()->getEffective(ch) );
 }
 
+NMI_GET( LanguageWrapper, effects, "список слов-эффектов языка (.WordEffect), по алфавиту имен" )
+{
+    RegList::Pointer list(NEW);
+
+    for (auto &epair: getTarget()->getEffects()) {
+        WordEffect *effect = epair.second.getPointer();
+        if (effect)
+            list->push_back(WrapperManager::getThis()->getWrapper(effect));
+    }
+
+    return wrap(list);
+}
+
+NMI_INVOKE( LanguageWrapper, hinted, "(ch, dictum): true, если персонаж знает смысл слова или фразы dictum (подсказка в списке слов); false у моба" )
+{
+    Character *ch = argnum2character(args, 1);
+    DLString dictum = argnum2string(args, 2);
+
+    if (ch->is_npc())
+        return Register(false);
+
+    XMLAttributeLanguageHints::Pointer attr
+        = ch->getPC()->getAttributes().findAttr<XMLAttributeLanguageHints>("languageHints");
+    if (!attr)
+        return Register(false);
+
+    XMLAttributeLanguageHints::Hints::const_iterator h = attr->hints.find(dictum);
+    return Register(h != attr->hints.end() && h->second.getValue());
+}
+
 
 
 /*----------------------------------------------------------------------
@@ -2109,6 +2140,33 @@ NMI_GET( ExitWrapper, key, "vnum ключа или 0" )
     resolve(r, pexit, peexit);
     int k = peexit ? peexit->key : pexit->key;
     return Register(k > 0 ? k : 0);
+}
+
+// A heist copy rekeys its own doors per run (the lock type is the key vnum
+// mod 8). Public rooms refuse: their keys come from the area file and a
+// write would outlive the scene. A regular door changes on the far side too
+// when that exit leads straight back here, as the door commands do.
+NMI_SET( ExitWrapper, key, "vnum ключа (0 -- без ключа); только в комнате частной копии, у двери с обеих сторон" )
+{
+    Room *r; exit_data *pexit; extra_exit_data *peexit;
+    resolve(r, pexit, peexit);
+
+    if (!r->isInstanced())
+        throw Scripting::Exception("Exit key can only be set inside a private area copy");
+
+    int k = arg.toNumber();
+    if (k < 0)
+        throw Scripting::Exception("Exit key must be a vnum or 0");
+
+    if (peexit) {
+        peexit->key = k;
+        return;
+    }
+
+    pexit->key = k;
+    exit_data *rev = direction_reverse(r, door.getValue());
+    if (rev && pexit->u1.to_room->isInstanced())
+        rev->key = k;
 }
 
 NMI_GET( ExitWrapper, level, "уровень двери (сложность взлома)" )

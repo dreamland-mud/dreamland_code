@@ -9,6 +9,7 @@
 #include "object.h"
 #include "room.h"
 #include "affect.h"
+#include "instances.h"
 
 #include "dreamland.h"
 #include "def.h"
@@ -29,6 +30,11 @@ GSN(dirt_kicking);
 bool Character::can_see( Room *pRoomIndex ) const
 {
     if (!pRoomIndex)
+        return false;
+
+    // Private copies: two integer tests in the public world.
+    if ((pRoomIndex->isInstanced( ) || (in_room && in_room->isInstanced( )))
+            && !instance_admits( this, pRoomIndex ))
         return false;
 
         if ( IS_SET(pRoomIndex->room_flags, ROOM_IMP_ONLY)

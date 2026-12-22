@@ -74,6 +74,8 @@
 #include "l10n.h"
 #include "fenia_utils.h"
 #include "run.h"
+#include "commonattributes.h"
+#include "follow_utils.h"
 
 #define MILD(ch)     (IS_SET((ch)->comm, COMM_MILDCOLOR))
 
@@ -1405,19 +1407,25 @@ struct ExtraDescList : public list<EDInfo> {
 
             size_type startSize = size( );
 
-            DLString desc = oprog_extra_descr( obj, ch, arg );
-            if (!desc.empty( ))
-                push_back( EDInfo( arg, desc, obj, 0 ) );
-                
-            size_type mySize = size( );
-            putDescriptions( obj->extraDescriptions, obj, 0 );
+            putObject( obj );
 
-            if (size( ) == mySize)
-                putDescriptions( obj->pIndexData->extraDescriptions, obj, 0 );
-            
             if (size( ) == startSize)
                 putDefaultDescription( obj );
         }
+    }
+
+    // What this one item says about the word, without the 'nothing special' line.
+    void putObject( Object *obj )
+    {
+        DLString desc = oprog_extra_descr( obj, ch, arg );
+        if (!desc.empty( ))
+            push_back( EDInfo( arg, desc, obj, 0 ) );
+
+        size_type mySize = size( );
+        putDescriptions( obj->extraDescriptions, obj, 0 );
+
+        if (size( ) == mySize)
+            putDescriptions( obj->pIndexData->extraDescriptions, obj, 0 );
     }
     
     void putDefaultDescription( Object *obj )
@@ -1505,8 +1513,40 @@ struct ExtraDescList : public list<EDInfo> {
     list<EDInfo> fallbacks;
 };
 
+// 'book:page1' or '2.book:page1': a description of that one item, for when several
+// books in reach have a page1. Same item:part form as container pockets, and the
+// number counts the items.
+static bool look_item_extradescr( Character *ch, const char *arg, int number )
+{
+    DLString item = arg;
+    DLString::size_type pos = item.find( ':' );
+    if (pos == DLString::npos || pos == 0 || pos + 1 >= item.size( ))
+        return false;
+
+    DLString part = item.substr( pos + 1 );
+    part.stripWhiteSpace( );
+    item = item.substr( 0, pos );
+    if (part.empty( ))
+        return false;
+
+    if (number > 1)
+        item = DLString( number ) + "." + item;
+
+    // get_obj_here also finds what the character can only hear.
+    Object *obj = get_obj_here( ch, item );
+    if (!obj || !ch->can_see( obj ))
+        return false;
+
+    ExtraDescList edlist( ch, part.c_str( ) );
+    edlist.putObject( obj );
+    return edlist.output( );
+}
+
 bool do_look_extradescr( Character *ch, const char *arg, int number )
 {
+    if (look_item_extradescr( ch, arg, number ))
+        return true;
+
     ExtraDescList edlist( ch, arg, number );
     
     edlist.putObjects( ch->carrying );
@@ -1793,9 +1833,33 @@ static void do_look_auto( Character *ch, Room *room, bool fBrief, bool fShowMoun
     show_people_to_char( room->people, ch, fShowMount );
 }
 
+// A voyage under 'sail to' (Fenia utils/sea): the helm, or a group-mate in
+// the same room, carries the string attribute "sailto" holding the vnum of the
+// room the next step goes into. Arriving there shows nothing, because the
+// script tells the stretch itself. A step anywhere else (the helm took the
+// helm back) gets the normal look.
+static bool sails_quietly( Character *ch )
+{
+    if (ch->is_npc( ) || !ch->in_room)
+        return false;
+
+    DLString here = DLString( ch->in_room->vnum );
+    if (get_string_attribute( ch->getPC( ), "sailto" ) == here)
+        return true;
+
+    Character *leader = ch->leader;
+    return leader && leader != ch && !leader->is_npc( )
+        && leader->in_room == ch->in_room
+        && is_same_group( ch, leader )
+        && get_string_attribute( leader->getPC( ), "sailto" ) == here;
+}
+
 static void do_look_move( Character *ch, bool fBrief )
 {
     XMLAttributeSpeedWalk::Pointer walk;
+
+    if (sails_quietly( ch ))
+        return;
 
     if (!ch->is_npc( ))
         walk = ch->getPC( )->getAttributes( ).findAttr<XMLAttributeSpeedWalk>( "speedwalk" );

@@ -12,6 +12,8 @@
  *    Andreyanov Aleksandr {Manwe}                                         *
  *    и все остальные, кто советовал и играл в этот MUD                    *
  ***************************************************************************/
+#include <jsoncpp/json/json.h>
+#include "configurable.h"
 #include "weather.h"
 
 #include "wrapperbase.h"
@@ -22,6 +24,7 @@
 #include "commandtemplate.h"
 #include "pcharacter.h"
 #include "room.h"
+#include "area.h"
 #include "roomutils.h"
 #include "dlscheduler.h"
 #include "dreamland.h"
@@ -329,37 +332,304 @@ public:
 
 PluginInitializer<WeatherMessagesLoader> initWeatherMessagesLoader;
 
-void mmhg_update()
+/*--------------------------------------------------------------------------
+ * Climate regions, loaded from weather/regions.json.
+ *
+ * Each region drifts its own pressure on the month table plus its offset,
+ * pulls a little toward its neighbours' pressure (fronts), and turns its own
+ * sky. The default region's state is weather_info, so anything still reading
+ * weather_info sees it. Region states live in core (weather_region_states),
+ * so reloading this plugin or the config keeps the weather as it is.
+ *-------------------------------------------------------------------------*/
+static vector<WeatherRegion> builtin_regions( )
+{
+    WeatherRegion def;
+    def.id = "west";
+    def.climate = CLIMATE_NORMAL;
+    def.offset = 0;
+    def.isDefault = true;
+    def.state = &weather_info;
+    return vector<WeatherRegion>( 1, def );
+}
+
+// Never empty: a missing or broken config leaves the one default region.
+static vector<WeatherRegion> regions = builtin_regions( );
+// Fronts: each tick a region moves 1/frontDivisor of the way to its
+// neighbours' mean pressure. 0 turns fronts off.
+static int frontDivisor = 0;
+// areaIndexes.size() the area map was built for; OLC can add areas later.
+static size_t mappedAreas = (size_t)-1;
+
+static const char * climate_names[] = { "none", "cold", "normal", "hot" };
+
+const char * climate_name( int climate )
+{
+    if (climate < CLIMATE_NONE || climate > CLIMATE_HOT)
+        return "";
+    return climate_names[climate];
+}
+
+static int climate_lookup( const DLString &name )
+{
+    for (int c = CLIMATE_NONE; c <= CLIMATE_HOT; c++)
+        if (name == climate_names[c])
+            return c;
+    return CLIMATE_NORMAL;
+}
+
+const vector<WeatherRegion> & weather_regions( )
+{
+    return regions;
+}
+
+const WeatherRegion * weather_region_find( const DLString &id )
+{
+    for (auto &r: regions)
+        if (r.id == id)
+            return &r;
+    return 0;
+}
+
+const WeatherRegion * weather_region_of( Room *room )
+{
+    WEATHER_DATA *state = &weather_at( room );
+
+    for (auto &r: regions)
+        if (r.state == state)
+            return &r;
+
+    // An area mapped to a region the config no longer has.
+    for (auto &r: regions)
+        if (r.isDefault)
+            return &r;
+    return &regions.front( );
+}
+
+bool weather_snows( const WeatherRegion *region )
+{
+    int m = time_info.month;
+    bool winter = month_table[m].season == SEASON_WINTER;
+
+    switch (region->climate) {
+    case CLIMATE_COLD:
+        // Winter plus Long Shadows, Total Darkness and Great Battles.
+        return winter || m == 14 || m == 15 || m == 4;
+    case CLIMATE_NORMAL:
+        return winter;
+    default:
+        return false;
+    }
+}
+
+bool weather_visible( Room *room )
+{
+    return !IS_SET( room->room_flags, ROOM_NO_WEATHER )
+           && weather_region_of( room )->climate != CLIMATE_NONE;
+}
+
+/** Point every listed area at its region's state in core. */
+static void weather_map_areas( )
+{
+    weather_area_states.clear( );
+
+    for (auto &r: regions) {
+        if (r.isDefault)
+            continue;
+
+        for (auto &file: r.areas) {
+            AreaIndexData *area = get_area_index( file );
+            if (area)
+                weather_area_states[area] = r.state;
+            else if (!areaIndexes.empty( ))
+                LogStream::sendWarning( ) << "weather/regions.json: region " << r.id
+                                          << " lists unknown area " << file << endl;
+        }
+    }
+
+    mappedAreas = areaIndexes.size( );
+}
+
+/*
+ * Boot weather: pressure starts at this month's average, give or take a few,
+ * and the sky starts no worse than rain. Storms grow out of the pressure
+ * later, so a boot never opens in the middle of one.
+ */
+static void weather_seed( WEATHER_DATA &w, int offset )
+{
+    w.change   = 0;
+    w.change_  = 0;
+    w.avg_mmhg = 1000 + month_table[time_info.month].pressure + offset
+                 + dice(1, 5) - dice(1, 5);
+    w.mmhg     = w.avg_mmhg;
+
+    if (w.mmhg < 990)
+        w.sky = SKY_RAINING;
+    else if (w.mmhg < 1010)
+        w.sky = SKY_CLOUDY;
+    else
+        w.sky = SKY_CLOUDLESS;
+}
+
+/** A region without weather: still air under a clear sky, forever. */
+static void weather_seed_still( WEATHER_DATA &w )
+{
+    w.change   = 0;
+    w.change_  = 0;
+    w.avg_mmhg = 1000;
+    w.mmhg     = 1000;
+    w.sky      = SKY_CLOUDLESS;
+}
+
+static void weather_seed_region( WeatherRegion &r )
+{
+    if (r.climate == CLIMATE_NONE)
+        weather_seed_still( *r.state );
+    else
+        weather_seed( *r.state, r.offset );
+    r.state->sunlight = weather_info.sunlight;
+}
+
+CONFIGURABLE_LOADED(weather, regions)
+{
+    vector<WeatherRegion> loaded;
+    const Json::Value &list = value["regions"];
+
+    for (unsigned int i = 0; i < list.size( ); i++) {
+        const Json::Value &v = list[i];
+        WeatherRegion r;
+
+        r.id = v["id"].asString( ).c_str( );
+        if (r.id.empty( ))
+            continue;
+
+        bool duplicate = false;
+        for (auto &other: loaded)
+            if (other.id == r.id)
+                duplicate = true;
+        if (duplicate) {
+            LogStream::sendError( ) << "weather/regions.json: duplicate region " << r.id << endl;
+            continue;
+        }
+
+        r.nameEn = v["name"]["en"].asString( ).c_str( );
+        r.nameRu = v["name"]["ru"].asString( ).c_str( );
+        r.nameUa = v["name"]["ua"].asString( ).c_str( );
+        r.climate = climate_lookup( v["climate"].asString( ).c_str( ) );
+        r.offset = v["offset"].asInt( );
+        r.isDefault = v["default"].asBool( );
+        r.state = 0;
+
+        for (unsigned int n = 0; n < v["neighbours"].size( ); n++)
+            r.neighbours.push_back( v["neighbours"][n].asString( ).c_str( ) );
+        for (unsigned int a = 0; a < v["areas"].size( ); a++)
+            r.areas.push_back( v["areas"][a].asString( ).c_str( ) );
+
+        loaded.push_back( r );
+    }
+
+    // Exactly one default region, holding weather_info.
+    bool hasDefault = false;
+    for (auto &r: loaded) {
+        if (r.isDefault && !hasDefault) {
+            hasDefault = true;
+            r.state = &weather_info;
+        }
+        else {
+            r.isDefault = false;
+        }
+    }
+    if (!hasDefault)
+        loaded.insert( loaded.begin( ), builtin_regions( ).front( ) );
+
+    // The others keep their state across a reload; a new one starts fresh.
+    for (auto &r: loaded) {
+        if (r.isDefault)
+            continue;
+
+        bool fresh = weather_region_states.count( r.id ) == 0;
+        r.state = &weather_region_states[r.id];
+        if (fresh)
+            weather_seed_region( r );
+    }
+
+    frontDivisor = max( 0, value["front"].asInt( ) );
+    regions.swap( loaded );
+    weather_map_areas( );
+}
+
+static void mmhg_update( WEATHER_DATA &w, int offset )
 {
     int diff, d;
     
     if (number_range( 0, 10 * 24 ) == 0) {
-        weather_info.avg_mmhg = 1000 + month_table[time_info.month].pressure;
-        weather_info.avg_mmhg += dice(1, 5) - dice(1, 5);
+        w.avg_mmhg = 1000 + month_table[time_info.month].pressure + offset;
+        w.avg_mmhg += dice(1, 5) - dice(1, 5);
     }
     
-    diff = weather_info.mmhg > weather_info.avg_mmhg ? -2 : 2;
+    diff = w.mmhg > w.avg_mmhg ? -2 : 2;
 
-    weather_info.change += diff * dice(1, 4);
-    weather_info.change = URANGE( -12, weather_info.change, 12 );
+    w.change += diff * dice(1, 4);
+    w.change = URANGE( -12, w.change, 12 );
 
-    if(weather_info.change > 0) {
-        if(weather_info.change >= number_range(0, 12*2))
-            weather_info.mmhg++;
+    if(w.change > 0) {
+        if(w.change >= number_range(0, 12*2))
+            w.mmhg++;
     } else {
-        if(weather_info.change <= -number_range(0, 12*2))
-            weather_info.mmhg--;
+        if(w.change <= -number_range(0, 12*2))
+            w.mmhg--;
     }
 
     d = dice(10, 5) - dice(10, 5);
     
-    weather_info.change_ += (d - weather_info.change_) / 2;
-    weather_info.change_ = URANGE( -20, weather_info.change_, 20 );
+    w.change_ += (d - w.change_) / 2;
+    w.change_ = URANGE( -20, w.change_, 20 );
     
-    weather_info.change_ = weather_info.change * 8/10;
+    w.change_ = w.change * 8/10;
 
-    weather_info.mmhg += weather_info.change_ * 4/3;
-    weather_info.mmhg = URANGE( 960, weather_info.mmhg, 1040 );
+    w.mmhg += w.change_ * 4/3;
+    w.mmhg = URANGE( 960, w.mmhg, 1040 );
+}
+
+/*
+ * Fronts: every region with weather moves 1/frontDivisor of the way toward
+ * its neighbours' mean pressure, all from the same snapshot. The fraction
+ * below one mmHg is rolled, so small gaps still pull on average.
+ */
+static void weather_fronts( )
+{
+    if (frontDivisor <= 0)
+        return;
+
+    vector<int> delta( regions.size( ), 0 );
+
+    for (size_t i = 0; i < regions.size( ); i++) {
+        const WeatherRegion &r = regions[i];
+        if (r.climate == CLIMATE_NONE)
+            continue;
+
+        int sum = 0, n = 0;
+        for (auto &id: r.neighbours) {
+            const WeatherRegion *nb = weather_region_find( id );
+            if (nb == 0 || nb->climate == CLIMATE_NONE || nb == &r)
+                continue;
+            sum += nb->state->mmhg;
+            n++;
+        }
+        if (n == 0)
+            continue;
+
+        int total = sum - n * r.state->mmhg;
+        int den = n * frontDivisor;
+        int step = total / den;
+        int rem = total % den;
+        if (rem != 0 && number_range( 1, den ) <= abs( rem ))
+            step += rem > 0 ? 1 : -1;
+        delta[i] = step;
+    }
+
+    for (size_t i = 0; i < regions.size( ); i++)
+        if (delta[i] != 0)
+            regions[i].state->mmhg = URANGE( 960, regions[i].state->mmhg + delta[i], 1040 );
 }
 
 DLString season()
@@ -377,12 +647,24 @@ bool season_is_winter( )
  * Broadcast one ambient weather/time transition to every eligible outdoor
  * player, each in their own language, using a random variant from
  * config/weather.xml. 'noFlag' is the room flag that suppresses this class of
- * message (ROOM_NO_WEATHER for sky, ROOM_NO_TIME for daylight). Silent if the
- * event has no variants configured.
+ * message (ROOM_NO_WEATHER for sky, ROOM_NO_TIME for daylight). A sky event
+ * names its region: only players in that region hear it, and the variant
+ * follows the region's snow, not the calendar. Silent if the event has no
+ * variants configured.
  */
-static void weather_broadcast( const DLString &eventId, int noFlag )
+static void weather_broadcast( const DLString &eventId, int noFlag, const WeatherRegion *region = 0 )
 {
-    const XMLMultiString *msg = WeatherMessages::getThis( ).pick( eventId, season( ) );
+    DLString seasonKey = season( );
+    if (region) {
+        // Snow reads through the winter variants. A region with rain in
+        // winter takes the autumn ones: cold rain, not snow.
+        if (weather_snows( region ))
+            seasonKey = "winter";
+        else if (seasonKey == "winter")
+            seasonKey = "autumn";
+    }
+
+    const XMLMultiString *msg = WeatherMessages::getThis( ).pick( eventId, seasonKey );
     if (msg == 0)
         return;
 
@@ -394,7 +676,8 @@ static void weather_broadcast( const DLString &eventId, int noFlag )
         if (ch
             && RoomUtils::isOutside( ch )
             && IS_AWAKE( ch )
-            && !IS_SET( ch->in_room->room_flags, noFlag ))
+            && !IS_SET( ch->in_room->room_flags, noFlag )
+            && (region == 0 || weather_region_of( ch->in_room ) == region))
         {
             ch->send_to( msg->getForLang( viewerLang( ch ) ) + "\r\n" );
         }
@@ -523,8 +806,11 @@ void sunlight_update( )
 
     // Daylight transition -> random multilingual variant from weather.xml,
     // rendered to each outdoor viewer in their own language.
-    if (!lightEvent.empty())
+    if (!lightEvent.empty()) {
+        for (auto &r: regions)
+            r.state->sunlight = weather_info.sunlight;
         weather_broadcast(lightEvent, ROOM_NO_TIME);
+    }
 
     // Calendar rollover + new-day bonus -> each viewer's own language. Sent to
     // every awake player in a non-timeless room, indoors included, as before.
@@ -555,7 +841,10 @@ void sunlight_update( )
             newTime = sunlight_en[weather_info.sunlight];
     }
 
-    for (auto &r: roomInstances) {
+    // By index: a trigger may open a private copy, which appends to
+    // roomInstances and may move it.
+    for (size_t i = 0; i < roomInstances.size( ); i++) {
+        Room *r = roomInstances[i];
         FENIA_VOID_CALL(r, "Time", "s", newTime.c_str( ));
     }
 }
@@ -573,76 +862,99 @@ DLString daypart( lang_t lang )
 }
 
 /*
- * Weather change.
+ * One tick of a region's sky on its pressure. Returns the weather.xml event
+ * id of the change, or empty when the sky holds.
  */
-void weather_update( )
+static DLString sky_update( WEATHER_DATA &w )
 {
     DLString skyEvent;
 
-    mmhg_update( );
-
-    switch ( weather_info.sky )
+    switch ( w.sky )
     {
     default:
-        bug( "Weather_update: bad sky %d.", weather_info.sky );
-        weather_info.sky = SKY_CLOUDLESS;
+        bug( "Weather_update: bad sky %d.", w.sky );
+        w.sky = SKY_CLOUDLESS;
         break;
 
     case SKY_CLOUDLESS:
-        if ( weather_info.mmhg <  990
-                || ( weather_info.mmhg < 1010 && number_bits( 2 ) == 0 ) )
+        if ( w.mmhg <  990
+                || ( w.mmhg < 1010 && number_bits( 2 ) == 0 ) )
         {
             skyEvent = "clouds_gather";
-            weather_info.sky = SKY_CLOUDY;
+            w.sky = SKY_CLOUDY;
         }
         break;
 
     case SKY_CLOUDY:
-        if ( weather_info.mmhg <  970
-                || ( weather_info.mmhg <  990 && number_bits( 2 ) == 0 ) )
+        if ( w.mmhg <  970
+                || ( w.mmhg <  990 && number_bits( 2 ) == 0 ) )
         {
             skyEvent = "precip_start";
-            weather_info.sky = SKY_RAINING;
+            w.sky = SKY_RAINING;
         }
 
-        if ( weather_info.mmhg > 1030 && number_bits( 2 ) == 0 )
+        if ( w.mmhg > 1030 && number_bits( 2 ) == 0 )
         {
             skyEvent = "clouds_clear";
-            weather_info.sky = SKY_CLOUDLESS;
+            w.sky = SKY_CLOUDLESS;
         }
         break;
 
     case SKY_RAINING:
-        if ( weather_info.mmhg <  970 && number_bits( 2 ) == 0 )
+        if ( w.mmhg <  970 && number_bits( 2 ) == 0 )
         {
             skyEvent = "lightning_start";
-            weather_info.sky = SKY_LIGHTNING;
+            w.sky = SKY_LIGHTNING;
         }
 
-        if ( weather_info.mmhg > 1030
-                || ( weather_info.mmhg > 1010 && number_bits( 2 ) == 0 ) )
+        if ( w.mmhg > 1030
+                || ( w.mmhg > 1010 && number_bits( 2 ) == 0 ) )
         {
             skyEvent = "precip_stop";
-            weather_info.sky = SKY_CLOUDY;
+            w.sky = SKY_CLOUDY;
         }
         break;
 
     case SKY_LIGHTNING:
-        if ( weather_info.mmhg > 1010
-                || ( weather_info.mmhg >  990 && number_bits( 2 ) == 0 ) )
+        if ( w.mmhg > 1010
+                || ( w.mmhg >  990 && number_bits( 2 ) == 0 ) )
         {
             skyEvent = "storm_ease";
-            weather_info.sky = SKY_RAINING;
+            w.sky = SKY_RAINING;
             break;
         }
         break;
     }
 
+    return skyEvent;
+}
+
+/*
+ * Weather change: every region with weather drifts its pressure, fronts pull
+ * neighbours together, then each sky turns and tells its own players.
+ * A region without weather never changes and never speaks.
+ */
+void weather_update( )
+{
+    if (mappedAreas != areaIndexes.size( ))
+        weather_map_areas( );
+
+    for (auto &r: regions)
+        if (r.climate != CLIMATE_NONE)
+            mmhg_update( *r.state, r.offset );
+
+    weather_fronts( );
+
     // Sky transition -> random multilingual variant from weather.xml, rendered
-    // to each outdoor viewer in their own language. Winter precipitation reads
-    // as snow via the winter variants of precip_start / precip_stop.
-    if (!skyEvent.empty())
-        weather_broadcast( skyEvent, ROOM_NO_WEATHER );
+    // to each outdoor viewer of the region in their own language.
+    for (auto &r: regions) {
+        if (r.climate == CLIMATE_NONE)
+            continue;
+
+        DLString skyEvent = sky_update( *r.state );
+        if (!skyEvent.empty( ))
+            weather_broadcast( skyEvent, ROOM_NO_WEATHER, &r );
+    }
 }
 
 
@@ -772,7 +1084,7 @@ CMDRUN( time )
 
 CMDRUN( weather )
 {
-    if (IS_SET(ch->in_room->room_flags, ROOM_NO_WEATHER)) {
+    if (!weather_visible(ch->in_room)) {
         ch->pecho( _("Похоже, в этом месте погода всегда одинаковая.") );
         return;
     }
@@ -784,23 +1096,24 @@ CMDRUN( weather )
     }
 
     lang_t lang = viewerLang(ch);
+    const WEATHER_DATA &w = weather_at(ch->in_room);
 
-    // Sky condition, indexed by weather_info.sky
+    // Sky condition, indexed by the room's sky
     // (0 cloudless, 1 cloudy, 2 raining, 3 lightning).
     static const char * const sky_ru[4] = { "ясное", "облачное", "дождливое", "во вспышках молний" };
     static const char * const sky_en[4] = { "clear", "cloudy", "rainy", "flashing with lightning" };
     static const char * const sky_ua[4] = { "ясне", "хмарне", "дощове", "у спалахах блискавок" };
     const char *sky;
     switch (lang) {
-        case LANG_EN: sky = sky_en[weather_info.sky]; break;
-        case LANG_UA: sky = sky_ua[weather_info.sky]; break;
-        default:      sky = sky_ru[weather_info.sky]; break;
+        case LANG_EN: sky = sky_en[w.sky]; break;
+        case LANG_UA: sky = sky_ua[w.sky]; break;
+        default:      sky = sky_ru[w.sky]; break;
     }
 
     // Wind, chosen by season and pressure trend.
     const char *wind;
     int season = month_table[time_info.month].season;
-    if (weather_info.change >= 0) {
+    if (w.change >= 0) {
         if (season == SEASON_SUMMER)
             wind = lmsg(lang, "warm summer", "теплый летний", "теплий літній");
         else if (season == SEASON_SPRING)
@@ -824,6 +1137,10 @@ CMDRUN( weather )
                    "Небо %s и дует %s ветер.",
                    "Небо %s і дує %s вітер."),
                sky, wind );
+
+    const WeatherRegion *region = weather_region_of(ch->in_room);
+    ch->pecho( lmsg(lang, "Region: %s.", "Край: %s.", "Край: %s."),
+               lmsg(lang, region->nameEn.c_str(), region->nameRu.c_str(), region->nameUa.c_str()) );
 }
 
 
@@ -866,21 +1183,12 @@ void weather_init( )
     else
         weather_info.sunlight = SUN_DARK;
 
-    weather_info.change          = 0;
-    weather_info.change_  = 0;
-    weather_info.mmhg          = 960;
-    weather_info.avg_mmhg = 1000;
+    if (mappedAreas != areaIndexes.size( ))
+        weather_map_areas( );
 
-    if ( time_info.month >= 7 && time_info.month <=12 )
-        weather_info.mmhg += number_range( 1, 50 );
-    else
-        weather_info.mmhg += number_range( 1, 80 );
+    for (auto &r: regions)
+        weather_seed_region( r );
 
-         if ( weather_info.mmhg <=  980 ) weather_info.sky = SKY_LIGHTNING;
-    else if ( weather_info.mmhg <= 1000 ) weather_info.sky = SKY_RAINING;
-    else if ( weather_info.mmhg <= 1020 ) weather_info.sky = SKY_CLOUDY;
-    else                                  weather_info.sky = SKY_CLOUDLESS;
-	
     if(DLScheduler::getThis()->getCurrentTick( ) == 0) {
 	// Since this is happening on the world startup, let's notify users
 	// the world is up!

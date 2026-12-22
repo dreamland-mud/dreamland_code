@@ -202,8 +202,9 @@ static void account_status(PCharacter *ch)
 
     ch->pecho(_("Аккаунт {W%1$s{x."), AccountManager::titleOf(id).c_str());
 
-    // The account id, shown so a Ko-fi payer can put it in the Ko-fi message.
-    ch->pecho(_("Код для Ko-fi: {W%1$s{x -- впиши его в сообщение к платежу на Ko-fi."), id.c_str());
+    // The account id, shown so a Ko-fi payer can put it in the Ko-fi message, or
+    // hand it to a friend abroad who gifts the support.
+    ch->pecho(_("Код для Ko-fi: {W%1$s{x -- впиши его в сообщение к платежу на Ko-fi или дай другу, который хочет подарить тебе поддержку ({hh5273подробнее{x)."), id.c_str());
 
     time_t supporter = AccountManager::supporterUntil(id);
     if (supporter > dreamland->getCurrentTime())
@@ -585,6 +586,11 @@ static void account_switch(PCharacter *ch, DLString &args)
     // Mirrors quit.cpp order. resume_token_clear: this char leaves the descriptor for
     // good, so a stale web tab can never resume it. After this block ch is invalid --
     // never touch it again; use d/alt/altName/id.
+    // Out of a grave and off a mount first, as quit does: the leave-world
+    // hook must see the room the character stands in.
+    undig(ch);
+    ch->dismount();
+
     // Same leave-world hook as quit, before the save (pet pack, follower gear).
     gprog("onLeaveWorld", "Cs", (Character *)ch, "switch");
     rot_items_on_quit(ch);
@@ -718,6 +724,9 @@ static void account_email_attach(PCharacter *ch, const DLString &email)
 
     if (created || charJoined)
         account_bank_cap_notice(ch, id);
+
+    // A Ko-fi payment that arrived before this email was linked.
+    KofiLedger::creditLinked(id, "email", email);
 }
 
 // `account email <addr>`: mint a 6-digit code, mail it, and wait for `account code`.
@@ -1073,6 +1082,7 @@ static void account_kofi_list(PCharacter *ch)
                   KofiLedger::isStuck(txn) ? " {R(credited this boot, resolve it){x" : "");
     }
     ch->pecho("Pending = a credit was in flight: check the account before you credit or resolve it.");
+    ch->pecho("Unmatched credits itself when the payer links that email or Discord: resolve it if you settled it by hand or refunded it.");
     ch->pecho("account kofi credit <txn> <account id> [months] | account kofi resolve <txn>");
 }
 

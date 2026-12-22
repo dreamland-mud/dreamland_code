@@ -16,10 +16,13 @@
 #define __WEATHER_H__
 
 #include <sstream>
+#include <vector>
+#include "dlstring.h"
 #include "lang.h"
 using namespace std;
 
-class DLString;
+class Room;
+struct weather_data;
 
 void sunlight_update( );
 void weather_update( );
@@ -57,7 +60,42 @@ extern const struct season_info season_table [];
 /** Return English name of the current season. */
 DLString season();
 
-/** True in the winter months, when precipitation falls as snow. */
+/** True in the calendar's winter months. Snow is per region: weather_snows(). */
 bool season_is_winter( );
+
+/*
+ * Climate regions (config weather/regions.json). Each region has its own
+ * pressure and sky, drifting on the month table plus the region's offset.
+ */
+enum {
+    CLIMATE_NONE = 0,   // no weather: the sky never changes, nothing falls
+    CLIMATE_COLD,       // snow from Long Shadows to Great Battles
+    CLIMATE_NORMAL,     // snow in the winter months
+    CLIMATE_HOT         // never snow, winter rain
+};
+
+struct WeatherRegion {
+    DLString id;
+    DLString nameEn, nameRu, nameUa;
+    int climate;
+    int offset;                 // pressure offset on the month table
+    vector<DLString> neighbours;
+    vector<DLString> areas;     // area file names, e.g. "newthalos.are"
+    bool isDefault;             // unlisted areas; its state is weather_info
+    struct weather_data *state;
+};
+
+/** The region a room belongs to: its area's region, or the default one. */
+const WeatherRegion * weather_region_of( Room *room );
+/** A region by id, or 0. */
+const WeatherRegion * weather_region_find( const DLString &id );
+/** All regions, the default one included. */
+const vector<WeatherRegion> & weather_regions( );
+/** Climate key as written in regions.json: none, cold, normal, hot. */
+const char * climate_name( int climate );
+/** True when precipitation in the region falls as snow this month. */
+bool weather_snows( const WeatherRegion *region );
+/** False in a no_weather room or a region without weather. */
+bool weather_visible( Room *room );
 
 #endif

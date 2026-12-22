@@ -15,6 +15,19 @@
 #define AREA_VNUM2ID(v) (((v) << 4) | 4)
 
 class WordEffect;
+class Room;
+
+/** Wrapper id of a room. A public room is keyed by its vnum, so its triggers
+ *  outlive reboots. A private copy shares that vnum and takes its own room id
+ *  instead: genID keeps those above 2^32, far from any vnum id, and a new boot
+ *  never hands the same one out again. */
+long long room_wrapper_id( Room * );
+
+/** True for a wrapper id room_wrapper_id gave a private copy. */
+inline bool is_copy_room_wrapper_id( long long id )
+{
+    return id >= (1LL << 32);
+}
 
 class WrapperManager: public WrapperManagerBase, public Plugin {
 public:

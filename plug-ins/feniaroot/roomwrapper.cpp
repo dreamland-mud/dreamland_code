@@ -17,6 +17,7 @@
 #include "roomtempdescr.h"
 #include "save.h"
 #include "loadsave.h"                                                               
+#include "instances.h"
 #include "merc.h"
 #include "profiler.h"
 #include "behavior.h"
@@ -43,6 +44,7 @@
 #include "roomtraverse.h"
 #include "directions.h"
 #include "terrains.h"
+#include "weather.h"
 #include "act.h"
 #include "def.h"
 
@@ -110,6 +112,14 @@ NMI_INIT(RoomWrapper, "комната")
 
 RoomWrapper::RoomWrapper( ) : target( NULL )
 {
+    // WrapperBase leaves self unset until setSelf, and setTarget runs first
+    // (pin reads self there).
+    self = 0;
+}
+
+RoomWrapper::~RoomWrapper( )
+{
+    WrapperBase::setInherits( this, false );
 }
 
 void RoomWrapper::setSelf( Scripting::Object *s )
@@ -119,25 +129,60 @@ void RoomWrapper::setSelf( Scripting::Object *s )
     if (!self && target) {
         target->wrapper = 0;
         target = 0;
+        WrapperBase::setInherits( this, false );
     }
+
+    pin( );
 }
 
 void RoomWrapper::extract( bool count )
 {
+    Pointer dummy( this );
+
+    WrapperBase::setInherits( this, false );
+
     if (target) {
         target->wrapper = 0;
         target = 0;
-    } else {
+    } else if (!is_copy_room_wrapper_id( getID( ) )) {
         LogStream::sendError() << "Room wrapper: extract without target" << endl;
     }
 
     GutsContainer::extract( count );
+
+    // Last: dropping the self reference may free the object right here.
+    if (count)
+        anchor = Register( );
 }
 
 void RoomWrapper::setTarget( ::Room *r )
 {
     target = r;
-    id = ROOM_VNUM2ID(r->vnum);
+    id = room_wrapper_id( r );
+    WrapperBase::setInherits( this, r && r->isInstanced( ) );
+    pin( );
+}
+
+void RoomWrapper::pin( )
+{
+    // A closed copy's room is never pinned: a stray wrapper for it dies with
+    // its last reference.
+    if (self && target && target->isInstanced( ) && instance_live( target->area )
+            && anchor.type == Register::NONE)
+        anchor = Register( self );
+}
+
+bool RoomWrapper::isOrphan( ) const
+{
+    return target == NULL || zombie.getValue( );
+}
+
+WrapperBase * RoomWrapper::templateBase( ) const
+{
+    if (!target || !target->isInstanced( ) || !target->pIndexData->room)
+        return 0;
+
+    return target->pIndexData->room->getWrapper( );
 }
 
 void RoomWrapper::checkTarget( ) const 
@@ -186,6 +231,30 @@ NMI_GET( RoomWrapper, areaname , "имя арии в именительном п
 {
     checkTarget( );
     return Register( target->areaName() );
+}
+
+NMI_GET( RoomWrapper, instance, "id of the private area copy this room belongs to, 0 for a public room" )
+{
+    checkTarget( );
+    return Register( target->area->id );
+}
+
+NMI_INVOKE( RoomWrapper, sibling, "(vnum): the room with this vnum as seen from here: inside the same private copy when the copy has it, else the public room, or null" )
+{
+    checkTarget( );
+    return wrap( ::get_room_instance( argnum2number( args, 1 ), target ) );
+}
+
+NMI_GET( RoomWrapper, instanceRooms, "List of all rooms of the private copy this room belongs to, by vnum; empty for a public room" )
+{
+    checkTarget( );
+    RegList::Pointer list(NEW);
+
+    if (target->isInstanced( ))
+        for (auto &r: target->area->rooms)
+            list->push_back( wrap( r.second ) );
+
+    return wrap( list );
 }
 
 NMI_GET( RoomWrapper, area, "экземпляр AreaIndex для этой комнаты")
@@ -269,6 +338,45 @@ NMI_GET( RoomWrapper, terrain, "поверхность комнаты по ти�
     map->setField( IdRef( "whereUa" ), Register( t.whereUa ) );
 
     return rc;
+}
+
+NMI_GET( RoomWrapper, sky, "погода над комнатой, по климатическому региону ее зоны: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).sky );
+}
+
+NMI_SET( RoomWrapper, sky, "погода над комнатой, по климатическому региону ее зоны: 0=безоблачно, 1=облачно, 2=дождь, 3=молнии" )
+{
+    checkTarget( );
+    int n = arg.toNumber( );
+    if (n < SKY_CLOUDLESS || n > SKY_LIGHTNING)
+        throw Scripting::IllegalArgumentException( );
+    weather_at( target ).sky = n;
+}
+
+NMI_GET( RoomWrapper, mmhg, "атмосферное давление в регионе комнаты, мм рт. ст. (960..1040); гроза бывает только ниже 970" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).mmhg );
+}
+
+NMI_GET( RoomWrapper, mmhgChange, "тенденция давления в регионе комнаты (-12..12): меньше нуля = падает, больше нуля = растет" )
+{
+    checkTarget( );
+    return Register( weather_at( target ).change );
+}
+
+NMI_GET( RoomWrapper, weatherRegion, "id климатического региона комнаты (weather/regions.json), см. .weatherRegionInfo(id)" )
+{
+    checkTarget( );
+    return Register( weather_region_of( target )->id );
+}
+
+NMI_GET( RoomWrapper, snowSeason, "true, если осадки в регионе комнаты сейчас выпадают снегом (зависит от климата и месяца)" )
+{
+    checkTarget( );
+    return Register( weather_snows( weather_region_of( target ) ) );
 }
 
 NMI_GET( RoomWrapper, affected_by, "биты аффектов на комнате (таблица .tables.affect_flags)" )

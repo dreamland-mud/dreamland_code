@@ -81,8 +81,10 @@ CMDRUN( glist )
 
             int row = web.row(skill->getNameFor(ch), skill->getName());
             web.data(row, "usable", skill->usable(ch, false));
-            if (skill->getSkillHelp() && skill->getSkillHelp()->getID() > 0)
-                web.action(row, "help", "help " + DLString(skill->getSkillHelp()->getID()));
+            if (skill->getSkillHelp() && skill->getSkillHelp()->getID() > 0) {
+                if (skill->getSkillHelp()->visible(ch))
+                    web.action(row, "help", "help " + DLString(skill->getSkillHelp()->getID()));
+            }
             else
                 web.action(row, "help", "help " + skill->getName());
             web.action(row, "practice", "practice " + web_quoted(skill->getName()));

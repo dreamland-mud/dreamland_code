@@ -18,10 +18,11 @@
  *   pending   -- a credit is in flight; seen after a crash or a failed final
  *                write, it needs an immortal (the credit may or may not have landed)
  *   applied   -- credited to an account (months may be 0)
- *   unmatched -- Donation/Subscription with no account found; claimable in-game
+ *   unmatched -- Donation/Subscription with no account found; claimable in-game,
+ *                and credited by itself once the payer links that email or Discord
  *   manual    -- Shop Order/Commission/unknown type, non-USD or malformed amount,
  *                or a credit that failed; an immortal handles it
- *   resolved  -- an immortal marked a manual/pending entry handled
+ *   resolved  -- an immortal marked an open entry handled (by hand, refunded)
  * The email is stored (it is a match key) but never shown in-game or logged.
  */
 namespace KofiLedger {
@@ -71,7 +72,15 @@ namespace KofiLedger {
     ClaimResult credit(const DLString &txn, const DLString &accountId, int months,
                        const DLString &actor, Json::Value &entry);
 
-    // Immortal: mark a manual or pending entry resolved (handled by hand).
+    // A verified email or Discord id was just linked to accountId (characters
+    // already attached): credit every UNMATCHED USD payment whose payer email or
+    // Discord id is that identity, the key record() would have matched had the
+    // link come first. Match label late_email / late_discord. Other identity
+    // types and other states are left alone. Returns how many it credited.
+    int creditLinked(const DLString &accountId, const DLString &type, const DLString &value);
+
+    // Immortal: mark a manual, pending or unmatched entry resolved (handled by
+    // hand or refunded). A resolved entry never credits itself later.
     ClaimResult resolve(const DLString &txn, const DLString &actor, Json::Value &entry);
 
     // This boot credited txn but could not record it applied: the entry reads

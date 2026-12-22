@@ -964,8 +964,10 @@ static void format_affect(Affect *paf, ostringstream &buf)
             b << tbuf.str() << endl;
     }
 
-    b << "Vnum: " << r->vnum << "  "
-      << "Сектор: " << sector_table.message(r->getSectorType());
+    b << "Vnum: " << r->vnum << "  ";
+    if (r->isInstanced())
+        b << "Копия: " << r->area->id << "  ";
+    b << "Сектор: " << sector_table.message(r->getSectorType());
 
     if (r->getLiquid() != liq_none)
         b << " (" << r->getLiquid()->getShortDescr().ruscase('1') << "{x)";
@@ -1356,9 +1358,10 @@ static bool has_nopost(Character *ch)
         buf << "Практик: "  << pc->practice << " "
             << "Тренировок: " << pc->train << " ";
     buf << endl;
-    if (victim->heal_gain != 0 || victim->mana_gain != 0 || victim->mod_beats != 0)
+    if (victim->heal_gain != 0 || victim->mana_gain != 0 || victim->mod_beats != 0 || victim->mod_mana_cost != 0)
         buf << "Бонус восстановления жизни: " << victim->heal_gain 
-            << "%   Маны: " << victim->mana_gain << "%  Задержки: "  << victim->mod_beats << "%" << endl;
+            << "%   Маны: " << victim->mana_gain << "%  Задержки: "  << victim->mod_beats
+            << "%  Цена заклинаний: " << victim->mod_mana_cost << "%" << endl;
     
     if (victim->getReligion( ) == god_none)
         buf << "Не верит в богов." << endl;
@@ -1877,17 +1880,22 @@ CMDWIZP( mwhere )
                 victim = d->character;
                 count++;
 
+                // A private copy shows its id after the room name.
+                DLString roomName = victim->in_room->getName();
+                if (victim->in_room->isInstanced())
+                    roomName += " #" + DLString(victim->in_room->area->id);
+
                 if (victim->is_npc( ))
                     buffer << fmt(0, _("%3d) %s (в теле %s) находится в %s [%d]\n\r"),
                             count, 
                             victim->getPC( )->getNameC(),
                             victim->getNameP('1').c_str( ),
-                            victim->in_room->getName(), victim->in_room->vnum);
+                            roomName.c_str(), victim->in_room->vnum);
                 else
                     buffer << fmt(0, _("%3d) %s находится в %s [%d]\n\r"),
                             count, 
                             victim->getNameC(),
-                            victim->in_room->getName(), victim->in_room->vnum);
+                            roomName.c_str(), victim->in_room->vnum);
 
             }
 
@@ -1915,11 +1923,16 @@ CMDWIZP( mwhere )
 
         found = true;
         count++;
+
+        DLString roomName = victim->in_room->getName();
+        if (victim->in_room->isInstanced())
+            roomName += " #" + DLString(victim->in_room->area->id);
+
         buffer << fmt(0, "%3d) [%5d] %-28s [%5d] %s\n\r", count,
                 victim->is_npc() ? victim->getNPC()->pIndexData->vnum : 0,
                 victim->is_npc() ? victim->getNameP( '1' ).c_str( ) : victim->getNameC(),
                 victim->in_room->vnum,
-                victim->in_room->getName() );
+                roomName.c_str() );
     }
 
     if (!found)

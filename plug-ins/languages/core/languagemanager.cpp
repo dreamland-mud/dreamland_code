@@ -69,6 +69,10 @@ void LanguageManager::before( )
         Words::iterator w;
         int cur_power, max_power;
 
+        // A lexicon language speaks set phrases, never random world words.
+        if (l->second->hasLexicon( ))
+            continue;
+
         cur_power  = getPower( *l->second );
         max_power  = Language::MAX_POWER_WORLD; 
 
@@ -238,8 +242,10 @@ Language::Pointer LanguageManager::getRandomLanguage( PCharacter *ch ) const
     Languages::const_iterator l;
     int count;
 
+    // A lexicon language has no world words to give: the questor would hand
+    // out nothing.
     for (count = 0, l = langs.begin( ); l != langs.end( ); l++) 
-        if (l->second->usable( ch, false ))
+        if (!l->second->hasLexicon( ) && l->second->usable( ch, false ))
             if (number_range( 0, count++ ) == 0) 
                 lang = l->second;
     
@@ -252,8 +258,9 @@ Language::Pointer LanguageManager::getNativeLanguage( PCharacter *ch ) const
     Languages::const_iterator l;
     int count;
 
+    // The dream language: a lexicon language is never dreamed.
     for (count = 0, l = langs.begin( ); l != langs.end( ); l++)
-        if (l->second->isNative( ch )) 
+        if (!l->second->hasLexicon( ) && l->second->isNative( ch )) 
             if (number_range( 0, count++ ) == 0) 
                 lang = l->second;
     

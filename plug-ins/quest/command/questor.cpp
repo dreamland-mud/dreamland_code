@@ -49,6 +49,51 @@ BONUS(experience);
 CLAN(flowers);
 
 /*--------------------------------------------------------------------------
+ * A Guild fixer's voice
+ *------------------------------------------------------------------------*/
+// Set while a Guild fixer pays or drops a job through a throwaway Questor
+// (fenia_quest_complete / fenia_quest_cancel below).
+static bool desk_voice = false;
+
+struct DeskVoice {
+    DeskVoice( ) { desk_voice = true; }
+    ~DeskVoice( ) { desk_voice = false; }
+};
+
+/** A stock questor line at a Guild fixer: Fenia
+ *  .tmp.autoquest.gj_questorTell(giver, client, key, a, b) says it in the
+ *  desk's own voice and answers true. False (a real questor, no helper, a
+ *  throw, a line the desk does not keep) leaves the stock tell to the caller. */
+static bool desk_tell( NPCharacter *giver, PCharacter *client, const char *key,
+                       const Scripting::Register &a = Scripting::Register( 0 ),
+                       const Scripting::Register &b = Scripting::Register( 0 ) )
+{
+    static Scripting::IdRef ID_TMP( "tmp" ), ID_AUTOQUEST( "autoquest" ), ID_TELL( "gj_questorTell" );
+    Scripting::RegisterList regList;
+
+    if (!desk_voice || !FeniaManager::wrapperManager)
+        return false;
+
+    try {
+        Scripting::Register aq = *(*Scripting::Context::root[ID_TMP])[ID_AUTOQUEST];
+        Scripting::Register fn = *aq[ID_TELL];
+        if (fn.type != Scripting::Register::FUNCTION)
+            return false;
+        regList.push_back( FeniaManager::wrapperManager->getWrapper( giver ) );
+        regList.push_back( FeniaManager::wrapperManager->getWrapper( client ) );
+        regList.push_back( Scripting::Register( key ) );
+        regList.push_back( a );
+        regList.push_back( b );
+        Scripting::Register rc = aq[ID_TELL]( regList );
+        return rc.type == Scripting::Register::NUMBER && rc.toBoolean( );
+    }
+    catch (const Exception &ex) {
+        FeniaManager::getThis()->croak(0, Scripting::Register(".tmp.autoquest.gj_questorTell"), ex);
+        return false;
+    }
+}
+
+/*--------------------------------------------------------------------------
  * Questor
  *------------------------------------------------------------------------*/
 Questor::Questor( ) 
@@ -81,16 +126,19 @@ void Questor::doComplete( PCharacter *client, DLString &args )
     quest = attributes->findAttr<Quest>( "quest" );
 
     if (!quest) {
-        if (client->getAttributes( ).isAvailable( "quest" )) 
-            tell_raw( client, ch, _("Твое задание невозможно выполнить.") );
-        else
+        if (client->getAttributes( ).isAvailable( "quest" )) {
+            if (!desk_tell( ch, client, "cant_complete" ))
+                tell_raw( client, ch, _("Твое задание невозможно выполнить.") );
+        }
+        else if (!desk_tell( ch, client, "ask_first" ))
             tell_fmt( _("{1Тебе нужно сначала {yпопросить{2 задание, %1$C1."), client, ch );
             
         return;
     }
    
     if (!quest->isComplete( ) && !quest->hasPartialRewards()) {
-        tell_raw( client, ch,  _("Задание не выполнено! Но у тебя еще осталось немного времени!"));
+        if (!desk_tell( ch, client, "not_done" ))
+            tell_raw( client, ch,  _("Задание не выполнено! Но у тебя еще осталось немного времени!"));
         return;
     }
 
@@ -104,11 +152,13 @@ void Questor::doComplete( PCharacter *client, DLString &args )
     } catch (const ::Exception &e) {
         LogStream::sendError( ) << "Broken quest reward for " << client->getName( )
                                 << ": " << e.what( ) << endl;
-        tell_raw( client, ch, _("Что-то в твоем задании испорчено -- отмени его и возьми новое.") );
+        if (!desk_tell( ch, client, "broken" ))
+            tell_raw( client, ch, _("Что-то в твоем задании испорчено -- отмени его и возьми новое.") );
         return;
     }
 
-    tell_raw( client, ch,  _("Поздравляю с выполнением задания!") );
+    if (!desk_tell( ch, client, "congrats" ))
+        tell_raw( client, ch,  _("Поздравляю с выполнением задания!") );
     msp_sound( client, "alert/quest", 100, 1, 60 );
 
     // Issue reward only for quests that allow players to gain quest points.
@@ -120,7 +170,8 @@ void Questor::doComplete( PCharacter *client, DLString &args )
 
         // Experience would be thrown away by the account gate: pay points.
         if (fExpReward && Player::needsAccount(client)) {
-            tell_raw( client, ch, _("Опыт тебе сейчас не впрок: персонаж не привязан к аккаунту. Держи квестовые единицы.") );
+            if (!desk_tell( ch, client, "exp_no_account" ))
+                tell_raw( client, ch, _("Опыт тебе сейчас не впрок: персонаж не привязан к аккаунту. Держи квестовые единицы.") );
             fExpReward = false;
         }
 
@@ -163,7 +214,8 @@ void Questor::doComplete( PCharacter *client, DLString &args )
     
     attributes->eraseAttribute( "quest" );
     PCharacterManager::save( client );
-	tell_fmt( _("Через {Y%3$d{G мину%3$Iту|ты|т ты сможешь получить новое задание."), client, ch, time );
+    if (!desk_tell( ch, client, "next_time", time ))
+        tell_fmt( _("Через {Y%3$d{G мину%3$Iту|ты|т ты сможешь получить новое задание."), client, ch, time );
 }
 
 void Questor::giveReward(PCharacter *client, Quest::Pointer &quest, QuestReward::Pointer &r)
@@ -171,13 +223,22 @@ void Questor::giveReward(PCharacter *client, Quest::Pointer &quest, QuestReward:
     bool hinted = quest->hint.getValue( ) > 0 && !Player::isNewbie(client);
     int amount = r->exp > 0 ? r->exp : r->points;
 
-    if (hinted)
+    if (hinted && !desk_tell( ch, client, "hinted" ))
         tell_raw( client, ch,  _("Я припоминаю, что мне пришлось подсказать тебе путь."));
 
     // Four whole sentences instead of one assembled from fragments. The catalog is
     // keyed on the finished Russian line, so a composed string can never be found in
     // it and always reached non-Russian players in Russian.
-    if (hinted) {
+    const char *rewardKey;
+    if (hinted)
+        rewardKey = r->exp > 0 ? "hinted_exp" : "hinted_qp";
+    else
+        rewardKey = r->exp > 0 ? "reward_exp" : "reward_qp";
+
+    if (desk_tell( ch, client, rewardKey, amount, r->gold )) {
+        // The desk said it.
+    }
+    else if (hinted) {
         if (r->exp > 0)
             tell_fmt( _("Но за настойчивость я даю тебе {Y%3$d{G очк%3$Iо|а|ов опыта и {Y%4$d{G золот%4$Iую|ые|ых моне%4$Iту|ты|т."),
                       client, ch, amount, r->gold );
@@ -207,14 +268,16 @@ void Questor::giveReward(PCharacter *client, Quest::Pointer &quest, QuestReward:
     }
     else {
         client->addQuestPoints(r->points);
-		tell_fmt(_("Теперь у тебя {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц."), client, ch, client->getQuestPoints());
+        if (!desk_tell( ch, client, "qp_now", client->getQuestPoints( ) ))
+		    tell_fmt(_("Теперь у тебя {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц."), client, ch, client->getQuestPoints());
 
         if (r->clanpoints > 0) {
             ClanData *cd = client->getClan( )->getData( );
             
             if (cd && cd->getBank( )) {
-                tell_fmt( _("Еще {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц уходит на счет твоего клана."),
-                          client, ch, r->clanpoints );
+                if (!desk_tell( ch, client, "clan_qp", r->clanpoints ))
+                    tell_fmt( _("Еще {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц уходит на счет твоего клана."),
+                              client, ch, r->clanpoints );
                 
                 cd->getBank( )->questpoints += r->clanpoints;
                 cd->save( );
@@ -223,8 +286,9 @@ void Questor::giveReward(PCharacter *client, Quest::Pointer &quest, QuestReward:
     }
 
     if (r->prac > 0) {
-        tell_fmt( _("Тебе повезло! Ты получаешь {Y%3$d{G сесси%3$Iю|и|й практики!"),
-                  client, ch, r->prac );
+        if (!desk_tell( ch, client, "prac", r->prac ))
+            tell_fmt( _("Тебе повезло! Ты получаешь {Y%3$d{G сесси%3$Iю|и|й практики!"),
+                      client, ch, r->prac );
         client->practice += r->prac;
     }
     
@@ -249,16 +313,19 @@ void Questor::doCancel( PCharacter *client )
     quest = attributes->findAttr<Quest>( "quest" );
     
     if (!quest) {
-        if (attributes->isAvailable( "quest" ))
-            tell_raw( client, ch, _("Твое задание невозможно отменить.") );
-        else
+        if (attributes->isAvailable( "quest" )) {
+            if (!desk_tell( ch, client, "cant_cancel" ))
+                tell_raw( client, ch, _("Твое задание невозможно отменить.") );
+        }
+        else if (!desk_tell( ch, client, "no_quest" ))
             tell_raw( client, ch,  _("Но у тебя нет задания!"));
 
         return;
     }
     
     if ( client->getQuestPoints() < 3 )  {
-        tell_raw( client, ch,  _("У тебя недостаточно квестовых единиц для отмены задания."));
+        if (!desk_tell( ch, client, "no_qp" ))
+            tell_raw( client, ch,  _("У тебя недостаточно квестовых единиц для отмены задания."));
         return;
     }
     
@@ -270,10 +337,13 @@ void Questor::doCancel( PCharacter *client )
     client->addQuestPoints(-3);
     PCharacterManager::save( client );
 
-    tell_raw( client, ch,  _("Ты теряешь {Y3{G квестовые единицы."));
-	tell_fmt(_("Теперь у тебя {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц."), client, ch, client->getQuestPoints());
-    tell_fmt( _("Через {Y%3$d{G мину%3$Iту|ты|т ты сможешь получить новое задание."),
-              client, ch, time );
+    if (!desk_tell( ch, client, "lost_qp", 3 ))
+        tell_raw( client, ch,  _("Ты теряешь {Y3{G квестовые единицы."));
+    if (!desk_tell( ch, client, "qp_now", client->getQuestPoints( ) ))
+	    tell_fmt(_("Теперь у тебя {Y%3$d{G квестов%3$Iая|ые|ых едини%3$Iца|цы|ц."), client, ch, client->getQuestPoints());
+    if (!desk_tell( ch, client, "next_time", time ))
+        tell_fmt( _("Через {Y%3$d{G мину%3$Iту|ты|т ты сможешь получить новое задание."),
+                  client, ch, time );
 }
             
 void Questor::doFind( PCharacter *client ) 
@@ -357,9 +427,10 @@ void Questor::rewardWord( PCharacter *client )
     languageManager->getRandomWord( word, client );
 
     if (!word.empty( )) {
-        tell_raw( client, ch, 
-                  _("В награду я делюсь с тобой частицей древней мудрости "
-                  "и сообщаю тебе слово {1{Y%s{2."), word.toStr( ) );
+        if (!desk_tell( ch, client, "word", Scripting::Register( DLString( word.toStr( ) ) ) ))
+            tell_raw( client, ch, 
+                      _("В награду я делюсь с тобой частицей древней мудрости "
+                      "и сообщаю тебе слово {1{Y%s{2."), word.toStr( ) );
         ::wiznet( WIZ_LANGUAGE, 0, 0, "%^C1 узнает слово '%s' (%s).", client, word.toStr( ), word.effect.getValue( ).c_str( ) );
     }        
 }
@@ -428,6 +499,28 @@ Object * fenia_quest_scroll( PCharacter *client )
     return scroll;
 }
 
+/** The questor's turn-in for a quest some other mob gave (a Guild fixer):
+ *  a throwaway Questor, never attached to giver, speaks with giver's mouth.
+ *  Installed as quest_complete_hook / quest_cancel_hook. */
+void fenia_quest_complete( PCharacter *client, NPCharacter *giver, const DLString &args )
+{
+    Questor::Pointer teller( NEW );
+    DLString arg = args;
+    DeskVoice voice;
+
+    teller->setChar( giver );
+    teller->doComplete( client, arg );
+}
+
+void fenia_quest_cancel( PCharacter *client, NPCharacter *giver, const DLString &args )
+{
+    Questor::Pointer teller( NEW );
+    DeskVoice voice;
+
+    teller->setChar( giver );
+    teller->doCancel( client );
+}
+
 void Questor::rewardScroll( PCharacter *client )
 {
     ostringstream report;
@@ -437,8 +530,9 @@ void Questor::rewardScroll( PCharacter *client )
         return;
 
     obj_to_char( scroll, client );
-    tell_raw( client, ch, _("Кроме того, я вручаю тебе свиток, внимательно изучив который, "
-                          "ты сможешь усовершенствовать свои умения.") );
+    if (!desk_tell( ch, client, "scroll" ))
+        tell_raw( client, ch, _("Кроме того, я вручаю тебе свиток, внимательно изучив который, "
+                              "ты сможешь усовершенствовать свои умения.") );
     oldact(_("$C1 дает тебе $o4."), client, scroll, ch, TO_CHAR );
     oldact(_("$C1 дает $c3 $o4."), client, scroll, ch, TO_ROOM );
     ::wiznet( WIZ_QUEST, 0, 0, "%^C1 получает свиток познания для умения %s", client, report.str().c_str());
@@ -634,7 +728,6 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
 {
     ProfilerBlock pb("quest request");
     XMLAttributeQuestData::Pointer attr;
-    DLString descr;
     
     if (arg.empty() || arg_is_list(arg)) {
         oldact(_("$c1 просит $C4 показать список заданий."),client, 0, ch, TO_ROOM);
@@ -659,38 +752,17 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
         return;
     }
     
-    descr = client->getDescription(LANG_DEFAULT);
-    descr.stripWhiteSpace( );
-
-    if (!IS_SET( client->act, PLR_CONFIRMED )) {
-        if (attr->getAllVictoriesCount() > 20) {
-            tell_raw( client, ch, _("Попроси у богов подтверждения своему персонажу, чтобы продолжить выполнять задания."));
-            tell_raw( client, ch, _("Если не знаешь, как это делается, прочитай {y{hcсправка подтверждение{x.") );
-            return;
-        }
-    } else if (descr.empty( )) {
+    switch (quest_confirm_gate( client )) {
+    case QGATE_UNCONFIRMED:
+        tell_raw( client, ch, _("Попроси у богов подтверждения своему персонажу, чтобы продолжить выполнять задания."));
+        tell_raw( client, ch, _("Если не знаешь, как это делается, прочитай {y{hcсправка подтверждение{x.") );
+        return;
+    case QGATE_NO_DESCR:
         tell_raw( client, ch, _("Я не хочу давать задание такой непримечательной личности, как ты!"));
         wiznet( WIZ_CONFIRM, 0, 0, "%C1 is confirmed but has no description!", client );
         return;
-    } 
-   
-    // Newbies are exempt from the charisma refusal: a first-life character still
-    // learning the questor should never be turned away over low обаяние (Trello
-    // 398). The gate resumes once they stop being a newbie -- past first remort
-    // or 50 wins, exactly when the stat starts mattering.
-    if (client->getQuestPoints() > 0 && !Player::isNewbie(client)) {
-        int cha = client->getCurrStat( STAT_CHA );
-
-        if (cha < 20 && number_percent( ) < (20 - cha) * 5) {
-            tell_raw( client, ch, _("Знаешь, что-то душа не лежит давать тебе задание.") );
-            delay_noquest(attr, client);        
-            tell_fmt( _("Приходи через {Y%3$d{G мину%3$Iту|ты|т."), client, ch, attr->getTime() );
-            hint_fmt(client, _("Квестор может отказаться выдавать тебе задание, если у тебя слишком низкое {hhобаяние{x."));
-            hint_fmt(client, _("Обаяние, как и другие параметры, можно поднять вещами или {hh1353тренировками{x."));
-            return;
-        }
     }
-  
+   
     if (arg.empty() || arg_is_list(arg)) {
         QuestList quests = QuestManager::getThis()->list(client);
         if (quests.empty()) {
@@ -728,6 +800,24 @@ void Questor::doRequest(PCharacter *client, const DLString &arg)
         return;
     }
 
+    // Charisma refusal: only when a quest is taken, the list is free to
+    // browse. Newbies are exempt from the charisma refusal: a first-life character still
+    // learning the questor should never be turned away over low обаяние (Trello
+    // 398). The gate resumes once they stop being a newbie -- past first remort
+    // or 50 wins, exactly when the stat starts mattering.
+    if (client->getQuestPoints() > 0 && !Player::isNewbie(client)) {
+        int cha = client->getCurrStat( STAT_CHA );
+
+        if (cha < 20 && number_percent( ) < (20 - cha) * 5) {
+            tell_raw( client, ch, _("Знаешь, что-то душа не лежит давать тебе задание.") );
+            delay_noquest(attr, client);        
+            tell_fmt( _("Приходи через {Y%3$d{G мину%3$Iту|ты|т."), client, ch, attr->getTime() );
+            hint_fmt(client, _("Квестор может отказаться выдавать тебе задание, если у тебя слишком низкое {hhобаяние{x."));
+            hint_fmt(client, _("Обаяние, как и другие параметры, можно поднять вещами или {hh1353тренировками{x."));
+            return;
+        }
+    }
+  
     if (arg_is_strict(arg, "any")) {
         try {
             QuestManager::getThis( )->generate( client, ch );

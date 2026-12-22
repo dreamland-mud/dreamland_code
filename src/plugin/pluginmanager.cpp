@@ -262,6 +262,11 @@ void PluginManager::setReloadManyRequest( const std::list<DLString> &names )
     request = ::Pointer<PluginReloadManyRequest>( NEW, names );
 }
 
+bool PluginManager::hasReloadRequest( ) const
+{
+    return request;
+}
+
 void PluginManager::checkReloadRequest( ) 
 {
     try {

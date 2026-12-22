@@ -315,8 +315,11 @@ void AllSkillsList::make( Character *ch )
         info.mana = skill->getMana(ch);
         info.moves = skill->getMoves(ch);
 
+        // -1: the skill has a help the viewer may not read (a Guild trick
+        // stub), so neither a link nor a help button goes out for it.
         if (skill->getSkillHelp() && skill->getSkillHelp()->getID() > 0)
-            info.help_id = skill->getSkillHelp()->getID();
+            info.help_id = skill->getSkillHelp()->visible(ch)
+                ? (int)skill->getSkillHelp()->getID() : -1;
         else
             info.help_id = 0;
 
@@ -405,7 +408,8 @@ void AllSkillsList::display( std::ostream & buf )
             }
             DLString quoted = info.id.find(' ') == DLString::npos ? info.id : "'" + info.id + "'";
             web.action(row, "practice", "practice " + quoted);
-            web.action(row, "help", info.help_id > 0 ? "help " + DLString(info.help_id) : "help " + info.id);
+            if (info.help_id >= 0)
+                web.action(row, "help", info.help_id > 0 ? "help " + DLString(info.help_id) : "help " + info.id);
         }
 
         if (screenreader) {

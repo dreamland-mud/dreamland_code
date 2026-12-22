@@ -7,6 +7,7 @@
 class PCharacter;
 class PCMemoryInterface;
 class Character;
+class Race;
 
 namespace Player {
     bool isNewbie(PCMemoryInterface *pcm);
@@ -21,6 +22,12 @@ namespace Player {
      * English players who never touched 'config lang' keep seeing English.
      */
     lang_t displayLang(Character *ch);
+
+    /**
+     * Plural race name for this viewer: the UA name declined for a UA viewer
+     * (RU when a race has none), the registry name for EN, RU declined otherwise.
+     */
+    DLString raceMltName(Race *race, Character *ch, char gcase);
 
     DLString title(PCMemoryInterface *pcm, lang_t lang = LANG_DEFAULT);
 

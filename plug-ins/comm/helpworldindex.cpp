@@ -118,6 +118,29 @@ static void add_multi_name(const XMLMultiString &name, HelpWorldKind kind, AreaI
         }
 }
 
+/** Generated rooms are named "Zone: Place, detail" (the sea lanes and bays).
+ *  Players type the place, so it is a name too, when it has two words or
+ *  more: a lone word ("кухня", "вход") is too common to point anywhere. */
+static void add_room_place(const XMLMultiString &name, AreaIndexData *area)
+{
+    for (auto &n: name) {
+        DLString full = n.second.colourStrip();
+        DLString::size_type colon = full.find(": ");
+        if (colon == DLString::npos)
+            continue;
+
+        DLString place = full.substr(colon + 2);
+        DLString::size_type comma = place.find(", ");
+        if (comma != DLString::npos)
+            place = place.substr(0, comma);
+
+        if (help_world_normalize(place).find(' ') == DLString::npos)
+            continue;
+
+        add_entry(names, place, HWK_ROOM, area, place);
+    }
+}
+
 /** Keywords lead to the creature or item they belong to, shown by its
  *  name in the same language. */
 static void add_keywords(const XMLMultiString &kw, const XMLMultiString &shortDescr,
@@ -146,8 +169,10 @@ static void build_index()
         }
 
     for (auto &r: roomIndexMap)
-        if (help_world_area_listed(r.second->areaIndex))
+        if (help_world_area_listed(r.second->areaIndex)) {
             add_multi_name(r.second->name, HWK_ROOM, r.second->areaIndex);
+            add_room_place(r.second->name, r.second->areaIndex);
+        }
 
     for (int i = 0; i < MAX_KEY_HASH; i++) {
         for (MOB_INDEX_DATA *m = mob_index_hash[i]; m; m = m->next)

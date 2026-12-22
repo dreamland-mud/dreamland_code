@@ -162,6 +162,12 @@ void PersonalChannel::run( Character *ch, const DLString &constArguments )
     if (!isPersonalListener(ch, victim, msg))
         return;
 
+    // Talking to someone means wanting an answer: deaf mode drops itself.
+    if (IS_SET(ch->comm, COMM_DEAF)) {
+        REMOVE_BIT(ch->comm, COMM_DEAF);
+        ch->pecho(_("Ты выходишь из режима глухоты, чтобы услышать ответ."));
+    }
+
     // Format message to the talker.    
     bool fAuto = (ch == victim && !msgAuto.empty( ));
     const DLString &fmtChar = fAuto ? msgAuto : msgChar;
@@ -223,11 +229,6 @@ bool PersonalChannel::canTalkPersonally( Character *ch ) const
 
     if (IS_SET(ch->comm, COMM_QUIET)) {
         ch->pecho( _("Сперва выйди из режима тишины (quiet).") );
-        return false;
-    }
-
-    if (IS_SET(ch->comm, COMM_DEAF)) {
-        ch->pecho(_("Сперва выйди из режима глухоты (deaf)."));
         return false;
     }
 

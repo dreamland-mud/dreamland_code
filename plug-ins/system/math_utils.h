@@ -31,4 +31,13 @@ inline int skill_beats_mod(int mod)
     return mod < SKILL_BEATS_FLOOR ? SKILL_BEATS_FLOOR : mod;
 }
 
+/** Spells and prayers can get cheaper by at most this many percent, however many sources stack. */
+static const int MANA_COST_FLOOR = -25;
+
+/** Effective mana cost modifier: the raw mod_mana_cost sum, floored. Raises stay uncapped. */
+inline int mana_cost_mod(int mod)
+{
+    return mod < MANA_COST_FLOOR ? MANA_COST_FLOOR : mod;
+}
+
 #endif

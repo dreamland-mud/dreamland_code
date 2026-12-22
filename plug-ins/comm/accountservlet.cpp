@@ -421,6 +421,10 @@ static void account_redeem(HttpRequest &request, HttpResponse &response)
     a["identity_added"] = identityAdded;
     AccountAudit::record("code_redeem", a);
 
+    // Messenger types credit early Ko-fi payments in setMessengerIdentity.
+    if (type == "email")
+        KofiLedger::creditLinked(id, type, value);
+
     // Minter echo: the code is a bearer credential, so tell the (still-online)
     // minter their code was just consumed and by which identity, so a misdirected
     // paste is caught immediately instead of silently handing the char away.

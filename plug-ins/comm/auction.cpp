@@ -77,6 +77,7 @@
 #include "dlscheduler.h"
 #include "wiznet.h"
 #include "loadsave.h"
+#include "instances.h"
 #include "weapons.h"
 #include "weapontier.h"
 #include "movetypes.h"
@@ -122,10 +123,14 @@ static int auction_relist_wait( Character *ch )
     return left;
 }
 
+// The room's own Area: a private copy opened with respawn "dungeon" carries
+// the flag on its Area, not on the area index. A vampire asleep in a grave
+// stands where he dug in.
 static bool buyer_can_trade()
 {
-    if (auction->buyer->in_room
-        && IS_SET(auction->buyer->in_room->areaIndex()->area_flag, AREA_DUNGEON))
+    Room *room = instance_stand_room(auction->buyer, auction->buyer->in_room);
+
+    if (room && IS_SET(room->area->area_flag, AREA_DUNGEON))
         return false;
 
     return true;
@@ -311,7 +316,14 @@ void auction_update (void)
             }
             else /* not sold */
             {
-                talk_auction(_("Ставок не получено -- %1$#O1{Y снят%1$Gо||а|ы с аукциона{x."), auction->item);
+                // A bidder the lot cannot reach (inside a dungeon) gets the bet back.
+                if (auction->bet > 0 && auction->buyer != 0) {
+                    talk_auction(_("%1$#O1{Y снят%1$Gо||а|ы с аукциона -- покупатель вне досягаемости{x."), auction->item);
+                    auction->buyer->gold += auction->bet;
+                    auction->buyer->pecho(_("Аукционер не может до тебя добраться. Твои деньги возвращены."));
+                }
+                else
+                    talk_auction(_("Ставок не получено -- %1$#O1{Y снят%1$Gо||а|ы с аукциона{x."), auction->item);
                 auction_return_lot();
             } /* else */
 
@@ -641,8 +653,19 @@ CMDRUNP( auction )
                         msg = fmt(0, _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);                           
                         talk_auction(_("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);
                         // Discord relay in English (%O renders the item's EN short_descr).
-                        send_to_discord_stream(":moneybag: " + fmtLang(LANG_EN,
-                            _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item));
+                        {
+                            DLString discord = fmtLang(LANG_EN,
+                                _("{1{YНа аукцион выставлен новый лот -- {2%O1!"), auction->item);
+                            // The relays carry the start price too: off-game
+                            // readers decide whether to log in from it.
+                            if (auction->startbet != 0) {
+                                discord += " " + fmtLang(LANG_EN,
+                                    _("Начальная цена: %1$d золот%1$Iая|ые|ых монет%1$Iа|ы|{x."), auction->startbet);
+                                msg += " " + fmt(0,
+                                    _("Начальная цена: %1$d золот%1$Iая|ые|ых монет%1$Iа|ы|{x."), auction->startbet);
+                            }
+                            send_to_discord_stream(":moneybag: " + discord);
+                        }
                         send_telegram(msg);
 
                         if (auction->startbet == 0)

@@ -10,6 +10,8 @@
 #include "grammar_entities_impl.h"
 #include "affect.h"
 #include "pcharacter.h"
+#include "inflectedstring.h"
+#include "profession.h"
 #include "npcharacter.h"
 #include "object.h"
 #include "room.h"
@@ -52,6 +54,32 @@ static bool char_has_name(Character *target, const DLString &arg)
 {
     // TODO getNameP doesn't return all languages. Make PC/NPC specific? 
     return is_name(arg.c_str(), target->getNameP('7').c_str());
+}
+
+// Return true if arg matches the bloodline form name of a vampire in form
+// ("Око ночи", "Eye of the Night"), any case and language. Only this vampire
+// answers to it: putting form words on the shared vampire keyword list would
+// make every vampire grab common words like "тварь".
+static bool char_has_form_name(Character *target, const DLString &arg)
+{
+    if (!IS_VAMPIRE(target))
+        return false;
+
+    PCharacter *pch = target->getPC( );
+
+    for (int l = LANG_MIN; l < LANG_MAX; l++) {
+        DLString form;
+        Grammar::MultiGender mg;
+
+        if (!pch->getProfession( )->formNoun( pch, (lang_t)l, form, mg ))
+            continue;
+
+        InflectedString noun( form, mg );
+        if (is_name( arg.c_str( ), noun.decline( '7' ).colourStrip( ).c_str( ) ))
+            return true;
+    }
+
+    return false;
 }
 
 /** Return true if ch can give orders to the victim. */
@@ -155,7 +183,7 @@ Character *get_char_room( Character *ch, Room *room, const DLString &constArgs, 
 
         if (id && tch->getID( ) == id)
             return rch;
-        if (id || !char_has_name(tch, argument))
+        if (id || (!char_has_name(tch, argument) && !char_has_form_name(rch, argument)))
             continue;
 
         if (++count == *number)

@@ -115,6 +115,7 @@ protected:
     virtual bool mobileAllowsShopkeeper( ) const { return selectParams.allowShopkeepers; }
     virtual bool victimNeedsExits( ) const { return !selectParams.allowNoExits; }
     virtual bool victimRefusesNoTrack( ) const { return !selectParams.allowNoTrack; }
+    virtual bool victimRefusesForeignRoom( ) const { return !selectParams.allowForeignRoom; }
     virtual bool victimRefusesSameAlign( ) const { return !selectParams.allowSameAlign; }
     virtual bool victimSkipsRoomCheck( NPCharacter * ) const;
     virtual bool victimNeedsPath( ) const { return !selectParams.allowUnreachable; }
