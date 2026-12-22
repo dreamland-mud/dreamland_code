@@ -334,8 +334,10 @@ void ProfessionHelp::getRawText( Character *ch, ostringstream &in ) const
     in << endl;
     in << endl << l(ch, "Подробнее обо всех параметрах читай в %H% {hh28таблица классов{x. ");
     if (prof->skillHelp && prof->skillHelp->getID() > 0)
-        in << "%SA% %H% [(" << prof->getName() << " skills,умения " 
-           << prof->getRusName().ruscase('2') << ")].";
+        in << "%SA% %H% {W{hh" << prof->skillHelp->getID()
+           << help_title_fmt(Player::displayLang(ch), _("Умения %1$s"),
+                             prof_name_for(prof, Player::displayLang(ch), '2')).toLower()
+           << "{x.";
     in << endl;
 }
 
