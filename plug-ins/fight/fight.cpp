@@ -125,6 +125,7 @@ GSN(fourth_attack);
 GSN(frenzy);
 GSN(headbutt);
 GSN(paralysis);
+GSN(bleeding);
 GSN(second_attack);
 GSN(second_weapon);
 GSN(staff);
@@ -1069,10 +1070,27 @@ bool damage( Character *ch, Character *victim,
     return true;
 }
 
+/*
+ * A tick of an open wound (Fenia utils/bleed). The blood is already out of the
+ * body: sanctuary, resistances, prayers and armor have nothing left to stop.
+ */
+struct BleedDamage : public SkillDamage {
+    BleedDamage( Affect *paf, Character *victim, int sn, int dam_type, int dam, bitstring_t dam_flag )
+        : Damage( paf, victim, dam_type, dam, dam_flag ),
+          SkillDamage( paf, victim, sn, dam_type, dam, dam_flag )
+    {
+    }
+
+    virtual void calcDamage( ) { }
+};
+
 bool 
 damage_nocatch( Affect *paf, Character *victim, 
                 int dam, int sn, int dam_type, bool show, bitstring_t dam_flag ) 
 {
+    if (sn == gsn_bleeding)
+        return BleedDamage( paf, victim, sn, dam_type, dam, dam_flag ).hit( show );
+
     return SkillDamage( paf, victim, sn, dam_type, dam, dam_flag ).hit( show );
 }
 

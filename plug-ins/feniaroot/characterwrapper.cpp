@@ -6374,6 +6374,19 @@ static int ga_strikeDiv( const char *skill, int def )
     return def;
 }
 
+// A strike with x2_from (circle) lands doubled from that skill level on, not from div:
+// between the two its divisor is the skill level itself (Fenia skillcommand/circle div).
+static int ga_strikeDivAt( const char *skill, int div, int slevel )
+{
+    const Json::Value &t = item_value_object( "shared", "strikes" );
+    if (t.isObject( ) && t[skill].isObject( ) && t[skill]["x2_from"].isNumeric( )) {
+        int from = t[skill]["x2_from"].asInt( );
+        if (from > 0 && slevel >= from && slevel < div)
+            return slevel;
+    }
+    return div;
+}
+
 // The strike multiplier of one weapon (pProto/inst; a non-weapon is judged by primary):
 // 1 + the strike hits per plain swing whose weapon gate it passes.
 static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index_data *pProto,
@@ -6456,6 +6469,7 @@ static void ga_strikeSetup( Character *target, GAWeights &w )
         if (div <= 0)
             continue;
         int slevel = skill_level( *sk, target );
+        div = ga_strikeDivAt( name.c_str( ), div, slevel );
         double mult = slevel / div + 1;
 
         DLString per = e["per"].asString( );
@@ -6793,7 +6807,8 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
                     break;
                 }
             }
-            double hit = (lvl / ga_strikeDiv( "circle", 40 ) + 1) * (dice + damroll) + lvl;
+            int div = ga_strikeDivAt( "circle", ga_strikeDiv( "circle", 40 ), lvl );
+            double hit = (lvl / div + 1) * (dice + damroll) + lvl;
             double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
             pve = item_combat_points( rate * pct / 100.0 * hit
                                       * ga_circleShare( ) * activeUse, 0, lvl, caster );
