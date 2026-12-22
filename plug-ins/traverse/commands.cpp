@@ -175,6 +175,33 @@ struct GoPortalSameArea
 
 typedef RoomRoadsIterator<GoDoorSameArea, GoEExitSameArea, GoPortalSameArea> SameAreaHookIterator; 
 
+// Never stops the traverse: records how many steps away each room is.
+struct DistanceComplete
+{
+    typedef NodesEntry<RoomTraverseTraits> MyNodesEntry;
+
+    DistanceComplete(std::map<Room *, int> &d) : distances(d)
+    {
+    }
+
+    inline bool operator () (const MyNodesEntry *const head, bool last)
+    {
+        distances[head->node] = head->generation;
+        return false;
+    }
+
+    std::map<Room *, int> &distances;
+};
+
+void area_distances(Character *ch, std::map<Room *, int> &distances)
+{
+    GoDoorSameArea goDoor(ch); GoEExitSameArea goEExit(ch); GoPortalSameArea goPortal(ch);
+    SameAreaHookIterator iter(goDoor, goEExit, goPortal);
+    DistanceComplete complete(distances);
+
+    room_traverse<SameAreaHookIterator>(ch->in_room, iter, complete, 10000);
+}
+
 CMDRUN( path )
 {
     DLString roomName = constArguments;

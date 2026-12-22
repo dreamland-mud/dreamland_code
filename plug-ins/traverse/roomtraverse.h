@@ -5,6 +5,8 @@
 #ifndef __ROOMTRAVERSE_H__
 #define __ROOMTRAVERSE_H__
 
+#include <map>
+
 #include "traverse.h"
 
 #include "character.h"
@@ -175,6 +177,9 @@ void room_traverse( Room *src, HookIterator &iter,
 
 void make_speedwalk( RoomTraverseResult &elements, ostringstream &, lang_t lang = LANG_DEFAULT );
 int room_distance( Character *ch, Room *src, Room *dst, int limit = 10000 );
+/** Steps from ch's room to every room of the same area ch can walk to, by the
+ *  rules of the 'path' command. An unreachable room is absent. */
+void area_distances( Character *ch, std::map<Room *, int> &distances );
 Road room_first_step( Character *ch, Room *start_room, Room *target_room,
                      bool fDoor, bool fExtra, bool fPortal, int limit = 10000 );
 

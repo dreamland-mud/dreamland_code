@@ -1,4 +1,8 @@
+#include <algorithm>
+#include <climits>
+#include <map>
 #include <sstream>
+#include <vector>
 
 #include "character.h"
 #include "pcharacter.h"
@@ -10,6 +14,7 @@
 #include "fight.h"
 #include "arg_utils.h"
 #include "descriptor.h"
+#include "roomtraverse.h"
 #include "loadsave.h"
 #include "act.h"
 #include "merc.h"
@@ -213,7 +218,7 @@ CMDRUNP( where )
         // No "Недалеко от тебя" here: a name search still only covers the
         // current area, but the matches can sit anywhere in it.
         ch->pecho( _("Ты находишься %s."), areaPhrase.c_str( ) );
-        found = false;
+        std::vector<Character *> matches;
         for ( victim = char_list; victim != 0; victim = victim->next )
         {
             if ( victim->in_room != 0
@@ -225,12 +230,28 @@ CMDRUNP( where )
                     && (is_name( arg.c_str(), victim->getNameP( '7' ).c_str() )
                         || where_matches_role( ch, victim, arg )))
             {
-                found = true;
-                format_where( ch, victim, areaAllowsPath );
+                matches.push_back( victim );
             }
         }
 
-        if (!found)
+        // Nearest first; whoever cannot be walked to goes last. Equal
+        // distances keep the character list order.
+        if (matches.size( ) > 1) {
+            std::map<Room *, int> distances;
+            area_distances( ch, distances );
+
+            auto steps = [&distances]( Character *wch ) {
+                auto d = distances.find( wch->in_room );
+                return d == distances.end( ) ? INT_MAX : d->second;
+            };
+            std::stable_sort( matches.begin( ), matches.end( ),
+                [&steps]( Character *a, Character *b ) { return steps( a ) < steps( b ); } );
+        }
+
+        for (auto &match: matches)
+            format_where( ch, match, areaAllowsPath );
+
+        if (matches.empty( ))
             oldact(_("Ты не находишь $T."), ch, 0, arg.c_str(), TO_CHAR);
     }
 }
