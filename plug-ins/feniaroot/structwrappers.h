@@ -349,6 +349,9 @@ public:
     static Scripting::Register wrap(Room *room, int door);
     static Scripting::Register wrap(Room *room, extra_exit_data *eexit);
 
+    /** Door number of a regular exit, or the extra exit itself. Throws unless it is an exit of room r. */
+    void resolveIn(Room *r, int &doorNum, extra_exit_data *&peexit) const;
+
     XML_VARIABLE XMLRegister room;
     XML_VARIABLE XMLInteger door;
     XML_VARIABLE XMLString keyword;

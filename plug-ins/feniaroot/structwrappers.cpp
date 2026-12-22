@@ -2015,6 +2015,17 @@ void ExitWrapper::resolve(Room *&r, exit_data *&pexit, extra_exit_data *&peexit)
         throw Scripting::Exception("Exit not found in room " + DLString(r->vnum));
 }
 
+void ExitWrapper::resolveIn(Room *r, int &doorNum, extra_exit_data *&peexit) const
+{
+    Room *myRoom; exit_data *pexit;
+    resolve(myRoom, pexit, peexit);
+
+    if (myRoom != r)
+        throw Scripting::Exception("Exit belongs to another room " + DLString(myRoom->vnum));
+
+    doorNum = door.getValue();
+}
+
 int & ExitWrapper::exitInfo() const
 {
     Room *r; exit_data *pexit; extra_exit_data *peexit;
