@@ -167,6 +167,7 @@ GSN(manacles);
 GSN(spellbane);
 GSN(holy_craft);
 PROF(mobile);
+PROF(thief);
 GSN(charm_person);
 // The pet report's second-weapon special case and the combat-invalid set.
 GSN(second_weapon);
@@ -5229,6 +5230,9 @@ static double ga_itemStrike( Character *target, const GAWeights &w, int itemType
     return w.strikeMult;
 }
 
+static double ga_circleRule( const char *key, double def );
+static double ga_woundPoints( Character *target, int wclass, bool caster );
+
 // Score a prototype for a profile. Flat pools (hp/mana/regen) and combat stats
 // count in full; the six primary stats are cap-aware: a point at the cap adds 0.
 // rawStat[k] = the char's uncapped stat (perm+mod); capStat[k] = its cap. worn =
@@ -5324,6 +5328,11 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         // (combathits below) do not.
         s += w.weaponWeight * eff * strike;
         ga_note( "dice", w.weaponWeight * eff * strike, weaponAve );
+        double wound = eff > 0 ? ga_woundPoints( target, inst != 0 ? get_weapon_class( inst ) : pProto->value[0],
+                                                 w.caster ) : 0;
+        if (wound > 0)
+            ga_note( "wound", wound, 1 );
+        s += wound;
         // Only a weapon the char can actually swing (eff > 0) feeds its combathits proc; an
         // unusable weapon keeps weaponSwing -1 so its proc takes the flat fallback instead of
         // scoring 0 and dropping to the +50 Fenia-trigger bonus, which would over-rate it.
@@ -5695,6 +5704,22 @@ static double ga_offendRatio( const GAOffhand &om, Character *target, ::Object *
     return off / om.mainSwings;
 }
 
+// A thief's dagger opens the bleeding wound (Fenia utils/bleed thiefCut), any other weapon
+// does not: strikes.circle.wound_round of an average round of the char's level.
+static double ga_woundPoints( Character *target, int wclass, bool caster )
+{
+    if (wclass != WEAPON_DAGGER)
+        return 0;
+    if (target == 0 || target->is_npc( ) || target->getProfession( ) != prof_thief)
+        return 0;
+    Skill *circle = skillManager->findExisting( "circle" );
+    if (circle == 0 || circle->getEffective( target ) <= 1)
+        return 0;
+    int lvl = target->getModifyLevel( );
+    return item_combat_points( ga_circleRule( "wound_round", 0.15 ) * item_pc_round( lvl, caster ),
+                               0, lvl, caster );
+}
+
 // Worth of a weapon in the OFF hand. score = its ordinary ga_score, which counted its dice
 // as a full main-hand swing (weaponWeight * eff, times its strike multiplier strike);
 // swap that for r off-hand swings, each with the no-shield +5% on the dice
@@ -5708,6 +5733,8 @@ static double ga_offhandValue( const GAOffhand &om, Character *target, const GAW
     int sk = 0;
     double eff = ga_weaponEff( target, weaponSn, weaponAve, canCompound, &sk );
     double r = ga_offhandRatio( om, target, weaponClass );
+    if (eff > 0)
+        score -= ga_woundPoints( target, weaponClass, w.caster );   // the main hand's cut only
     double perSwing = 1.05 * eff + om.damroll * std::min( 100, 20 + sk ) / 100.0;
     return score - w.weaponWeight * eff * strike + w.weaponWeight * r * perSwing;
 }
