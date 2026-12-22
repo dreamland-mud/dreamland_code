@@ -3,6 +3,7 @@
 #include "pcharacter.h"
 #include "npcharacter.h"
 #include "commonattributes.h"
+#include "race.h"
 
 /** 
  * Someone who lives their first life and haven't done enough successful quests
@@ -65,6 +66,18 @@ lang_t Player::displayLang(Character *ch)
     // the retired 'rucommands' flag on load (PCharacterManager::load), so a
     // still-empty 'lang' here just means a brand-new session -- use the default.
     return LANG_DEFAULT;
+}
+
+DLString Player::raceMltName(Race *race, Character *ch, char gcase)
+{
+    lang_t lang = displayLang(ch);
+
+    if (lang == LANG_UA && !race->getMltNameUa().empty())
+        return race->getMltNameUa().ruscase(gcase);
+    if (lang == LANG_EN)
+        return race->getName();
+
+    return race->getMltName().ruscase(gcase);
 }
 
 DLString Player::title(PCMemoryInterface *pcm, lang_t lang)

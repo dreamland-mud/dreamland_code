@@ -588,24 +588,12 @@ DLString GenericSkill::skillClassesList(Character *ch) const
     return result.join("{x, {D");
 }
 
-// Per-viewer plural (multiple) race name: UA name for a UA viewer (RU fallback),
-// latin for EN, declinable RU otherwise. Mirrors defaultprofession.cpp:raceMltNameFor.
-static DLString raceMltNameFor(Race *race, Character *ch, char gcase)
-{
-    lang_t lang = Player::displayLang(ch);
-    if (lang == LANG_UA && !race->getMltNameUa().empty())
-        return race->getMltNameUa().ruscase(gcase);
-    if (lang == LANG_EN)
-        return race->getName();
-    return race->getMltName().ruscase(gcase);
-}
-
 DLString GenericSkill::skillRacesList(Character *ch) const
 {
     StringList result;
 
     for (auto &r: raceBonuses.toArray()) {
-        result.push_back(raceMltNameFor(raceManager->find(r), ch, '1'));
+        result.push_back(Player::raceMltName(raceManager->find(r), ch, '1'));
     }
 
     return result.join("{x, {D");
