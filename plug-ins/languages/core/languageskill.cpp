@@ -18,6 +18,7 @@
 #include "poliglot.h"
 #include "act.h"
 #include "l10n.h"
+#include "grammar_entities_impl.h"
 
 const int Language::SKILL_ADEPT  = 50;
 const int Language::SKILL_SENSE  = 75;
