@@ -321,6 +321,15 @@ CMDRUNP( examine )
             return;
     }
 
+    // 'examine book:page1': only containers have pockets, for the rest the part
+    // after the colon is a description of the item.
+    if (obj && obj->item_type != ITEM_CONTAINER && !pocket.empty( )) {
+        char edarg[MAX_INPUT_LENGTH];
+        int number = number_argument( arg, edarg );
+        if (do_look_extradescr( ch, edarg, number ))
+            return;
+    }
+
     if (obj && obj->item_type == ITEM_CONTAINER && pocket.empty( )) {
         DLString desc = obj_own_extra_descr( ch, obj );
         if (!desc.empty( )) {

@@ -35,7 +35,7 @@ struct SearcherParam {
     int vnum, level;
     int hr, dr, hp, mana, move, saves, armor, size;
     int str, inta, wis, dex, con, cha;
-    int heal_gain, mana_gain, beats;
+    int heal_gain, mana_gain, beats, mana_cost;
     DLString aff, vuln, res, imm, det;
     DLString material;
     DLString behavior;

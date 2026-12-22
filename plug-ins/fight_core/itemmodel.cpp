@@ -180,6 +180,9 @@ void item_weights(ItemWeights &w, ItemProfile profile, int acLevel)
     // beats = percent cut of skill lag: central for casters (every action is a
     // lag-gated cast), a token for melee whose damage is the violence round.
     w.beats           = item_profile_value(profile, "beats", c ? 6.0 : 1.0);
+    // mana_cost = percent cut of what spells and prayers cost: 1% of a caster's pool
+    // and regen, nothing for melee.
+    w.manaCost        = item_profile_value(profile, "mana_cost", c ? 9.0 : 0.0);
     w.learnSkill      = item_value("shared", "learn_skill", 2.0);
     w.learnGroup      = item_value("shared", "learn_group", 3.0);
     w.learnAll        = item_value("shared", "learn_all", 4.0);
@@ -302,6 +305,7 @@ double item_apply_points(int location, int m, const ItemWeights &w)
     case APPLY_SPELL_LEVEL: return w.slevel * m * w.spellFactor;
     case APPLY_MOVE:        return w.move * m;
     case APPLY_BEATS:       return w.beats * (-m);    // shorter skill lag = better
+    case APPLY_MANA_COST:   return w.manaCost * (-m); // cheaper spells = better
     case APPLY_LEVEL:       return w.level * m;       // unscoped; scoped is a fit value
     }
     return 0;

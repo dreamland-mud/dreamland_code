@@ -316,6 +316,9 @@ public:
     // Bonus to wait state beats, in %%.
     int mod_beats;
 
+    // Bonus to the mana cost of spells and prayers, in %%.
+    int mod_mana_cost;
+
     // stats 
     XML_VARIABLE XMLEnumerationArray perm_stat;
     XML_VARIABLE XMLEnumerationArray mod_stat;

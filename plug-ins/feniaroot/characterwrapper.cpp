@@ -1551,6 +1551,12 @@ NMI_GET( CharacterWrapper, mod_beats, "на сколько процентов у
     return target->mod_beats;
 }
 
+NMI_GET( CharacterWrapper, mod_mana_cost, "на сколько процентов дороже или дешевле (минус) заклинания и молитвы, без учета предела" )
+{
+    checkTarget( );
+    return target->mod_mana_cost;
+}
+
 #define DEF_STAT(x, stat, help) \
 NMI_GET( CharacterWrapper, cur_##x, "текущий параметр: " help ) \
 { \
@@ -4859,13 +4865,14 @@ static double ga_svsPoints( Character *target, const GAWeights &w, int delta, in
     return w.savesPerPct * (after - before) / 10.0;   // permille -> percent
 }
 
-// The char's own mod_beats outside one wear slot, same rules as ga_svsOutside: no
-// temporary affects (haste, fervor come and go), no worn gear in that slot.
-static int ga_beatsOutside( Character *target, int slot )
+// The char's own sum of a capped percent apply (skill lag, mana cost) outside one wear
+// slot, same rules as ga_svsOutside: no temporary affects (haste, fervor come and go),
+// no worn gear in that slot.
+static int ga_cappedOutside( Character *target, int location, int slot )
 {
-    int b = target->mod_beats;
+    int b = location == APPLY_MANA_COST ? target->mod_mana_cost : target->mod_beats;
     for (auto &paf: target->affected)
-        if (paf->duration >= 0 && paf->location == APPLY_BEATS)
+        if (paf->duration >= 0 && paf->location == location)
             b -= paf->modifier;
     if (slot < 0)
         return b;
@@ -4877,27 +4884,29 @@ static int ga_beatsOutside( Character *target, int slot )
         if (ws != slot)
             continue;
         for (auto &paf: wo->pIndexData->affected)
-            if (paf->location == APPLY_BEATS)
+            if (paf->location == location)
                 b -= paf->modifier;
         for (auto &paf: wo->affected)
-            if (paf->location == APPLY_BEATS)
+            if (paf->location == location)
                 b -= paf->modifier;
     }
     return b;
 }
 
-// Points of an item's summed skill lag modifier. Lag is floored at SKILL_BEATS_FLOOR
+// Points of an item's summed skill lag or mana cost modifier. Both are floored
 // (math_utils.h), so only the part that moves the char's effective modifier from its
-// base outside the slot counts: lag gear past the floor scores 0. No char: par price.
-static double ga_beatsPoints( Character *target, const GAWeights &w, int delta, int slot )
+// base outside the slot counts: gear past the floor scores 0. No char: par price.
+static double ga_cappedPoints( Character *target, const GAWeights &w, int location, int delta, int slot )
 {
     if (delta == 0)
         return 0;
     if (target == 0)
-        return item_apply_points( APPLY_BEATS, delta, w );
-    int base = ga_beatsOutside( target, slot );
-    return item_apply_points( APPLY_BEATS,
-                              skill_beats_mod( base + delta ) - skill_beats_mod( base ), w );
+        return item_apply_points( location, delta, w );
+    int base = ga_cappedOutside( target, location, slot );
+    int moved = location == APPLY_MANA_COST
+        ? mana_cost_mod( base + delta ) - mana_cost_mod( base )
+        : skill_beats_mod( base + delta ) - skill_beats_mod( base );
+    return item_apply_points( location, moved, w );
 }
 
 static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index_data *pProto,
@@ -4905,12 +4914,12 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
 
 // svsDelta: when given, the saves applies are summed there instead of priced one by one,
 // so the caller prices the item's whole svs at once on the saves curve (ga_svsPoints).
-// beatsDelta: the same for skill lag (ga_beatsPoints).
+// beatsDelta, costDelta: the same for skill lag and mana cost (ga_cappedPoints).
 // drMult: the strike clause's multiplier on damroll (ga_itemStrike).
 static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int statDelta[6],
                             Character *target, bool worn, int itemLevel = -1,
                             const GAGrantCtx *grants = 0, int *svsDelta = 0,
-                            int *beatsDelta = 0, double drMult = 1.0 )
+                            int *beatsDelta = 0, int *costDelta = 0, double drMult = 1.0 )
 {
     int m = af.modifier;
     int noted = m;   // raw amount filed with the term; a skill boost files the headroom it uses
@@ -4966,6 +4975,12 @@ static void ga_accumAffect( const Affect &af, const GAWeights &w, double &s, int
     case APPLY_BEATS:
         if (beatsDelta != 0)
             *beatsDelta += m;
+        else
+            s += item_apply_points( af.location, m, w );
+        break;
+    case APPLY_MANA_COST:
+        if (costDelta != 0)
+            *costDelta += m;
         else
             s += item_apply_points( af.location, m, w );
         break;
@@ -5213,13 +5228,13 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
     int itemLevel = inst != 0 ? inst->level : (pProto != 0 ? pProto->level : -1);
     GAGrantCtx grants{ target, pProto, inst };
     const GAGrantCtx *gp = (target != 0 && pProto != 0) ? &grants : 0;
-    int svsDelta = 0, beatsDelta = 0;
+    int svsDelta = 0, beatsDelta = 0, costDelta = 0;
     double strike = ga_itemStrike( target, w, itemType, pProto, inst );
     for (auto &paf: protoAff)
-        ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, strike );
+        ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, &costDelta, strike );
     if (instAff != 0)
         for (auto &paf: *instAff)
-            ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, strike );
+            ga_accumAffect( *paf, w, s, statDelta, target, worn, itemLevel, gp, &svsDelta, &beatsDelta, &costDelta, strike );
     int mySlot = -1;
     if (pProto != 0) {
         mySlot = pProto->wear_flags;
@@ -5231,8 +5246,13 @@ static double ga_scoreCore( Character *target, const GAWeights &w,
         s += pts;
     }
     if (beatsDelta != 0) {
-        double pts = ga_beatsPoints( target, w, beatsDelta, mySlot );
+        double pts = ga_cappedPoints( target, w, APPLY_BEATS, beatsDelta, mySlot );
         ga_note( "beats", pts, beatsDelta );
+        s += pts;
+    }
+    if (costDelta != 0) {
+        double pts = ga_cappedPoints( target, w, APPLY_MANA_COST, costDelta, mySlot );
+        ga_note( "mana_cost", pts, costDelta );
         s += pts;
     }
     for (int k = 0; k < 6; k++) {
@@ -6805,15 +6825,16 @@ static double ga_setValue( Character *target, SetBehavior *sb, const GAWeights &
     // char's level with the formula eqset applies (eqset uses the lowest
     // worn piece level instead, so a worn set can differ).
     int ref = sb->getRefLevel( );
-    int svsDelta = 0, beatsDelta = 0;
+    int svsDelta = 0, beatsDelta = 0, costDelta = 0;
     for (auto &sa: sb->affects) {
         Affect af;
         sa.fillScaled( af, target->getLevel( ), ref );
         // A set bonus is a chase reward (candidate), so it gets the redundancy check too.
-        ga_accumAffect( af, w, s, statDelta, target, false, -1, 0, &svsDelta, &beatsDelta, w.strikeMult );
+        ga_accumAffect( af, w, s, statDelta, target, false, -1, 0, &svsDelta, &beatsDelta, &costDelta, w.strikeMult );
     }
     s += ga_svsPoints( target, w, svsDelta, -1 );
-    s += ga_beatsPoints( target, w, beatsDelta, -1 );
+    s += ga_cappedPoints( target, w, APPLY_BEATS, beatsDelta, -1 );
+    s += ga_cappedPoints( target, w, APPLY_MANA_COST, costDelta, -1 );
     for (int k = 0; k < 6; k++) {
         if (statDelta[k] == 0 || (w.stat[k] == 0 && !(k == 3 && w.dexModel)))
             continue;

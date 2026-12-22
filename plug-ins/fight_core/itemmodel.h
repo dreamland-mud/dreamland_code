@@ -39,7 +39,7 @@ struct ItemWeights {
     bool   caster = false;     // the caster profile: every [melee, caster] table reads column 1
     ItemProfile profile = ITEM_PROFILE_MELEE;
     double acExotic = 0;       // share of incoming damage the exotic column answers
-    double ac = 0, slevel = 0, level = 0, skillLevel = 0, skillLevelSkill = 0, move = 0, beats = 0;
+    double ac = 0, slevel = 0, level = 0, skillLevel = 0, skillLevelSkill = 0, move = 0, beats = 0, manaCost = 0;
     double spellFactor = 1.0;  // slevel discount for a char with few/no spells (0..1)
     double learnSkill = 0, learnGroup = 0, learnAll = 0;   // APPLY_LEARNED %, by scope
     // Points per 1% save chance at valueLevel (item_value.json shared.saves_pts_per_pct),

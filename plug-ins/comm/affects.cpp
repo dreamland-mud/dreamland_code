@@ -227,6 +227,14 @@ DLString AffectOutput::format_affect_location( Affect *paf )
             /* do nothing */
             break;
 
+        // A percent of the lag or of the mana cost, not points.
+        case APPLY_BEATS:
+        case APPLY_MANA_COST:
+            buf << fmt( 0, _("изменяет {m%1$s{y на {m%2$d%%{y").getMessage( lang ).c_str( ),
+                           apply_flags.message( paf->location, '1', lang ).c_str( ),
+                           (int)paf->modifier );
+            break;
+
         // The weapon overrides read their modifier as a table index, not as a
         // bonus, so the default arm below would announce "changes weapon class
         // by 4". What they did is already visible on the weapon itself.
@@ -424,6 +432,7 @@ struct PermanentAffects {
         my_hgain = ch->heal_gain;
         my_mgain = ch->mana_gain;
         my_beats = ch->mod_beats;
+        my_mcost = ch->mod_mana_cost;
     }
 
     void printAll() const {
@@ -468,6 +477,14 @@ struct PermanentAffects {
             ch->pecho(_("Задержки от всех умений у тебя на {%s%d%%{x %s."),
                        my_beats > 0 ? "r" : "C",
                        abs(my_beats), (my_beats > 0 ? _("длиннее") : _("короче")).getMessage(Player::displayLang(ch)).c_str());
+
+        if (my_mcost < MANA_COST_FLOOR)
+            ch->pecho(_("Заклинания и молитвы стоят тебе на {C%d%%{x меньше маны (это предел, без него было бы %d%%)."),
+                       -MANA_COST_FLOOR, -my_mcost);
+        else if (my_mcost != 0)
+            ch->pecho(_("Заклинания и молитвы стоят тебе на {%s%d%%{x %s маны."),
+                       my_mcost > 0 ? "r" : "C",
+                       abs(my_mcost), (my_mcost > 0 ? _("больше") : _("меньше")).getMessage(Player::displayLang(ch)).c_str());
     }
 
     // A raw bit already shown as its own affect row leaves the summary line.
@@ -486,7 +503,7 @@ struct PermanentAffects {
             return true;
         if (viewer != ch)
             return false;
-        return my_hgain != 0 || my_mgain != 0 || my_beats != 0
+        return my_hgain != 0 || my_mgain != 0 || my_beats != 0 || my_mcost != 0
             || (ch->getProfession()->getFlags().isSet(PROF_DIVINE) && ch->getReligion() == god_none);
     }
 
@@ -516,6 +533,7 @@ private:
     int my_hgain;
     int my_mgain;   
     int my_beats;
+    int my_mcost;
 };
 
 CMDRUNP( affects )

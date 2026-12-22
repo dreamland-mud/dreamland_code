@@ -298,6 +298,7 @@ void affect_modify( Character *ch, Affect *paf, bool fAdd )
     case APPLY_MANA_GAIN:     ch->mana_gain             += mod; break;
     case APPLY_HEAL_GAIN:     ch->heal_gain             += mod; break;
     case APPLY_BEATS:         ch->mod_beats += mod; break;
+    case APPLY_MANA_COST:     ch->mod_mana_cost += mod; break;
 
     // These four change the weapon they sit on, not the person holding it, and
     // they are folded in at read time by get_weapon_class() and friends. They
