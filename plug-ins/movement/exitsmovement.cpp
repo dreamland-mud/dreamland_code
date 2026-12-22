@@ -162,6 +162,12 @@ void ExitsMovement::randomizeExits( )
         pexit = NULL;
     else
         peexit = NULL;
+
+    // The checks that follow judge the exit actually taken.
+    if (pexit)
+        exit_info = pexit->exit_info;
+    else if (peexit)
+        exit_info = peexit->exit_info;
 }
 
 
