@@ -186,7 +186,9 @@ struct DistanceComplete
 
     inline bool operator () (const MyNodesEntry *const head, bool last)
     {
-        distances[head->node] = head->generation;
+        // The start room is not marked, so the traverse meets it again from its
+        // neighbours: the first visit is the nearest one, keep that.
+        distances.emplace(head->node, head->generation);
         return false;
     }
 
