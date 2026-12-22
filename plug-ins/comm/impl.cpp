@@ -42,6 +42,7 @@ extern "C"
 
                 Plugin::registerPlugin<SpeedWalkUpdateTask>( ppl );
                 Plugin::registerPlugin<SandboxReaper>( ppl );
+                Plugin::registerPlugin<SandboxReloadListener>( ppl );
                 Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeSpeedWalk> >( ppl );
 
                 Plugin::registerPlugin<COrder>( ppl );
