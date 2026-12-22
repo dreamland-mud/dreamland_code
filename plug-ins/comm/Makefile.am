@@ -93,6 +93,7 @@ plugin_INCLUDES = \
 -I$(top_srcdir)/plug-ins/communication \
 $(INCLUDES_FIGHT) \
 $(INCLUDES_SRC) \
+-I$(top_srcdir)/plug-ins/traverse \
 -I$(top_srcdir)/plug-ins/ed \
 -I$(top_srcdir)/plug-ins/servlets \
 -I$(top_srcdir)/plug-ins/ed/lib \
@@ -100,6 +101,7 @@ $(INCLUDES_SRC) \
 
 libcomm_la_LIBADD = \
 $(LIBADD_FIGHT) \
+../traverse/libtraverse.la \
 ../ed/lib/libed.la \
 ../ed/libcoreed.la \
 ../servlets/libservlets.la \
