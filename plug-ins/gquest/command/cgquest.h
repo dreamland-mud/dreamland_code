@@ -30,6 +30,7 @@ private:
         void doInfo( PCharacter * );
         void doProgress( PCharacter * );
         void doNoExp( PCharacter *, DLString& );
+        void doOptOut( PCharacter *, bool );
         void doVictory( PCharacter * );
         void doStat( PCharacter * );
         void doSet( PCharacter *, DLString& );

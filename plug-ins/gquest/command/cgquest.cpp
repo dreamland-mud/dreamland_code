@@ -11,6 +11,8 @@
 #include "globalquest.h"
 #include "gqchannel.h"
 #include "xmlattributeglobalquest.h"
+#include "commonattributes.h"
+#include "arg_utils.h"
 
 #include "feniamanager.h"
 #include "wrappermanagerbase.h"
@@ -51,6 +53,10 @@ COMMAND(CGQuest, "gquest")
         doProgress( pch );
     else if (arg_is(cmd, "noexp"))
         doNoExp( pch, arguments );
+    else if (arg_is_switch_on( cmd ))
+        doOptOut( pch, false );
+    else if (arg_is_switch_off( cmd ))
+        doOptOut( pch, true );
     else if (arg_is(cmd, "victory"))
         doVictory( pch );
     else if (arg_is(cmd, "stat"))
@@ -224,6 +230,22 @@ void CGQuest::doNoExp( PCharacter *ch, DLString& arguments )
     } else {
         ch->pecho(_("Ты будешь получать опыт как награду за глобальные квесты."));
     }
+}
+
+/* The "nogq" attribute: read by GQChannel (broadcasts) and
+ * GlobalQuestInfo::canHear (login notice, participant count), and by
+ * .tmp.gqframe on the Fenia side. */
+void CGQuest::doOptOut( PCharacter *ch, bool fOut )
+{
+    if (fOut) {
+        ch->getAttributes( ).getAttr<XMLEmptyAttribute>( "nogq" );
+        ch->pecho(_("Объявления глобальных квестов отключены, и при запуске квестов тебя не считают участником. Вернуть: {y{hcгквест включить{x."));
+    } else {
+        ch->getAttributes( ).eraseAttribute( "nogq" );
+        ch->pecho(_("Ты снова видишь объявления глобальных квестов и считаешься их участником."));
+    }
+
+    PCharacterManager::saveMemory( ch );
 }
 
 void CGQuest::doVictory( PCharacter *ch )
@@ -610,7 +632,9 @@ void CGQuest::usage( PCharacter *ch )
         << fmt( ch, _("{Wгквест стат        {w - показать статистику побед") ) << endl
         << fmt( ch, _("{Wгквест победы      {w - показать твои победы") ) << endl
         << fmt( ch, _("{Wгквест безопыта да {w - не получать опыт в награду") ) << endl
-        << fmt( ch, _("{Wгквест безопыта нет{w - получать опыт в награду") ) << endl;
+        << fmt( ch, _("{Wгквест безопыта нет{w - получать опыт в награду") ) << endl
+        << fmt( ch, _("{Wгквест выключить   {w - не видеть объявлений и не считаться участником") ) << endl
+        << fmt( ch, _("{Wгквест включить    {w - снова видеть объявления и участвовать") ) << endl;
 
     if (!ch->is_immortal( )) {
         ch->send_to( buf );
