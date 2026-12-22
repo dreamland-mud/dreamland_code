@@ -60,6 +60,8 @@ void stop_fighting( Character *ch, bool fBoth )
             bool wasFighting = fch->fighting != 0;
 
             fch->fighting    = 0;
+            if (wasFighting)
+                fch->fight_end = dreamland->getCurrentTime( );
             // A follower (charmie, pet) stays on its feet for its master; only
             // free mobs fall back to their area default, which can be sleeping.
             fch->position    = fch->is_npc() && !fch->master ? fch->getNPC()->default_pos : POS_STANDING;
@@ -185,6 +187,12 @@ void sound_pk_attacked( Character *ch, Character *victim )
     }
 }
 
+void stamp_fight_start( Character *ch )
+{
+    if (dreamland->getCurrentTime( ) - ch->fight_end >= FIGHT_DELAY_TIME)
+        ch->fight_start = dreamland->getCurrentTime( );
+}
+
 /*
  * Start fights, configuring ch to attack victim and adjusting positions.
  */
@@ -210,6 +218,7 @@ void set_fighting( Character *ch, Character *victim, bool standUp )
     if (ch->in_room == victim->in_room)
     {
         ch->fighting = victim;
+        stamp_fight_start( ch );
         sound_fight_start( ch );
 
         if (standUp)

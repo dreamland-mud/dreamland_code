@@ -18,6 +18,11 @@ void stop_fighting_death( Character *victim );
  */
 void set_fighting( Character *ch, Character *victim, bool standUp = true );
 
+/** ch->fighting was just set: a break of FIGHT_DELAY_TIME or longer makes it a
+ *  new fight (Character::fight_start).
+ */
+void stamp_fight_start( Character *ch );
+
 /** On your feet and fighting: also releases the furniture you were resting on. */
 void stand_up_to_fight( Character *ch );
 

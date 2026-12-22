@@ -20,6 +20,7 @@
 #include "clanreference.h"
 
 #include "fight.h"
+#include "fight_position.h"
 #include "subclass.h"
 #include "weaponcalculator.h"
 #include "itemflags.h"
@@ -243,10 +244,14 @@ void WeaponOneHit::damApplyCounter( )
         oldact(_("$C1 возвращает удар $c2 обратно!"),ch,0,victim,TO_NOTVICT);
 
         // set fighting state
-        if (ch->fighting == NULL)
+        if (ch->fighting == NULL) {
             ch->fighting = victim ;
-        if (victim->fighting == NULL)
+            stamp_fight_start( ch );
+        }
+        if (victim->fighting == NULL) {
             victim->fighting = ch ;
+            stamp_fight_start( victim );
+        }
 
         dam *= 2;
         killer = victim;
