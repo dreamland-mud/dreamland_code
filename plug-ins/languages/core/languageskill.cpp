@@ -11,6 +11,7 @@
 #include "core/behavior/behavior_utils.h"
 #include "pcharacter.h"
 #include "pcrace.h"
+#include "stringlist.h"
 
 #include "player_utils.h"
 #include "math_utils.h"
@@ -166,9 +167,7 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
 {
     Races::const_iterator r;
     Classes::const_iterator c;
-    WordList perfect, unperfect;
-    WordList::const_iterator n;
-    DLString userName;
+    StringList perfect, unperfect;
 
     buf << "{" << SKILL_HEADER_BG << l(ch, "Язык ") << print_names_for(this, ch)
         << ".{x" << endl
@@ -180,10 +179,12 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
         if (!race || !race->isPC( ))
             continue;
             
-        if (r->second.maximum == SKILL_NATIVE) 
-            perfect.push_back( russian_case( race->getPC( )->getMltName( ), '1' ) );
-        else 
-            unperfect.push_back( russian_case( race->getPC( )->getMltName( ), '3' ) );
+        DLString raceName = Player::raceMltName( race, ch, '1' );
+
+        if (r->second.maximum == SKILL_NATIVE)
+            perfect.push_back( raceName );
+        else
+            unperfect.push_back( raceName );
     }
 
     for (c = classes.begin( ); c != classes.end( ); c++) {
@@ -191,41 +192,21 @@ void Language::show( PCharacter *ch, std::ostream & buf ) const
         if (!prof)
             continue;
 
+        DLString profName = prof->getNameFor( ch, Grammar::Case('1') );
+
         if (c->second.maximum == SKILL_NATIVE)
-            perfect.push_back( prof->getMltName( ).ruscase('1') );
-        else 
-            unperfect.push_back( prof->getMltName( ).ruscase('3') );
-    }
-    
-    if (!perfect.empty( )) {
-        buf << SKILL_INFO_PAD;
-        for (n = perfect.begin( ); n != perfect.end( ); ) {
-            userName = *n;
-
-            if (n == perfect.begin( ))
-                userName.upperFirstCharacter( );
-
-            buf << "{W" << userName  << "{x";
-
-            if (++n != perfect.end( ))
-                buf << ", ";
-        }
-             
-        buf << l(ch, " могут овладеть этим языком в совершенстве.") << endl;
+            perfect.push_back( profName );
+        else
+            unperfect.push_back( profName );
     }
 
-    if (!unperfect.empty( )) {
-        buf << SKILL_INFO_PAD << l(ch, "Неполные знания доступны ");
-        
-        for (n = unperfect.begin( ); n != unperfect.end( ); ) {
-            buf << "{W" << *n << "{x";
+    if (!perfect.empty( ))
+        buf << SKILL_INFO_PAD << l(ch, "В совершенстве") << ": {W"
+            << perfect.join( "{x, {W" ) << "{x." << endl;
 
-            if (++n != unperfect.end( ))
-                buf << ", ";
-        }
-        
-        buf << "." << endl;
-    }
+    if (!unperfect.empty( ))
+        buf << SKILL_INFO_PAD << l(ch, "Неполные знания") << ": {W"
+            << unperfect.join( "{x, {W" ) << "{x." << endl;
 
     if (visible( ch )) {
         int learned = getLearned( ch );
