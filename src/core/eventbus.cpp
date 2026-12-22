@@ -53,3 +53,8 @@ ShutdownEvent::~ShutdownEvent()
 {
 
 }
+
+PluginReloadEvent::~PluginReloadEvent()
+{
+
+}

@@ -457,3 +457,26 @@ void SandboxReaper::destruction( )
     }
     SchedulerTaskRoundPlugin::destruction();
 }
+
+void SandboxReloadListener::initialization( )
+{
+    eventBus->subscribe( typeid( PluginReloadEvent ), Pointer( this ) );
+}
+
+void SandboxReloadListener::destruction( )
+{
+    eventBus->unsubscribe( typeid( PluginReloadEvent ), Pointer( this ) );
+}
+
+void SandboxReloadListener::handleEvent( const type_index &eventType, const Event &event ) const
+{
+    if (eventType != typeid( PluginReloadEvent ) || !session)
+        return;
+
+    LogStream::sendNotice() << "api/sandbox: session stopped before a plugin reload" << endl;
+    try {
+        sandbox_stop();
+    } catch (const std::exception &e) {
+        LogStream::sendError() << "api/sandbox: stop before reload: " << e.what() << endl;
+    }
+}

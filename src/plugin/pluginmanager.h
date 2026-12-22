@@ -42,6 +42,7 @@ public:
     void setReloadOneRequest( const DLString &, int w = 0);
     void setReloadManyRequest( const std::list<DLString> &names );
     void checkReloadRequest( );
+    bool hasReloadRequest( ) const;
 
     bool isAvailable( const DLString& ) const;
 
