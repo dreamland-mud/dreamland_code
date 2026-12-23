@@ -128,6 +128,22 @@ static void drop_caster_skips(vector<DLString> &classes)
         classes = kept;
 }
 
+/** weapon_classes.json "home": the only profession that gets this class at full
+ *  odds. For anyone else it stays in the draw "away_chance" percent of the time
+ *  (bow: elves and half-elves know it from birth, so it kept winning ties). */
+static bool home_class_skips(const DLString &wclass, PCharacter *pch)
+{
+    if (!pch || !weapon_classes.isMember(wclass))
+        return false;
+
+    const Json::Value &config = weapon_classes[wclass];
+    DLString home = config.get("home", "").asString();
+    if (home.empty() || pch->getProfession()->getName() == home)
+        return false;
+
+    return number_percent() > config.get("away_chance", 100).asInt();
+}
+
 DLString best_weapon_class(PCharacter *pch)
 {
     if (!pch)
@@ -149,6 +165,9 @@ DLString best_weapon_class(PCharacter *pch)
         // those are unavailable by definition, so the filter above drops it.)
         int percent = skill->getEffective(pch);
         if (percent < 1 || percent < bestPercent)
+            continue;
+
+        if (home_class_skips(name, pch))
             continue;
 
         if (percent > bestPercent) {
@@ -221,6 +240,14 @@ WeaponGenerator & WeaponGenerator::randomWeaponClass()
         drop_caster_skips(classes);
         allClasses.assign(classes.begin(), classes.end());
     }
+
+    // Never down to nothing: a lone bow is still a drop.
+    Json::Value::Members atHome;
+    for (auto const &c: allClasses)
+        if (!home_class_skips(c, pch))
+            atHome.push_back(c);
+    if (!atHome.empty())
+        allClasses = atHome;
 
     if (allClasses.empty())
         return *this;

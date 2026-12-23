@@ -3,6 +3,7 @@
  * ruffina, 2003
  */
 
+#include <map>
 #include <sstream>
 
 #include "json/json.h"
@@ -10,6 +11,7 @@
 #include "grammar_entities_impl.h"
 #include "pcharacter.h"
 #include "pcharactermanager.h"
+#include "accountmanager.h"
 #include "object.h"
 #include "pcrace.h"
 #include "string_utils.h"
@@ -91,30 +93,55 @@ list<PCharacter *> who_find_online(PCharacter *looker)
     return result;
 }
 
-/** Get a list of offline players that are online/idle in Discord. */
+/** Get a list of offline players that are online/idle in Discord: one row per
+ *  account, its main character (most hours over all lives). An alt in the world
+ *  changes nothing here, or the row coming and going would give the alt away. */
 list<PCMemoryInterface *> who_find_offline(PCharacter *looker)
 {
     list<PCMemoryInterface *> result;
+    map<DLString, pair<int, PCMemoryInterface *> > mains;
 
     for (const auto &kv: PCharacterManager::getPCM()) {
         PCMemoryInterface *pcm = kv.second;
         Json::Value discord;
-        PCharacter *pch = pcm->getPlayer();
-        
-        // Consider link dead, non-switched people as offline.
-        if (pch && (pch->desc || pch->switchedTo))
-            continue;
 
         if (pcm->getAttributes().isAvailable("nowho"))
             continue;
 
-        if (get_json_attribute(pcm, "discord", discord) && !discord["id"].asString().empty()) {
-            DLString status = discord["status"].asString();
-            if (status != "offline") {
-                result.push_back(pcm);
-            }
-        }
+        if (!get_json_attribute(pcm, "discord", discord) || discord["id"].asString().empty())
+            continue;
+
+        // A character without an account goes by the Discord user.
+        DLString key = AccountManager::accountOf(pcm->getName());
+        if (key.empty())
+            key = "discord:" + discord["id"].asString();
+
+        int hours = pc_total_hours(pcm);
+        auto m = mains.find(key);
+        if (m == mains.end())
+            mains[key] = make_pair(hours, pcm);
+        else if (hours > m->second.first)
+            m->second = make_pair(hours, pcm);
     }
+
+    for (const auto &m: mains) {
+        PCMemoryInterface *pcm = m.second.second;
+        PCharacter *pch = pcm->getPlayer();
+        Json::Value discord;
+
+        // Consider link dead, non-switched people as offline.
+        if (pch && (pch->desc || pch->switchedTo))
+            continue;
+
+        get_json_attribute(pcm, "discord", discord);
+        if (discord["status"].asString() != "offline")
+            result.push_back(pcm);
+    }
+
+    // The map runs in account id order: list them by name.
+    result.sort([](PCMemoryInterface *a, PCMemoryInterface *b) {
+        return a->getName() < b->getName();
+    });
 
     return result;
 }

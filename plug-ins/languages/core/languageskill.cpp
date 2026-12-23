@@ -14,6 +14,8 @@
 #include "stringlist.h"
 
 #include "player_utils.h"
+#include "player_exp.h"
+#include "skillreference.h"
 #include "math_utils.h"
 #include "poliglot.h"
 #include "act.h"
@@ -26,6 +28,7 @@ const int Language::SKILL_NATIVE = 100;
 
 GROUP(ancient_languages);
 BONUS(learning);
+GSN(learning);
 static GlobalBitvector langGroups(skillGroupManager, group_ancient_languages);
 
 GlobalBitvector & Language::getGroups( ) 
@@ -258,6 +261,17 @@ void Language::improve( Character *ch, bool, Character *victim, int, int ) const
 
     data.learned++;
     ch->pecho( _("Ты совершенствуешь свои познания в %^N6."), getNamePad(Player::lang(ch)).c_str() );
+
+    // The same experience as BasicSkill::improve gives a skill of rating 1.
+    int xp = 2;
+
+    if (pch->isAffected( gsn_learning ))
+        xp += data.learned / 4;
+
+    if (data.learned >= maximum)
+        xp += 98;
+
+    Player::gainExp( pch, xp );
 }
 
 AffectHandler::Pointer Language::getAffect( ) 

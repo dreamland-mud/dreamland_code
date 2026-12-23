@@ -171,6 +171,7 @@ bool weapon_class_exists(const DLString &name);
 
 /** Weapon class the player has trained highest among those available to them.
  *  Ties break at random; a caster's tie leaves out caster_skip classes (staff).
+ *  A class with a "home" profession (bow) mostly skips everybody else.
  *  Empty when there is no player or nothing qualifies -- which is the same
  *  "roll one yourself" sentinel that weaponClass() already treats as a no-op.
  */
