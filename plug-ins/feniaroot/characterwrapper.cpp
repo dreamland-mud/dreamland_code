@@ -6427,7 +6427,7 @@ static double ga_circleMult( int eff )
 
 static double ga_circleHit( )
 {
-    return ga_circleRule( "hit_pct", 90 ) / 100.0;
+    return ga_circleRule( "hit_pct", 70 ) / 100.0;
 }
 
 // The strike multiplier of one weapon (pProto/inst; a non-weapon is judged by primary):
@@ -6509,7 +6509,7 @@ static void ga_strikeSetup( Character *target, GAWeights &w )
         // A subclass skill keeps its divisor with the subclass (fencer lunge.dam_div).
         if (rules.isObject( ) && rules[name].isObject( ) && rules[name]["dam_div"].isNumeric( ))
             div = rules[name]["dam_div"].asInt( );
-        bool byPct = e["dam_pct"].isNumeric( );
+        bool byPct = name == "circle" && e["dam_pct"].isNumeric( );
         if (div <= 0 && !byPct)
             continue;
         int slevel = skill_level( *sk, target );
