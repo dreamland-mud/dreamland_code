@@ -349,8 +349,13 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2,
     // keeps its own roll as the fallback. The gsn_garble curse forces a garble
     // regardless and is deliberately not Fenia's call. The garble *output* is already
     // Fenia (runFeniaHook onEcho, below).
+    // A phrase run() has found goes by its key, so the handler can tell a phrase
+    // that never garbles from the rest.
     bool checkHandled = false;
-    bool garbled = language_fenia_check( ch, language->getName( ), arg1, "garble", chance, checkHandled );
+    DLString checkWord = arg1;
+    if (located && !located->effect.empty( ))
+        checkWord = located->effect.getValue( );
+    bool garbled = language_fenia_check( ch, language->getName( ), checkWord, "garble", chance, checkHandled );
     if (!checkHandled)
         garbled = number_percent( ) > chance;
     if (ch->isAffected( gsn_garble ))
@@ -483,6 +488,14 @@ void LanguageCommand::doUtter( PCharacter *ch, DLString &arg1, DLString &arg2,
                 (obj ? obj->getShortDescr( '4', LANG_DEFAULT ).c_str( ) :
                        !victim || victim == ch ? "себя" : 
                                                  victim->getNameP( '4' ).c_str( ) ));
+    }
+
+    // A lexicon phrase may cost no wait: Fenia says so by its key (.tmp.language.onCheck,
+    // kind "nolag"). The wait is set after the effect, so a handler can't lift it itself.
+    if (language->hasLexicon( )) {
+        bool lagHandled = false;
+        if (language_fenia_check( ch, language->getName( ), word.effect.getValue( ), "nolag", chance, lagHandled ))
+            return;
     }
 
     ch->setWait( language->getBeats(ch) );
