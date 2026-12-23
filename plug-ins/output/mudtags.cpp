@@ -310,6 +310,7 @@ struct VisibilityTags {
     void run( ostringstream & );
     void setWeb( bool );
     void setKeepLang( bool );
+    void setLinkColor( bool );
 
 protected:
     void reset( );
@@ -389,6 +390,12 @@ protected:
     const char *my_hyper_tag;
     int my_elang;
 
+    // Paint {hc command links dark yellow. Set only when a colour pass follows, so
+    // that no colour codes end up in stored text (see mudtags_strip_web).
+    bool link_color;
+    // The open link has pushed the outer colour and must restore it when it closes.
+    bool link_painted;
+
     void html_escape( ostringstream &buf );
     bool need_escape( );
     
@@ -403,6 +410,7 @@ VisibilityTags::VisibilityTags( const char *text, Character *ch )
     this->text = text;
     this->ch = ch;
     this->keep_lang = false;
+    this->link_color = false;
 
     // Per-category inline language tags (commands/skills/names/exits) follow the
     // viewer's single display language ('config lang'). EN takes the English tag
@@ -482,6 +490,11 @@ void VisibilityTags::setKeepLang(bool keep)
     keep_lang = keep;
 }
 
+void VisibilityTags::setLinkColor(bool color)
+{
+    link_color = color;
+}
+
 void VisibilityTags::setWeb(bool web)
 {
     my_web = web;
@@ -505,6 +518,7 @@ void VisibilityTags::reset( )
     invert_align = false;
     st_invis = INVIS_NONE;
     my_hyper_tag = 0;
+    link_painted = false;
     st_sky = SKY_NONE;
     invert_sky = false;
     st_season = SEASON_NONE;
@@ -750,6 +764,12 @@ void VisibilityTags::hyper_tag_start( ostringstream &out )
     case 'c':
         my_hyper_tag = "hc";
         cmd = collect_quoted(p);
+        // Before the web tag, so the markup is the same as for an explicit {y{hc.
+        // A colour set inside the label still wins.
+        if (link_color && !link_painted) {
+            out << "{1{y";
+            link_painted = true;
+        }
         break;
 
     case 'l': 
@@ -793,6 +813,13 @@ void VisibilityTags::hyper_tag_end( ostringstream &out )
             out << "\036" << "</" << my_hyper_tag << ">" << "\037";
         
         my_hyper_tag = 0;
+    }
+
+    // Pop on every close, {x included: {x keeps the colour stack, so a leftover
+    // push would be taken by the author's own {2 in {1{y{hc...{x{2.
+    if (link_painted) {
+        out << "{2";
+        link_painted = false;
     }
 }
 
@@ -1040,6 +1067,8 @@ void mudtags_convert( const char *text, ostringstream &out, int flags, Character
             vtags.setWeb(false);
         if (IS_SET(flags, TAGS_KEEP_LANG))
             vtags.setKeepLang(true);
+        if (IS_SET(flags, TAGS_CONVERT_COLOR))
+            vtags.setLinkColor(true);
 
         vtags.run(vbuf);
         result = vbuf.str();
