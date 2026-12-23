@@ -1304,27 +1304,9 @@ static void show_people_to_char( Character *list, Character *ch, bool fShowMount
         }
     }
 
-    // Per-language plural: the RU/UA endings injected via %s (GET_COUNT) don't map
-    // onto EN, so branch on the viewer's language instead of a shared catalog entry.
-    if (life_count && CAN_DETECT(ch, DETECT_LIFE)) {
-        switch (Player::lang(ch)) {
-        case LANG_EN:
-            ch->pecho( "You sense the presence of %d life form%s in the room.",
-                        life_count, life_count == 1 ? "" : "s" );
-            break;
-        case LANG_UA:
-            ch->pecho( "Ти відчуваєш присутність %d життєв%s форм%s у кімнаті.",
-                        life_count,
-                        GET_COUNT(life_count, "ої", "их", "их"),
-                        GET_COUNT(life_count, "и", "", "") );
-            break;
-        default:
-            ch->pecho( "Ты чувствуешь присутствие %d жизненн%s форм%s в комнате.",
-                        life_count,
-                        GET_COUNT(life_count, "ой", "ых", "ых"),
-                        GET_COUNT(life_count, "ы", "", "") );
-        }
-    }
+    // onSenseLife (dreamland_fenia global/onSenseLife) words the line.
+    if (life_count && CAN_DETECT(ch, DETECT_LIFE))
+        gprog( "onSenseLife", "CRi", ch, list->in_room, life_count );
 }
 
 
