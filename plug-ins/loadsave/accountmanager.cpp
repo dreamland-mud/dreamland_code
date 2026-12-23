@@ -496,6 +496,8 @@ bool AccountManager::detachChar(const DLString &charName)
         return false;
 
     DLString from = accountOf(pc->getName());
+    if (!from.empty())
+        stripMessengersFromChar(pc, get(from));
     pc->getAttributes().eraseAttribute("account");
     PCharacterManager::saveMemory(pc);
 
@@ -975,6 +977,36 @@ void AccountManager::applyMessengersToChar(PCMemoryInterface *pc, const Json::Va
 
     if (!telegramId.empty())
         pc->getAttributes().getAttr<XMLStringAttribute>("telegram")->setValue(telegramId);
+}
+
+// The reverse, for a character leaving the account: the account's own discord/telegram
+// ids go, an id that is not the account's stays. Without this the character keeps
+// showing in 'who' as a Discord listener with no account. No save here.
+void AccountManager::stripMessengersFromChar(PCMemoryInterface *pc, const Json::Value &account)
+{
+    if (pc == 0 || !account.isObject())
+        return;
+
+    XMLAttributes &attrs = pc->getAttributes();
+    const Json::Value &identities = account["identities"];
+    for (Json::Value::const_iterator i = identities.begin(); i != identities.end(); ++i) {
+        if (!(*i).isObject())
+            continue;
+        DLString type = (*i)["type"].asString();
+        DLString value = (*i)["value"].asString();
+        if (value.empty())
+            continue;
+
+        if (type == "discord") {
+            Json::Value d;
+            if (get_json_attribute(pc, "discord", d) && d.isObject() && d["id"].asString() == value)
+                attrs.eraseAttribute("discord");
+        } else if (type == "telegram") {
+            XMLStringAttribute::Pointer t = attrs.findAttr<XMLStringAttribute>("telegram");
+            if (t && t->getValue() == value)
+                attrs.eraseAttribute("telegram");
+        }
+    }
 }
 
 void AccountManager::mirrorMessengersToAccountChars(const DLString &id)

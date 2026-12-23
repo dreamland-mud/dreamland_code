@@ -105,6 +105,9 @@ list<PCMemoryInterface *> who_find_offline(PCharacter *looker)
         if (pch && (pch->desc || pch->switchedTo))
             continue;
 
+        if (pcm->getAttributes().isAvailable("nowho"))
+            continue;
+
         if (get_json_attribute(pcm, "discord", discord) && !discord["id"].asString().empty()) {
             DLString status = discord["status"].asString();
             if (status != "offline") {

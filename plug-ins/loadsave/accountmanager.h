@@ -223,6 +223,10 @@ private:
     // attributes (the bridge/who-list read those, online and offline). Preserves a live
     // discord status. Does not persist -- the caller saves.
     static void applyMessengersToChar(PCMemoryInterface *pc, const Json::Value &account);
+
+    // Remove the account's messenger ids from a character leaving it. No save.
+    static void stripMessengersFromChar(PCMemoryInterface *pc, const Json::Value &account);
+
     // Re-mirror the account's messenger identities onto every member character and
     // persist each -- so a just-set/moved identity reaches offline pfiles too.
     static void mirrorMessengersToAccountChars(const DLString &id);

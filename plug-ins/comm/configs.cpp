@@ -928,12 +928,23 @@ SERVLET_HANDLE(cmd_update_one, "/update/one")
         return;
     }
 
-    discord["username"] = discordUsername;
-    discord["status"] = discordStatus;
+    // One id sits on every character of an account: update them all, or the rest
+    // keep a stale status in 'who' until the bot's next /update/all.
+    DLString myId = params["args"]["id"].asString();
+    for (PCMemoryInterface *pcm: find_players_by_json_attribute(botType, "id", myId)) {
+        Json::Value mine;
+        if (!get_json_attribute(pcm, botType, mine))
+            continue;
 
-    set_json_attribute(player, botType, discord);
-    PCharacterManager::saveMemory(player);
-    LogStream::sendNotice() << "Discord: update " << player->getName() << " status to " << discord["status"] << endl;    
+        if (mine["username"].asString() == discordUsername && mine["status"].asString() == discordStatus)
+            continue;
+
+        mine["username"] = discordUsername;
+        mine["status"] = discordStatus;
+        set_json_attribute(pcm, botType, mine);
+        PCharacterManager::saveMemory(pcm);
+        LogStream::sendNotice() << "Discord: update " << pcm->getName() << " status to " << mine["status"] << endl;
+    }
 
     servlet_response_200(response, "Success");
 
