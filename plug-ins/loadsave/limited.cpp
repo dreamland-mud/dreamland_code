@@ -227,6 +227,12 @@ bool limit_purge( Object *obj )
 
     // If this item was already expired during boot time, its count was not increased.
     bool fCount = limit_is_counted( obj->timestamp );
+
+    // Socketed gems outlive their setting, same as in obj_update: Fenia hands
+    // them to wherever the item was (global/onObjDecay/stones).
+    if (!obj->getProperty("stones").empty())
+        gprog("onObjDecay", "O", obj);
+
     LogStream::sendNotice( ) << "Limited item " << obj->pIndexData->vnum 
         << " (" << obj->getID( ) << ") extracted for " << where 
         << ", " << (fCount ? "count":"nocount") << endl;
