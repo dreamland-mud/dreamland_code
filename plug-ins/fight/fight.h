@@ -75,6 +75,10 @@ int second_weapon_chance_class(Profession *prof, int weaponClass);
 /* parameterized skill weapon hit (onehit_weapon.cpp) */
 void        skill_one_hit_nocatch( Character *ch, Character *victim, Skill *skill,
                                    int damDivisor, int thacCoeff, bool applyCounter, bool miss );
+/* The same hit for a skill that made its own to-hit roll: it always lands, and the
+ * weapon damage is scaled by damPct percent instead of the skill level. */
+void        skill_sure_hit_nocatch( Character *ch, Character *victim, Skill *skill,
+                                    int damPct, bool applyCounter );
 
 
 void yell_panic( Character *ch, Character *victim, const char *msgBlind , const char *msg, const char *label = 0 );
