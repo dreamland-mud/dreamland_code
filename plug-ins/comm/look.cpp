@@ -1306,7 +1306,10 @@ static void show_people_to_char( Character *list, Character *ch, bool fShowMount
 
     // Per-language plural: the RU/UA endings injected via %s (GET_COUNT) don't map
     // onto EN, so branch on the viewer's language instead of a shared catalog entry.
-    if (life_count && CAN_DETECT(ch, DETECT_LIFE)) {
+    // onSenseLife (dreamland_fenia global/onSenseLife) words the line for those
+    // who practiced the skill; everyone else gets the plain count below.
+    if (life_count && CAN_DETECT(ch, DETECT_LIFE)
+        && !gprog( "onSenseLife", "CR", ch, list->in_room )) {
         switch (Player::lang(ch)) {
         case LANG_EN:
             ch->pecho( "You sense the presence of %d life form%s in the room.",
