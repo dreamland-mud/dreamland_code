@@ -73,7 +73,8 @@ public:
     
     virtual void calcDamage( );
     /** The whole protection chain, armor last. Every damage path that protects
-     *  runs this, so a new protection cannot miss one of them. */
+     *  runs this, but for one: OneHit::protectBlow keeps a shorter copy for a
+     *  dagger that goes past shields. A new protection must be weighed there too. */
     void protectAll( );
     void protectMaterial( Object * );
     void protectSanctuary( );
