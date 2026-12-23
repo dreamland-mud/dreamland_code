@@ -91,7 +91,7 @@ void WeaponOneHit::init( )
 
 void WeaponOneHit::calcDamage( )
 {
-    OneHit::calcDamage( );
+    calcDamageWith( wield );
 
     if (wield)
         protectMaterial( wield );

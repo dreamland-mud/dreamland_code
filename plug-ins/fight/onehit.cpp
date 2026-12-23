@@ -21,6 +21,10 @@
 #include "clanownshook.h"
 #include "stats_apply.h"
 #include "tohit.h"
+#include "immunity.h"
+#include "itemflags.h"
+#include "weapons.h"
+#include "fenia_utils.h"
 
 #include "act.h"
 
@@ -149,10 +153,45 @@ void OneHit::protectShadowShroud( )
     }
 }
 
+void OneHit::protectBlow( Object *weapon )
+{
+    if (ch->is_npc( ) || !victim->is_npc( )
+        || !weapon || get_weapon_class( weapon ) != WEAPON_DAGGER
+        || !gprog( "onPierceShields", "CCO", ch, victim, weapon ))
+    {
+        protectAll( );
+        return;
+    }
+
+    // Keep in step with Damage::protectAll: this is it without the sanctuary
+    // family, resistance and protection from alignment. A resist is ignored too.
+    // True immunity, a vulnerability and the victim's own scripts still have
+    // their say.
+    protectTemperature( );
+    protectPrayer( );
+
+    if (immune_check( victim, dam_type, dam_flag ) != RESIST_RESISTANT)
+        protectImmune( );
+    else {
+        int old_dam = dam;
+
+        if (mprog_immune( ) && old_dam > 0 && dam == 0)
+            immune = blocked = true;
+    }
+
+    protectRazer( );
+    protectArmor( );
+}
+
 void OneHit::calcDamage( )
 {
+    calcDamageWith( NULL );
+}
+
+void OneHit::calcDamageWith( Object *weapon )
+{
     damNormalize( );
-    Damage::calcDamage( );
+    protectBlow( weapon );
 
     if (IS_GOOD( victim ) && ch->isAffected( gsn_soul_lust ) && clan_char_owns( ch, "soul-lust" ))
         dam += dam * ch->getModifyLevel( ) / 1200;

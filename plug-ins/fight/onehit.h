@@ -8,6 +8,7 @@
 #include "damage.h"
 
 class Skill;
+class Object;
 
 class OneHit: public virtual Damage {
 public:
@@ -47,12 +48,17 @@ public:
     virtual double hitrollEff( ) const;
 
     virtual void calcDamage( );
+    /** calcDamage for a blow struck with this weapon (null: none). */
+    void calcDamageWith( Object *weapon );
     void damNormalize( );
     void damApplyPosition( );
     void damApplyStance( );
     void damApplyDamroll( );
     void damApplyAttitude( );
     
+    /** protectAll for a blow struck with this weapon. A dagger the Fenia trigger
+     *  onPierceShields vouches for goes past the victim's shields, not its armor. */
+    void protectBlow( Object *weapon );
     void protectShadowShroud( );
     virtual void priorDamageEffects( );
     virtual void postDamageEffects( );

@@ -341,7 +341,7 @@ void UndefinedOneHit::calcDamage( )
 
     damNormalize( );
 
-    protectAll( );
+    protectBlow( wield );
 
     // Normal hits get the shroud only from a clan that bought it; skill hits always did.
     if (IS_GOOD( ch ) && victim->isAffected( gsn_shadow_shroud ) && clan_char_owns( victim, "shadow-shroud" ))
