@@ -36,6 +36,7 @@
 #include "damage.h"
 #include "alignment.h"
 #include "clanreference.h"
+#include "clantypes.h"
 #include "merc.h"
 #include "msgformatter.h"
 #include "vnum.h"
@@ -112,6 +113,21 @@ GSN(spellbane);
 GSN(suspect);
 GSN(wanted);
 
+
+/** Chaos stands above the law only while its relic lies on its altar. */
+static bool ruler_chaos_immune( Character *ch, Character *victim )
+{
+    if (victim->getClan( ) != clan_chaos)
+        return false;
+
+    ClanData *data = victim->getClan( )->getData( );
+
+    if (!data || !data->hasItem( ))
+        return false;
+
+    ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+    return true;
+}
 
 #define MOB_VNUM_STALKER           15
 #define OBJ_VNUM_DEPUTY_BADGE      70
@@ -351,11 +367,8 @@ SKILL_RUNP( judge )
         }
         else
         {
-                if ( victim->getClan() == clan_chaos )
-                {
-                        ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+                if (ruler_chaos_immune( ch, victim ))
                         return;
-                }
 
                 if( is_number( arg ) )
                         value = atoi( arg );
@@ -428,11 +441,8 @@ SKILL_RUNP( manacles )
                 return;
         }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
         // Well let's look for action
         argument =  one_argument( argument, arg );
@@ -623,11 +633,8 @@ SKILL_RUNP( wanted )
                 return;
         }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
         switch(arg2[0])
         {
@@ -740,11 +747,8 @@ SKILL_RUNP( fine )
                         return;
                 }
 
-                if ( victim->getClan() == clan_chaos )
-                {
-                        ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+                if (ruler_chaos_immune( ch, victim ))
                         return;
-                }
 
         }
 
@@ -930,11 +934,8 @@ SKILL_RUNP( confiscate )
                 return;
         }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
         argument =  one_argument( argument, arg );
 
@@ -1058,11 +1059,8 @@ SKILL_RUNP( suspect )
                 return;
         }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
         argument =  one_argument( argument, arg );
         if ( arg == 0
@@ -1199,11 +1197,8 @@ SKILL_RUNP( jail )
                 return;
         }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
         // Well let's look for action
         argument =  one_argument( argument, arg );
@@ -1757,11 +1752,8 @@ VOID_SPELL(Stalker)::run( Character *ch, Character *victim, int sn, int level )
       return;
     }
 
-        if ( victim->getClan() == clan_chaos )
-        {
-                ch->pecho(_("{xНет, с {MХаосом {xтебе придется бороться другими средствами!"));
+        if (ruler_chaos_immune( ch, victim ))
                 return;
-        }
 
   ch->pecho(_("Ты пытаешься призвать себе в помощь охотника за головами."));
   oldact(_("$c1 пытается призвать себе на помощь охотника за головами."),ch,0,0,TO_ROOM);
