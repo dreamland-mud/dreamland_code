@@ -636,6 +636,16 @@ NMI_INVOKE( ObjectWrapper, strikesAs, "(damtype[, ch[, skill]]): может ли
     return Register( weapon_strikes_as(target, dam, ch, skill) );
 }
 
+NMI_INVOKE( ObjectWrapper, strikeBar, "(damtype[, skill]): сколько процентов владения оружием открывает удар типом damtype (имя или номер из .tables.damage_table): 0 для своего удара, null если оружие так не бьет ни при каком владении; skill -- имя умения из fight/weapon_strokes: ответ для удара этим умением, как в strikesAs")
+{
+    checkTarget();
+    int dam = argnum2flag(args, 1, damage_table);
+    DLString skill = args.size() > 1 ? argnum2string(args, 2) : DLString::emptyString;
+    int bar = weapon_strike_bar(target, dam, skill);
+
+    return bar < 0 ? Register() : Register( bar );
+}
+
 #define SETGETVALUE(x) \
     NMI_GET( ObjectWrapper, value##x, "поле value"#x", смысл зависит от типа предмета") { \
         checkTarget( ); \

@@ -12,6 +12,7 @@
 #include "skill.h"
 #include "skillmanager.h"
 #include "skillreference.h"
+#include "skill_utils.h"
 #include "core/object.h"
 #include "objectfactory.h"
 #include "character.h"
@@ -357,10 +358,10 @@ CONFIGURABLE_LOADED(fight, weapon_strokes)
             if (b.isInt())
                 bars.push_back(b.asInt());
 
-        if (bars.size() == config["bars"].size())
+        if (bars.size() == config["bars"].size() && std::is_sorted(bars.begin(), bars.end()))
             strokeBars = bars;
         else
-            LogStream::sendError() << "weapon_strokes: bars must be whole numbers" << endl;
+            LogStream::sendError() << "weapon_strokes: bars must be whole numbers, lowest first" << endl;
     }
 
     if (!config["skills"].isObject())
@@ -453,6 +454,12 @@ static std::vector<int> view_attacks(const WeaponView &w)
     return attacks;
 }
 
+/** The weapon skill percent that opens attack number i of view_attacks, 0 for the own hit. */
+static int stroke_bar(size_t i)
+{
+    return i == 0 ? 0 : strokeBars[std::min(i, strokeBars.size()) - 1];
+}
+
 /** The attacks open to the wielder. */
 static std::vector<int> view_open_attacks(const WeaponView &w, Character *ch)
 {
@@ -462,8 +469,9 @@ static std::vector<int> view_open_attacks(const WeaponView &w, Character *ch)
 
     size_t open = 1;
     if (ch) {
-        int skill = skillManager->find(w.sn)->getEffective(ch);
-        while (open < attacks.size() && skill >= strokeBars[std::min(open, strokeBars.size()) - 1])
+        // Not getEffective: a dazed or drunk fighter keeps the hits he has opened.
+        int skill = skill_lasting_percent(skillManager->find(w.sn), ch);
+        while (open < attacks.size() && skill >= stroke_bar(open))
             open++;
     }
 
@@ -483,22 +491,46 @@ static int view_forced_attack(const WeaponView &w, const std::vector<int> &open,
     return -1;
 }
 
+/** Can this skill use an opened attack of damage class dam on this weapon at all? */
+static bool view_skill_allows(const WeaponView &w, int dam, const DLString &skill)
+{
+    auto rule = strokeRules.find(skill);
+    return rule != strokeRules.end() && rule->second.damage == dam
+        && !(rule->second.oneHanded && w.twoHands);
+}
+
 static bool view_strikes_as(const WeaponView &w, int dam, Character *ch, const DLString &skill)
 {
     if (stroke_damage(w.attack) == dam)
         return true;
 
-    if (!skill.empty()) {
-        auto rule = strokeRules.find(skill);
-        return rule != strokeRules.end() && rule->second.damage == dam
-            && view_forced_attack(w, view_open_attacks(w, ch), rule->second) != -1;
-    }
+    if (!skill.empty() && !view_skill_allows(w, dam, skill))
+        return false;
 
     for (int attack: view_open_attacks(w, ch))
         if (stroke_damage(attack) == dam)
             return true;
 
     return false;
+}
+
+int weapon_strike_bar(Object *wield, int dam, const DLString &skill)
+{
+    if (!wield || wield->item_type != ITEM_WEAPON)
+        return -1;
+
+    WeaponView w = weapon_view(wield);
+    std::vector<int> attacks = view_attacks(w);
+
+    for (size_t i = 0; i < attacks.size(); i++) {
+        if (stroke_damage(attacks[i]) != dam)
+            continue;
+        if (i > 0 && !skill.empty() && !view_skill_allows(w, dam, skill))
+            return -1;
+        return stroke_bar(i) <= 100 ? stroke_bar(i) : -1;
+    }
+
+    return -1;
 }
 
 std::vector<int> get_weapon_attacks(Object *wield)
@@ -552,6 +584,12 @@ bool weapon_stabs(struct obj_index_data *pWield, Character *ch, const DLString &
 {
     return weapon_strikes_as(pWield, DAM_PIERCE, ch, skill)
         || (pWield && pWield->item_type == ITEM_WEAPON && pWield->value[0] == WEAPON_DAGGER);
+}
+
+std::vector<int> weapon_type_attacks(const DLString &id)
+{
+    auto t = weaponTypes.find(id);
+    return t == weaponTypes.end() ? std::vector<int>() : t->second.attacks;
 }
 
 std::vector<DLString> weapon_type_ids(int wclass)

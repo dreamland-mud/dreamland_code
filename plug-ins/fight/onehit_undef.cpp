@@ -338,6 +338,7 @@ void UndefinedOneHit::calcDamage( )
     damApplyMounted( );
     damApplyCounter( );
     damApplyReligion();
+    damApplySubclass( );
 
     damNormalize( );
 
@@ -1314,6 +1315,23 @@ void UndefinedOneHit::damApplyMasterHand()
 
     int old_bonus_dice = dice( 3 + ch->getModifyLevel() / 10, 10 ) * skill / 100;
     d.log(old_bonus_dice, "{yold damage bonus{x");
+}
+
+/*
+ * A subclass whose plain blows of some damage type are weak: blow_pct on its
+ * fight/subclasses.json record, damage type -> percent of the damage kept. The
+ * fencer slashes at half strength whatever the blade, riposte and lunge are skill
+ * hits and never come here. The last multiplier, so it takes in the damroll too.
+ */
+void UndefinedOneHit::damApplySubclass( )
+{
+    const Json::Value &blows = subclass_rules( ch )["blow_pct"];
+    if (!blows.isObject( ))
+        return;
+
+    const Json::Value &pct = blows[damage_table.name( dam_type )];
+    if (pct.isInt( ))
+        dam = dam * pct.asInt( ) / 100;
 }
 
 void UndefinedOneHit::damApplyReligion()

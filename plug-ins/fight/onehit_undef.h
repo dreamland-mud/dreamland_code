@@ -52,6 +52,7 @@ protected:
     void damApplyDeathblow( );
     void damApplySoulLust( );
     void damApplyMounted( );
+    void damApplySubclass( );
     void msgOpeners( );
     void damEffectDeathblowStun( );
     void damApplyReligion();

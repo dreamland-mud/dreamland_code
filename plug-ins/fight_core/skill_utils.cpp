@@ -236,6 +236,32 @@ int skill_learned_from_affects(const Skill *skill, PCharacter *ch)
     return learned;
 }
 
+// An account this old (all lives of all its chars) is a seasoned veteran.
+static const int VETERAN_ACCOUNT_HOURS = 5000;
+// The veteran's edge on every skill they actually have, before the 100 clamp.
+static const int VETERAN_SKILL_BONUS = 2;
+
+int skill_lasting_bonus(const Skill *skill, PCharacter *ch)
+{
+    int bonus = skill_learned_from_affects(skill, ch);
+
+    if (pc_account_hours(ch) >= VETERAN_ACCOUNT_HOURS)
+        bonus += VETERAN_SKILL_BONUS;
+
+    return bonus;
+}
+
+int skill_lasting_percent(const Skill *skill, Character *ch)
+{
+    int percent = skill->getLearned(ch);
+
+    // No bonus for a skill ch can't use, as in BasicSkill::getEffective.
+    if (percent >= 1 && !ch->is_npc())
+        percent += skill_lasting_bonus(skill, ch->getPC());
+
+    return URANGE(0, percent, 100);
+}
+
 DLString skill_effective_bonus(const Skill *skill, PCharacter *ch)
 {
     int learned = ch->getSkillData(skill->getIndex()).learned;

@@ -1354,6 +1354,10 @@ const WeaponGenerator & WeaponGenerator::assignWeight() const
     return *this;
 }
 
+/** The attack a rolled weapon strikes with. The class pool of weapon_classes.json
+ *  decides between an element and a physical hit; a name whose entry lists attacks
+ *  (a rapier) then makes any physical one its own first attack, and the weapon gets
+ *  that entry as its type. Needs the name: call after randomNames(). */
 const WeaponGenerator & WeaponGenerator::assignDamageType() const
 {
     StringSet attacks = StringSet(wclassConfig["attacks"].asString()); // frbite, divine, etc
@@ -1376,9 +1380,20 @@ const WeaponGenerator & WeaponGenerator::assignDamageType() const
         return *this;
     }
 
-    obj->value3(
-        result.at(number_range(0, result.size() - 1)));
+    int attack = result.at(number_range(0, result.size() - 1));
+    DLString type = nameConfig["id"].asString();
+    vector<int> typeAttacks = weapon_type_attacks(type);
 
+    if (!typeAttacks.empty()) {
+        int dam = attack_damage(attack);
+        if (dam == -1 || dam == DAM_BASH || dam == DAM_PIERCE || dam == DAM_SLASH)
+            attack = typeAttacks.front();
+        obj->setProperty("weapon_type", type);
+    }
+    else if (obj->props.isMember("weapon_type"))
+        obj->removeProperty("weapon_type"); // rolled over a typed weapon
+
+    obj->value3(attack);
     return *this;
 }
 
