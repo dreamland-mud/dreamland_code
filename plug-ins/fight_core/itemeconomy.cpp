@@ -769,12 +769,13 @@ static void econ_config_loaded( )
     obj_econ_rev = econ_migration_mode( ) == "off" ? 0 : max( 0, rev );
 }
 
-static bool econ_vnum_exempt( int vnum )
+/** Is vnum on this exemption list of the migration block? */
+static bool econ_vnum_exempt( const char *key, int vnum )
 {
     const Json::Value &m = IW( )["migration"];
     if (!m.isObject( ))
         return false;
-    const Json::Value &list = m["weight_exempt_vnums"];
+    const Json::Value &list = m[key];
     if (!list.isArray( ))
         return false;
     for (unsigned int i = 0; i < list.size( ); i++)
@@ -796,15 +797,18 @@ static bool econ_weight_exempt( Object *obj )
         return true;
     }
 
-    return econ_vnum_exempt( obj->pIndexData->vnum );
+    return econ_vnum_exempt( "weight_exempt_vnums", obj->pIndexData->vnum );
 }
 
-/** Costs that are not prices. */
+/** Costs that are not prices, and prices Fenia sets per item (a trophy fish
+ *  is worth its weight, the prototype's cost says nothing). */
 static bool econ_cost_exempt( Object *obj )
 {
     if (obj->cost <= 0)                     // devalued at the pit
         return true;
     if (!IS_SET( obj->wear_flags, ITEM_TAKE ))
+        return true;
+    if (econ_vnum_exempt( "cost_exempt_vnums", obj->pIndexData->vnum ))
         return true;
 
     switch (obj->item_type) {
