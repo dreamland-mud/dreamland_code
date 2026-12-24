@@ -1655,6 +1655,20 @@ static DLString look_targets_hint( Character *ch, Room *room, lang_t lang )
     return DLString("\n") + label + targets.join(", ") + ".";
 }
 
+// True if the text already closes its last line, colour codes after the line
+// break aside. Blank text counts as closed: there is no line to end.
+static bool ends_with_newline( const DLString &text )
+{
+    if (text.find_first_not_of( " \n\r\t" ) == DLString::npos)
+        return true;
+
+    DLString::size_type end = text.size( );
+    while (end >= 2 && text.at( end - 2 ) == '{')
+        end -= 2;
+
+    return end > 0 && (text.at( end - 1 ) == '\n' || text.at( end - 1 ) == '\r');
+}
+
 // Seeing a dark room by its heat alone: no light anywhere in it, no holylight.
 static bool sees_by_heat( Character *ch, Room *room )
 {
@@ -1766,6 +1780,11 @@ static void do_look_auto( Character *ch, Room *room, bool fBrief, bool fShowMoun
                 roomDescription = afprog_descr_char(*ah, ch, paf, roomDescription);
         }
 
+        // Many area descriptions are stored without a trailing line break: whatever
+        // is printed next (items, people, the prompt) would be glued onto them.
+        if (!ends_with_newline( roomDescription ))
+            roomDescription += "\n";
+
         // Append resulting room description to the main output buffer.
         if (heat)
             buf << heat_tint( roomDescription );
@@ -1778,9 +1797,6 @@ static void do_look_auto( Character *ch, Room *room, bool fBrief, bool fShowMoun
         // the Fenia hooks above may have changed them.
         DLString marks = RoomTempDescr::marks( room, lang );
         if (!marks.empty( )) {
-            if (!roomDescription.empty( ) && roomDescription.at( roomDescription.size( ) - 1 ) != '\n')
-                buf << endl;
-
             ostringstream mbuf;
             webManipManager->decorateExtraDescr( mbuf, marks.c_str( ), RoomTempDescr::list( room ), ch );
             if (heat)
