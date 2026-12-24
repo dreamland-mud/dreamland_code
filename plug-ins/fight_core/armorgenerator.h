@@ -141,7 +141,7 @@ protected:
 
     /** Generator-specific filters and prices. */
     virtual bool candidateAllowed(const Json::Value &section, const Json::Value &affix, int floor) const;
-    virtual bool valueAllowed(const DLString &secName, const DLString &value) const;
+    virtual bool valueAllowed(const DLString &secName, const Json::Value &affix) const;
     virtual int candidatePrice(const DLString &secName, const Json::Value &affix, bool &allowed) const;
     virtual double candidateWeight(const DLString &secName, const Json::Value &affix) const;
     /** Section "charged": a spell from the affix's magic_items pool for this
@@ -263,7 +263,7 @@ public:
     bool run();
 
 protected:
-    virtual bool valueAllowed(const DLString &secName, const DLString &value) const;
+    virtual bool valueAllowed(const DLString &secName, const Json::Value &affix) const;
 
 private:
     bool pickNoun();
