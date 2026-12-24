@@ -695,6 +695,14 @@ void ExitsMovement::msgOnMove( Character *wch, bool fLeaving )
     msgRoomNoParty( wch, bufEn.str( ).c_str( ), bufRu.str( ).c_str( ), bufUa.str( ).c_str( ) );
 }            
 
+/** A mob born with legs that has none now (cut off): it crawls, a snake slinks. */
+static bool lost_legs( Character *wch )
+{
+    return wch->is_npc( )
+        && IS_SET(wch->getNPC( )->pIndexData->parts, PART_LEGS)
+        && !Char::hasLegs(wch);
+}
+
 int ExitsMovement::adjustMovetype( Character *wch )
 {
     if (IS_GHOST( wch ))
@@ -730,7 +738,7 @@ int ExitsMovement::adjustMovetype( Character *wch )
         else if (Char::hasHooves(wch))
             return MOVETYPE_RIDING;
         else if (!Char::hasLegs(wch))
-            return MOVETYPE_SLINK;
+            return lost_legs(wch) ? MOVETYPE_CRAWLING : MOVETYPE_SLINK;
         break;
     }
 
