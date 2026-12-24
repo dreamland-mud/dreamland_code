@@ -300,6 +300,10 @@ void obj_from_room( Object *obj )
         if (!obj->getProperty( "lostFoundSince" ).empty( ))
             obj->removeProperty( "lostFoundSince" );
 
+        // Brought up from the bottom or out of the ground.
+        if (!obj->getHiding( ).empty( ))
+            obj->unhide( );
+
         if (obj->item_type == ITEM_LIGHT)
             pRoomIndex->updateLight();
 
@@ -685,6 +689,83 @@ void check_camouflage( Character *ch, Room *to_room )
     {
             strip_camouflage( ch );
     }        
+}
+
+// Items deep water never takes: nopurge, limited, permanently owned (an owner
+// and no decay timer), PC corpses, hover (they keep their own long descr on
+// water) and prototypes with props.swim.never_sinks. Mirrors
+// .tmp.object.canSink on the Fenia side, which handles the drop.
+bool obj_never_sinks( Object *obj )
+{
+    if (IS_SET( obj->extra_flags, ITEM_NOPURGE ) || IS_SET( obj->extra_flags, ITEM_HOVER ))
+        return true;
+
+    if (obj->pIndexData->limit > 0 || obj->item_type == ITEM_CORPSE_PC)
+        return true;
+
+    if (obj->timer <= 0 && !obj->getOwner( ).empty( ))
+        return true;
+
+    const Json::Value &props = obj->pIndexData->props;
+    if (!props.isObject( ) || !props.isMember( "swim" ))
+        return false;
+
+    const Json::Value &swim = props["swim"];
+    return swim.isObject( ) && swim.isMember( "never_sinks" )
+        && swim["never_sinks"].isConvertibleTo( Json::booleanValue )
+        && swim["never_sinks"].asBool( );
+}
+
+// Contents that never sink float free of a container going down, at any depth.
+static void obj_float_content( Object *obj, Room *room )
+{
+    Object *t_obj, *next_obj;
+
+    for (t_obj = obj->contains; t_obj != 0; t_obj = next_obj) {
+        next_obj = t_obj->next_content;
+
+        if (obj_never_sinks( t_obj )) {
+            obj_from_obj( t_obj );
+            obj_to_room( t_obj, room );
+        }
+        else
+            obj_float_content( t_obj, room );
+    }
+}
+
+// Take a floating obj under water; the caller has shown it go. Through an open
+// down exit into an underwater room it lands there in plain sight. Otherwise
+// it lies hidden on the bottom of this room until somebody dives for it.
+void obj_sink( Object *obj )
+{
+    Room *room = obj->in_room;
+
+    if (!room || obj->extracted)
+        return;
+
+    obj_float_content( obj, room );
+
+    EXIT_DATA *pexit = room->exit[DIR_DOWN];
+    Room *below = pexit ? pexit->u1.to_room : 0;
+
+    if (below && below != room
+        && !IS_SET( pexit->exit_info, EX_CLOSED )
+        && below->getSectorType( ) == SECT_UNDERWATER)
+    {
+        obj_from_room( obj );
+        obj_to_room( obj, below );
+        obj->water_float = -1;
+        below->echo( POS_RESTING, MultiMessage(
+            "%1$^O1 sink%1$ns| down from above and settle%1$ns| on the bottom.",
+            "%1$^O1 опуска%1$nется|ются сверху на дно.",
+            "%1$^O1 опуска%1$nється|ються згори на дно."), obj );
+        return;
+    }
+
+    obj->hide( "sunk" );
+
+    if (!IS_SET( obj->extra_flags, ITEM_NOSAVEDROP ))
+        save_items( room );
 }
 
 // Move object content to the same level as obj used to be (e.g. inventory or floor or another container).

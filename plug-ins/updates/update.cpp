@@ -196,23 +196,8 @@ static bool obj_permanently_owned( Object *obj )
     return obj->timer <= 0 && !obj->getOwner( ).empty( );
 }
 
-// Items that never sink in deep water: hover (they keep their own long descr
-// on water) and prototypes with props.swim.never_sinks. Mirrors
-// .tmp.object.canSink on the Fenia side, which handles the drop.
-static bool obj_never_sinks( Object *obj )
-{
-    if (IS_SET( obj->extra_flags, ITEM_HOVER ))
-        return true;
-
-    const Json::Value &props = obj->pIndexData->props;
-    if (!props.isObject( ) || !props.isMember( "swim" ))
-        return false;
-
-    const Json::Value &swim = props["swim"];
-    return swim.isObject( ) && swim.isMember( "never_sinks" )
-        && swim["never_sinks"].isConvertibleTo( Json::booleanValue )
-        && swim["never_sinks"].asBool( );
-}
+// How long a sunk item waits on the bottom for a diver, in seconds.
+static const int SUNK_LIFETIME = 24 * 60 * 60;
 
 void room_to_save( Room * room )
 {
@@ -979,6 +964,7 @@ void water_float_update( )
     Object *obj_next;
     Object *obj;
     list<Object *> extracted; // Keep track of all items that are about to die this round.
+    list<Object *> sinking;   // Going down this round: moved after the walk, too.
 
     for (obj = object_list; obj != 0; obj = obj_next) {
         obj_next = obj->next;
@@ -998,20 +984,27 @@ void water_float_update( )
         if (!obj->in_room)
             continue;
         
+        DLString hiding = obj->getHiding( );
+        if (!hiding.empty( )) {
+            if (hiding != "sunk")
+                continue;
+
+            // The flood is gone or the water turned shallow: it lies in the open.
+            if (!RoomUtils::isWater( obj->in_room ) || obj->in_room->getSectorType( ) == SECT_WATER_SWIM) {
+                obj->unhide( );
+                room_to_save( obj );
+            }
+            else if (dreamland->getCurrentTime( ) - obj->getSunkTime( ) > SUNK_LIFETIME)
+                extracted.push_back( obj );
+
+            continue;
+        }
+
         if (!RoomUtils::isWater( obj->in_room ))
             continue;
 
         // Shallow water: items rest on the bottom and can be picked up.
         if (obj->in_room->getSectorType( ) == SECT_WATER_SWIM)
-            continue;
-
-        if (IS_SET( obj->extra_flags, ITEM_NOPURGE ))
-            continue;
-
-        if (obj->pIndexData->limit > 0)
-            continue;
-
-        if (obj_permanently_owned( obj ))
             continue;
 
         if (obj_never_sinks( obj ))
@@ -1041,18 +1034,25 @@ void water_float_update( )
             obj->water_float--;
 
         if (obj->water_float == 0) {
-            if (obj->item_type == ITEM_CORPSE_NPC
-                    || obj->item_type == ITEM_CORPSE_PC
-                    || obj->item_type == ITEM_CONTAINER)
-            {
-                obj->setProperty("extract", "%1$^O1 тон%1$nет|ут в %2$N6, оставляя лишь несколько пузырьков.");
-            }
-            else
-                obj->setProperty("extract",  "%1$^O1 тон%1$nет|ут в %2$N6.");
+            DLString liquid = obj->in_room->getLiquid( )->getShortDescr( );
 
-            extracted.push_back(obj);
+            if (obj->item_type == ITEM_CORPSE_NPC || obj->item_type == ITEM_CONTAINER)
+                obj->in_room->echo( POS_RESTING, MultiMessage(
+                    "%1$^O1 sink%1$ns| beneath the surface, leaving only a few bubbles.",
+                    "%1$^O1 тон%1$nет|ут в %2$N6, оставляя лишь несколько пузырьков.",
+                    "%1$^O1 тон%1$nе|уть, лишаючи по собі лиш кілька бульбашок."), obj, liquid.c_str( ) );
+            else
+                obj->in_room->echo( POS_RESTING, MultiMessage(
+                    "%1$^O1 sink%1$ns| beneath the surface.",
+                    "%1$^O1 тон%1$nет|ут в %2$N6.",
+                    "%1$^O1 тон%1$nе|уть під воду."), obj, liquid.c_str( ) );
+
+            sinking.push_back(obj);
         }
     }
+
+    for (auto &o: sinking)
+        obj_sink( o );
 
     // Do the extract now that it's safe and we don't have to worry about obj->next->next
     // pointer becoming invalid.
@@ -1710,7 +1710,9 @@ void obj_update( void )
 
         obj_spill_stones( obj, "onObjDecay" );
 
-        obj->setProperty("extract", message);
+        // What rots on the bottom or in the ground goes unseen.
+        if (obj->getHiding( ).empty( ))
+            obj->setProperty("extract", message);
         extracted.push_back(obj);
     }
 

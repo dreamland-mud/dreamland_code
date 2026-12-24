@@ -93,6 +93,10 @@ void        obj_set_weight    ( Object *obj, int weight );
 void        obj_to_obj_random( Object *item, Object *obj_to );
 void        obj_from_obj        ( Object *obj );
 void obj_dump_content(Object *obj);
+/** True for items deep water never takes. */
+bool obj_never_sinks( Object *obj );
+/** Hide a floating item on the bottom, or land it in the underwater room below. */
+void obj_sink( Object *obj );
 
 void undig_earthquake( Character *ch );
 void undig( Character *ch );
