@@ -571,9 +571,9 @@ public:
     float hrBonus, drBonus, aveBonus;
 
 protected:
-    virtual bool valueAllowed(const DLString &secName, const DLString &value) const
+    virtual bool valueAllowed(const DLString &secName, const Json::Value &affix) const
     {
-        return forbidden.count(value) == 0;
+        return forbidden.count(affix["value"].asString()) == 0;
     }
 
     /** weapon_tier: a floor for weapons only (damroll/hitroll stats from rare up). */

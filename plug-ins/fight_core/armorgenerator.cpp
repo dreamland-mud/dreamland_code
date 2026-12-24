@@ -81,6 +81,22 @@ bool armor_item_type_ok(int itemType)
             || itemType == ITEM_CLOTHING || itemType == ITEM_TREASURE;
 }
 
+/** The flag table a one-bit affix sets its value in; empty for a section without bits. */
+static DLString affix_bit_table(const DLString &secName, const Json::Value &affix)
+{
+    static const std::map<DLString, DLString> tables = {
+        { "resists", "res_flags" },
+        { "vulns", "vuln_flags" },
+        { "immunes", "imm_flags" },
+        { "senses", "detect_flags" },
+        { "affects_with_bits", "affect_flags" },
+    };
+    auto t = tables.find(secName);
+    if (t == tables.end())
+        return DLString::emptyString;
+    return affix.isMember("table") ? DLString(affix["table"].asString()) : t->second;
+}
+
 /** Proc chance per combat round by the affix's tier floor (Kit 2026-10-02):
  *  rare 3%, epic 5%, legendary 8%. */
 static int proc_chance(int tierFloor)
@@ -288,18 +304,23 @@ static bool material_is_metal(const DLString &name)
     return m && IS_SET(m->type, MAT_METAL);
 }
 
-/** True when the item's own affects (instance or prototype) already carry a
- *  res/vuln/imm bit for this damage type. */
-static bool obj_has_damtype_bit(Object *obj, const DLString &value)
+/** True when the item's own affects (instance or prototype) already carry one of
+ *  these bits. A damage type counts across res, vuln and imm alike. */
+static bool obj_has_bits(Object *obj, const DLString &table, const DLString &bitNames)
 {
-    static const char *tables[] = { "res_flags", "vuln_flags", "imm_flags" };
-    for (int k = 0; k < 3; k++) {
-        const FlagTable *ft = FlagTableRegistry::getTable(tables[k]);
+    std::vector<DLString> tables;
+    if (table == "res_flags" || table == "vuln_flags" || table == "imm_flags")
+        tables = { "res_flags", "vuln_flags", "imm_flags" };
+    else
+        tables = { table };
+
+    for (auto const &name: tables) {
+        const FlagTable *ft = FlagTableRegistry::getTable(name);
         if (!ft)
             continue;
         Affect probe;
         probe.bitvector.setTable(ft);
-        probe.bitvector.setBits(value);
+        probe.bitvector.setBits(bitNames);
         bitstring_t b = probe.bitvector;
         if (b == 0)
             continue;
@@ -314,15 +335,32 @@ static bool obj_has_damtype_bit(Object *obj, const DLString &value)
     return false;
 }
 
-/** Materials: only what the chosen noun is made of. */
-bool ArmorGenerator::valueAllowed(const DLString &secName, const DLString &value) const
+/** True when the affix, or any part of a pack, repeats a bit the item already has. */
+static bool affix_repeats_own_bits(Object *obj, const DLString &secName, const Json::Value &affix)
 {
+    if (affix.isMember("affects")) {
+        for (auto const &one: affix["affects"])
+            if (one.isMember("table") && obj_has_bits(obj, one["table"].asString(), one["bits"].asString()))
+                return true;
+        return false;
+    }
+
+    DLString table = affix_bit_table(secName, affix);
+    return !table.empty() && obj_has_bits(obj, table, affix["value"].asString());
+}
+
+/** Materials: only what the chosen noun is made of. */
+bool ArmorGenerator::valueAllowed(const DLString &secName, const Json::Value &affix) const
+{
+    DLString value = affix["value"].asString();
+
     if (keepName) {
-        // A hand-made piece keeps its own res/vuln/imm: never roll a second one
-        // on the same damage type (res cold twice, res fire next to vuln fire).
-        // Crafted pieces replay their forced picks and are left alone.
-        if (!crafted && (secName == "resists" || secName == "vulns" || secName == "immunes")
-                && obj_has_damtype_bit(obj, value))
+        // A hand-made or crafted piece keeps its own bits: never roll a second
+        // res/vuln/imm on the same damage type (res cold twice, res fire next to
+        // vuln fire), nor a sense or an affect bit it already gives. A crafted
+        // piece's forced picks (its material, a refit replay) stay.
+        bool forcedPick = crafted && forcedKeys.count(secName + ":" + value) > 0;
+        if (!forcedPick && affix_repeats_own_bits(obj, secName, affix))
             return false;
         // A crafted piece rolls worn buffs too: any item with a "wornbuff"
         // property casts it on equip (global onEquipWornBuff).
@@ -431,7 +469,7 @@ bool ItemAffixRoller::candidateAllowed(const Json::Value &section, const Json::V
     return true;
 }
 
-bool ItemAffixRoller::valueAllowed(const DLString &secName, const DLString &value) const
+bool ItemAffixRoller::valueAllowed(const DLString &secName, const Json::Value &affix) const
 {
     return true;
 }
@@ -531,12 +569,7 @@ bool ItemAffixRoller::modelPoints(const DLString &secName, const Json::Value &af
     }
     if (secName == "resists" || secName == "vulns" || secName == "immunes"
             || secName == "affects_with_bits") {
-        DLString table = affix.isMember("table") ? affix["table"].asString()
-                       : secName == "resists" ? "res_flags"
-                       : secName == "vulns" ? "vuln_flags"
-                       : secName == "immunes" ? "imm_flags"
-                       : "affect_flags";
-        points = table_points(table, value, isCaster, obj->level);
+        points = table_points(affix_bit_table(secName, affix), value, isCaster, obj->level);
         return true;
     }
     if (secName == "worn_buff" && affix.isMember("points_by_level")) {
@@ -883,7 +916,7 @@ void ItemAffixRoller::collectCandidates()
             } else if (!candidateAllowed(section, affix, floor))
                 continue;
 
-            if (!valueAllowed(secName, value))
+            if (!valueAllowed(secName, affix))
                 continue;
 
             if (!forcedPick && !fitAllowed(secName, affix))
@@ -1585,14 +1618,8 @@ bool ItemAffixRoller::applyShared(const Candidate &c, int count)
 
     } else if (sec == "resists" || sec == "vulns" || sec == "immunes"
                 || sec == "senses" || sec == "affects_with_bits") {
-        DLString table = affix.isMember("table") ? affix["table"].asString()
-                       : sec == "resists" ? "res_flags"
-                       : sec == "vulns" ? "vuln_flags"
-                       : sec == "immunes" ? "imm_flags"
-                       : sec == "senses" ? "detect_flags"
-                       : "affect_flags";
         Affect af;
-        af.bitvector.setTable(FlagTableRegistry::getTable(table));
+        af.bitvector.setTable(FlagTableRegistry::getTable(affix_bit_table(sec, affix)));
         af.bitvector.setBits(c.value);
         remember(af);
 
