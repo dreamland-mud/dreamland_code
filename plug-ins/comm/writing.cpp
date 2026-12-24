@@ -14,6 +14,7 @@
 
 #include "act.h"
 #include "fight.h"
+#include "weapons.h"
 #include "merc.h"
 #include "loadsave.h"
 #include "string_utils.h"
@@ -44,10 +45,10 @@ COMMAND(CWrite, "write")
     }
 
     // Walls belong to Fenia (utils/graffiti), through the onWrite global
-    // trigger: true once the player got an answer. nail is what findNail
-    // accepts in ch's hands, or null.
+    // trigger: true once the player got an answer. dagger is the one
+    // in ch's hands, or null.
     mudtags_strip_web( arguments, ch );
-    if (!gprog( "onWrite", "COss", ch, findNail( ch ), targetName.c_str( ), arguments.c_str( ) ))
+    if (!gprog( "onWrite", "COss", ch, findDagger( ch ), targetName.c_str( ), arguments.c_str( ) ))
         ch->pecho(_("У тебя нет этого."));
 }
 
@@ -194,30 +195,18 @@ void CWrite::pasteFromBuffer( Character *ch, Object *paper, ExtraDescription *ed
         oldact(_("Ты переписываешь раздел '$T' на $o6 из буфера редактора."), ch, paper, keyword.c_str( ), TO_CHAR );
 }
 
-Object * CWrite::findNail( Character *ch )
+// What scratches a wall: a dagger in either hand or held, nothing else.
+Object * CWrite::findDagger( Character *ch )
 {
-    Object *nail;
-    
-    nail = get_eq_char( ch, wear_wield );
+    Object *hands[] = {
+        get_eq_char( ch, wear_wield ),
+        get_eq_char( ch, wear_second_wield ),
+        get_eq_char( ch, wear_hold )
+    };
 
-    if (!nail)
-        nail = get_eq_char( ch, wear_hold );
-    if (!nail)
-        nail = get_eq_char( ch, wear_second_wield );
-    if (!nail)
-        return NULL;
-
-    DLString objname = String::toString(nail->getKeyword());
-    // TODO move to synonms
-    if (is_name( "гвоздь", objname.c_str() ) || is_name( "nail", objname.c_str() ))
-        return nail;
-        
-    if (nail->item_type == ITEM_WEAPON)
-        switch (attack_table[nail->value3()].damage) {
-        case DAM_PIERCE:
-        case DAM_SLASH:
-            return nail;
-        }
+    for (Object *obj: hands)
+        if (obj && obj->item_type == ITEM_WEAPON && get_weapon_class( obj ) == WEAPON_DAGGER)
+            return obj;
 
     return NULL;
 }

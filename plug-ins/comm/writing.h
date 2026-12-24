@@ -26,7 +26,7 @@ private:
     void pasteFromBuffer( Character *, Object *, ExtraDescription *, const DLString &, bool );
     void usage( Character * );
 
-    Object * findNail( Character * );
+    Object * findDagger( Character * );
     
     static const DLString COMMAND_NAME;
 };
