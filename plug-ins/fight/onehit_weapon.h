@@ -36,7 +36,7 @@ protected:
 
     Object *wield;
     bool secondary;
-    string command;
+    string command;       // what swings: the command of a round, or the skill of a skill hit
     int weapon_sn;
     Skill *weaponSkill;
     int attack;

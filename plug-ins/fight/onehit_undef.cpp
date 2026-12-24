@@ -899,12 +899,12 @@ static bool berserker_weapons_ok( Character *ch )
     if (!rules.isObject( ))
         return false;
 
-    if (!subclass_weapon_fits( rules, get_eq_char( ch, wear_wield ) ))
+    if (!subclass_weapon_fits( rules, get_eq_char( ch, wear_wield ), ch ))
         return false;
 
     Object *second = get_eq_char( ch, wear_second_wield );
     if (second)
-        return subclass_weapon_fits( rules, second );
+        return subclass_weapon_fits( rules, second, ch );
 
     return !rules["dual"].asBool( );
 }

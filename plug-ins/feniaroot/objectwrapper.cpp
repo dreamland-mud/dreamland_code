@@ -620,6 +620,22 @@ NMI_GET( ObjectWrapper, attack_damage, "название типа поврежд
     return damage_table.name(attack_table[get_weapon_attack(target)].damage);
 }
 
+NMI_GET( ObjectWrapper, attack_names, "список (List) имен всех ударов оружия (таблица .tables.weapon_flags): первый свой, дальше дополнительные удары его типа (fight/weapon_names) в том порядке, в каком их открывает владение оружием; пустой для не-оружия")
+{
+    checkTarget();
+    return wrap_attacks( target->item_type == ITEM_WEAPON ? get_weapon_attacks(target) : std::vector<int>() );
+}
+
+NMI_INVOKE( ObjectWrapper, strikesAs, "(damtype[, ch[, skill]]): может ли оружие бить типом damtype (имя или номер из .tables.damage_table): своим ударом или ударом, который открыло владение оружием ch (без ch -- того, кто несет оружие); skill -- имя умения из fight/weapon_strokes: ответ для удара этим умением, с его правилом о двуручном оружии (умение не из списка бьет только своим ударом)")
+{
+    checkTarget();
+    int dam = argnum2flag(args, 1, damage_table);
+    Character *ch = args.size() > 1 ? argnum2character(args, 2) : target->getCarrier();
+    DLString skill = args.size() > 2 ? argnum2string(args, 3) : DLString::emptyString;
+
+    return Register( weapon_strikes_as(target, dam, ch, skill) );
+}
+
 #define SETGETVALUE(x) \
     NMI_GET( ObjectWrapper, value##x, "поле value"#x", смысл зависит от типа предмета") { \
         checkTarget( ); \

@@ -3,11 +3,17 @@
  * ruffina, 2004
  */
 
+#include <algorithm>
+#include <map>
+#include <set>
 #include <jsoncpp/json/json.h>
 
+#include "logstream.h"
 #include "skill.h"
+#include "skillmanager.h"
 #include "skillreference.h"
 #include "core/object.h"
+#include "objectfactory.h"
 #include "character.h"
 
 #include "weapons.h"
@@ -17,6 +23,9 @@
 #include "itemflags.h"
 #include "affectflags.h"
 #include "attacks.h"
+#include "damageflags.h"
+#include "dl_math.h"
+#include "merc.h"
 #include "configurable.h"
 #include "def.h"
 
@@ -271,4 +280,285 @@ int weapon_defense_factor( int wclass, const char *key, int def )
 
     const Json::Value &f = table[name][key];
     return f.isInt( ) ? f.asInt( ) : def;
+}
+
+/*--------------------------------------------------------------------------
+ * Weapons with several hit types, see weapons.h
+ *-------------------------------------------------------------------------*/
+struct WeaponType {
+    int wclass;
+    std::vector<int> attacks;
+};
+static std::map<DLString, WeaponType> weaponTypes;
+static std::set<DLString> unknownTypes;   // ids already warned about
+
+/** What one skill strikes with, a row of 'skills' in weapon_strokes.json. */
+struct StrokeRule {
+    int damage;
+    bool oneHanded;
+};
+static const std::vector<int> DEFAULT_STROKE_BARS = { 90, 100 };
+static std::vector<int> strokeBars = DEFAULT_STROKE_BARS;
+static std::map<DLString, StrokeRule> strokeRules;
+
+void weapon_types_load(const Json::Value &names)
+{
+    weaponTypes.clear();
+    unknownTypes.clear();
+
+    if (!names.isObject())
+        return;
+
+    for (auto const &className: names.getMemberNames()) {
+        int wclass = weapon_class.value(className, true);
+        if (wclass == NO_FLAG || !names[className].isArray())
+            continue;
+
+        for (auto const &entry: names[className]) {
+            if (!entry.isObject() || !entry["id"].isString())
+                continue;
+
+            DLString id = entry["id"].asString();
+            if (weaponTypes.count(id) > 0) {
+                LogStream::sendError() << "weapon_names: duplicate id '" << id << "'" << endl;
+                continue;
+            }
+
+            WeaponType &type = weaponTypes[id];
+            type.wclass = wclass;
+
+            if (!entry["attacks"].isArray())
+                continue;
+
+            for (auto const &a: entry["attacks"]) {
+                int attack = a.isString() ? weapon_flags.value(a.asString(), true) : NO_FLAG;
+                if (attack == NO_FLAG)
+                    LogStream::sendError() << "weapon_names: unknown attack on '" << id << "'" << endl;
+                else
+                    type.attacks.push_back(attack);
+            }
+        }
+    }
+}
+
+CONFIGURABLE_LOADED(fight, weapon_strokes)
+{
+    const Json::Value &config = value;   // const: a lookup never adds members
+
+    strokeBars = DEFAULT_STROKE_BARS;
+    strokeRules.clear();
+
+    if (!config.isObject())
+        return;
+
+    if (config["bars"].isArray() && !config["bars"].empty()) {
+        std::vector<int> bars;
+        for (auto const &b: config["bars"])
+            if (b.isInt())
+                bars.push_back(b.asInt());
+
+        if (bars.size() == config["bars"].size())
+            strokeBars = bars;
+        else
+            LogStream::sendError() << "weapon_strokes: bars must be whole numbers" << endl;
+    }
+
+    if (!config["skills"].isObject())
+        return;
+
+    for (auto const &name: config["skills"].getMemberNames()) {
+        const Json::Value &row = config["skills"][name];
+        int damage = NO_FLAG;
+        if (row.isObject() && row["strike"].isString())
+            damage = damage_table.value(row["strike"].asString(), true);
+
+        if (damage == NO_FLAG) {
+            LogStream::sendError() << "weapon_strokes: no damage type for '" << name << "'" << endl;
+            continue;
+        }
+
+        StrokeRule rule;
+        rule.damage = damage;
+        rule.oneHanded = row["one_handed"].isBool() && row["one_handed"].asBool();
+        strokeRules[name] = rule;
+    }
+}
+
+/** What the rules below need to know about a weapon, live or prototype. */
+struct WeaponView {
+    int attack;
+    int wclass;
+    int sn;
+    bool twoHands;
+    DLString type;
+};
+
+static WeaponView weapon_view(Object *wield)
+{
+    WeaponView w;
+    w.attack = get_weapon_attack(wield);
+    w.wclass = get_weapon_class(wield);
+    w.sn = get_weapon_sn(wield);
+    w.twoHands = IS_WEAPON_STAT(wield, WEAPON_TWO_HANDS);
+    if (wield->item_type == ITEM_WEAPON)
+        w.type = wield->getProperty("weapon_type");
+    return w;
+}
+
+static WeaponView weapon_view(struct obj_index_data *pWield)
+{
+    WeaponView w;
+    w.attack = pWield->value[3];
+    w.wclass = pWield->value[0];
+    w.sn = get_weapon_sn(pWield);
+    w.twoHands = IS_SET(pWield->value[4], WEAPON_TWO_HANDS);
+    if (pWield->item_type == ITEM_WEAPON)
+        w.type = pWield->getProperty("weapon_type");
+    return w;
+}
+
+/** The damage class a blow with this attack lands with: 'none' lands as bash. */
+static int stroke_damage(int attack)
+{
+    int dam = attack_damage(attack);
+    return dam == -1 ? DAM_BASH : dam;
+}
+
+static std::vector<int> view_attacks(const WeaponView &w)
+{
+    std::vector<int> attacks(1, w.attack);
+
+    if (w.type.empty())
+        return attacks;
+
+    auto t = weaponTypes.find(w.type);
+    if (t == weaponTypes.end()) {
+        if (unknownTypes.insert(w.type).second)
+            LogStream::sendWarning() << "Unknown weapon_type '" << w.type << "', the weapon keeps its own hit" << endl;
+        return attacks;
+    }
+
+    if (t->second.wclass != w.wclass)
+        return attacks;
+
+    for (int attack: t->second.attacks) {
+        bool known = false;
+        for (int a: attacks)
+            if (stroke_damage(a) == stroke_damage(attack))
+                known = true;
+        if (!known)
+            attacks.push_back(attack);
+    }
+
+    return attacks;
+}
+
+/** The attacks open to the wielder. */
+static std::vector<int> view_open_attacks(const WeaponView &w, Character *ch)
+{
+    std::vector<int> attacks = view_attacks(w);
+    if (attacks.size() == 1)
+        return attacks;
+
+    size_t open = 1;
+    if (ch) {
+        int skill = skillManager->find(w.sn)->getEffective(ch);
+        while (open < attacks.size() && skill >= strokeBars[std::min(open, strokeBars.size()) - 1])
+            open++;
+    }
+
+    attacks.resize(open);
+    return attacks;
+}
+
+/** The attack a listed skill strikes with, or -1 when the weapon has none open for it. */
+static int view_forced_attack(const WeaponView &w, const std::vector<int> &open, const StrokeRule &rule)
+{
+    size_t last = rule.oneHanded && w.twoHands ? 1 : open.size();
+
+    for (size_t i = 0; i < last; i++)
+        if (stroke_damage(open[i]) == rule.damage)
+            return open[i];
+
+    return -1;
+}
+
+static bool view_strikes_as(const WeaponView &w, int dam, Character *ch, const DLString &skill)
+{
+    if (stroke_damage(w.attack) == dam)
+        return true;
+
+    if (!skill.empty()) {
+        auto rule = strokeRules.find(skill);
+        return rule != strokeRules.end() && rule->second.damage == dam
+            && view_forced_attack(w, view_open_attacks(w, ch), rule->second) != -1;
+    }
+
+    for (int attack: view_open_attacks(w, ch))
+        if (stroke_damage(attack) == dam)
+            return true;
+
+    return false;
+}
+
+std::vector<int> get_weapon_attacks(Object *wield)
+{
+    return view_attacks(weapon_view(wield));
+}
+
+std::vector<int> get_weapon_attacks(struct obj_index_data *pWield)
+{
+    return view_attacks(weapon_view(pWield));
+}
+
+int weapon_stroke(Object *wield, Character *ch, const DLString &skill)
+{
+    WeaponView w = weapon_view(wield);
+    std::vector<int> open = view_open_attacks(w, ch);
+
+    // One open attack: no roll, so untyped weapons keep the random sequence of a blow.
+    if (open.size() == 1)
+        return w.attack;
+
+    auto rule = strokeRules.find(skill);
+    if (rule != strokeRules.end()) {
+        int forced = view_forced_attack(w, open, rule->second);
+        if (forced != -1)
+            return forced;
+    }
+
+    return open[number_range(0, open.size() - 1)];
+}
+
+bool weapon_strikes_as(Object *wield, int dam, Character *ch, const DLString &skill)
+{
+    return wield && wield->item_type == ITEM_WEAPON
+        && view_strikes_as(weapon_view(wield), dam, ch, skill);
+}
+
+bool weapon_strikes_as(struct obj_index_data *pWield, int dam, Character *ch, const DLString &skill)
+{
+    return pWield && pWield->item_type == ITEM_WEAPON
+        && view_strikes_as(weapon_view(pWield), dam, ch, skill);
+}
+
+bool weapon_stabs(Object *wield, Character *ch, const DLString &skill)
+{
+    return weapon_strikes_as(wield, DAM_PIERCE, ch, skill)
+        || (wield && wield->item_type == ITEM_WEAPON && get_weapon_class(wield) == WEAPON_DAGGER);
+}
+
+bool weapon_stabs(struct obj_index_data *pWield, Character *ch, const DLString &skill)
+{
+    return weapon_strikes_as(pWield, DAM_PIERCE, ch, skill)
+        || (pWield && pWield->item_type == ITEM_WEAPON && pWield->value[0] == WEAPON_DAGGER);
+}
+
+std::vector<DLString> weapon_type_ids(int wclass)
+{
+    std::vector<DLString> ids;
+    for (auto const &t: weaponTypes)
+        if (t.second.wclass == wclass)
+            ids.push_back(t.first);
+    return ids;
 }

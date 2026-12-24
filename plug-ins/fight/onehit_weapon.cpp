@@ -75,13 +75,12 @@ void WeaponOneHit::init( )
     weaponSkill = skillManager->find( weapon_sn );
     skill = 20 + weaponSkill->getEffective( ch );
     
-    if (wield) 
-        attack = get_weapon_attack(wield);
-    else 
-        attack = ch->dam_type;
-
     if (attackOverride >= 0)
         attack = attackOverride;
+    else if (wield)
+        attack = weapon_stroke(wield, ch, command);
+    else
+        attack = ch->dam_type;
 
     dam_type = attack_table[attack].damage;
     
@@ -392,7 +391,7 @@ bool WeaponOneHit::mprog_immune()
 
 SkillWeaponOneHit::SkillWeaponOneHit(Character *ch, Character *victim, int sn)
             : Damage(ch, victim, 0, 0, DAMF_WEAPON),
-              WeaponOneHit( ch, victim, false ),
+              WeaponOneHit( ch, victim, false, skillManager->find(sn)->getName( ) ),
               SkillDamage( ch, victim, sn, 0, 0, DAMF_WEAPON )
               
 {

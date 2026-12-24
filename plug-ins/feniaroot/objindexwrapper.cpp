@@ -10,6 +10,8 @@
 #include "json_utils_ext.h"
 #include "loadsave.h"
 #include "itemeconomy.h"
+#include "weapons.h"
+#include "damageflags.h"
 #include "behavior.h"
 #include "string_utils.h"
 
@@ -234,6 +236,22 @@ NMI_GET( ObjIndexWrapper, gender, "грамматический род и чис
     if (target->gram_gender == MultiGender::UNDEF)
         return Register();
     return Register( target->gram_gender.toString() );
+}
+
+NMI_GET( ObjIndexWrapper, attack_names, "список (List) имен всех ударов оружия (таблица .tables.weapon_flags): первый свой, дальше дополнительные удары его типа (fight/weapon_names) в том порядке, в каком их открывает владение оружием; пустой для не-оружия")
+{
+    checkTarget();
+    return wrap_attacks( target->item_type == ITEM_WEAPON ? get_weapon_attacks(target) : std::vector<int>() );
+}
+
+NMI_INVOKE( ObjIndexWrapper, strikesAs, "(damtype[, ch[, skill]]): может ли оружие с этим прототипом бить типом damtype (имя или номер из .tables.damage_table): своим ударом или ударом, который открыло владение оружием ch (без ch -- только своим); skill -- имя умения из fight/weapon_strokes: ответ для удара этим умением, с его правилом о двуручном оружии (умение не из списка бьет только своим ударом)")
+{
+    checkTarget();
+    int dam = argnum2flag(args, 1, damage_table);
+    Character *ch = args.size() > 1 ? argnum2character(args, 2) : 0;
+    DLString skill = args.size() > 2 ? argnum2string(args, 3) : DLString::emptyString;
+
+    return Register( weapon_strikes_as(target, dam, ch, skill) );
 }
 
 NMI_GET( ObjIndexWrapper, instances, "список (List) всех предметов с этим прототипом" )

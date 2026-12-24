@@ -5558,7 +5558,7 @@ static int ga_blockBonus( Character *target, ::Object *primary )
     if (!rules.isObject( ) || !rules["block_bonus"].isNumeric( ))
         return 0;
     if (primary == 0 || primary->item_type != ITEM_WEAPON
-        || !subclass_weapon_fits( rules, primary ))
+        || !subclass_weapon_fits( rules, primary, target ))
         return 0;
     int bonus = rules["block_bonus"].asInt( );
     const Json::Value &ph = rules["phalanx"];
@@ -6353,39 +6353,41 @@ static double ga_grantWeapons( Character *target, const GAWeights &w, int level,
     return played > 0 ? w.weaponWeight * sum / played : 0;
 }
 
-// Does attack index attack deal pierce damage? An index past the table is not.
-static bool ga_attackPierce( int attack )
-{
-    if (attack < 0)
-        return false;
-    for (int i = 0; attack_table[i].name; i++)
-        if (i == attack)
-            return attack_table[i].damage == DAM_PIERCE;
-    return false;
-}
-
 // The weapon a granted skill or a strike hits with: the scored item when it is a weapon
-// (a live copy, or a candidate prototype), else the char's primary. wclass -1 = no
-// weapon. pierce = the attack's damage class is pierce; a candidate prototype is judged
-// by its own attack (value3), with no affect override.
-static void ga_grantHitWeapon( obj_index_data *pProto, ::Object *inst, ::Object *primary,
-                               int &wclass, bool &pierce )
-{
-    wclass = -1;
-    pierce = false;
-    ::Object *wep = primary;
-    if (inst != 0 && inst->item_type == ITEM_WEAPON)
-        wep = inst;
-    else if (pProto != 0 && pProto->item_type == ITEM_WEAPON) {
-        wclass = pProto->value[0];
-        pierce = ga_attackPierce( pProto->value[3] );
-        return;
+// (a live copy, or a candidate prototype), else the char's primary. At most one of inst
+// and proto is set, none = no weapon in hand (wclass -1).
+struct GAHitWeapon {
+    GAHitWeapon( obj_index_data *pProto, ::Object *scored, ::Object *primary )
+        : proto( 0 ), inst( 0 ), wclass( -1 )
+    {
+        if (scored != 0 && scored->item_type == ITEM_WEAPON)
+            inst = scored;
+        else if (pProto != 0 && pProto->item_type == ITEM_WEAPON)
+            proto = pProto;
+        else if (primary != 0 && primary->item_type == ITEM_WEAPON)
+            inst = primary;
+
+        if (inst != 0)
+            wclass = get_weapon_class( inst );
+        else if (proto != 0)
+            wclass = proto->value[0];
     }
-    if (wep == 0 || wep->item_type != ITEM_WEAPON)
-        return;
-    wclass = get_weapon_class( wep );
-    pierce = attack_table[get_weapon_attack( wep )].damage == DAM_PIERCE;
-}
+
+    // Does it pass the weapon gate of backstab or circle in the hands of ch?
+    bool stabs( Character *ch, const DLString &skill ) const
+    {
+        return inst != 0 ? weapon_stabs( inst, ch, skill ) : weapon_stabs( proto, ch, skill );
+    }
+
+    bool fits( const Json::Value &rules, Character *ch ) const
+    {
+        return inst != 0 ? subclass_weapon_fits( rules, inst, ch ) : subclass_weapon_fits( rules, proto, ch );
+    }
+
+    obj_index_data *proto;
+    ::Object *inst;
+    int wclass;
+};
 
 // Vampire form adds a share of the char's damroll on top (Fenia skillcommand/vampire/run:
 // damroll/2, damroll*11/10 for Karmina's marked followers), so gear damroll is worth that
@@ -6441,29 +6443,18 @@ static double ga_strikeMultFor( Character *target, const GAWeights &w, obj_index
     if (target == 0 || total <= 0)
         return 1.0;
 
-    int wclass;
-    bool pierce;
-    ga_grantHitWeapon( pProto, inst, primary, wclass, pierce );
-    if (wclass < 0)
+    GAHitWeapon weapon( pProto, inst, primary );
+    if (weapon.wclass < 0)
         return 1.0;   // GenericSkillOneHit: no weapon in hand, no multiplier
 
     double hits = w.strikeHits[GA_STRIKE_ANY];
-    if (pierce || wclass == WEAPON_DAGGER)
+    if (weapon.stabs( target, "backstab" ))   // dual backstab and circle: the same rule
         hits += w.strikeHits[GA_STRIKE_PIERCE];
-    if (wclass == WEAPON_SWORD)
+    if (weapon.wclass == WEAPON_SWORD)
         hits += w.strikeHits[GA_STRIKE_SWORD];
     if (w.strikeHits[GA_STRIKE_SUBCLASS] > 0) {
         const Json::Value &rules = subclass_rules( target );
-        bool fits;
-        if (!rules.isObject( ))
-            fits = false;
-        else if (inst != 0 && inst->item_type == ITEM_WEAPON)
-            fits = subclass_weapon_fits( rules, inst );
-        else if (pProto != 0 && pProto->item_type == ITEM_WEAPON)
-            fits = subclass_weapon_fits( rules, pProto );
-        else
-            fits = subclass_weapon_fits( rules, primary );
-        if (fits)
+        if (rules.isObject( ) && weapon.fits( rules, target ))
             hits += w.strikeHits[GA_STRIKE_SUBCLASS];
     }
     return 1.0 + hits;
@@ -6672,10 +6663,7 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
                 else if (prof == "ranger")
                     p *= ga_gk( "nature_share", 0.25 );
                 else if (prof == "thief") {
-                    int wclass;
-                    bool pierce;
-                    ga_grantHitWeapon( pProto, inst, primary, wclass, pierce );
-                    if (wclass != WEAPON_DAGGER) {
+                    if (GAHitWeapon( pProto, inst, primary ).wclass != WEAPON_DAGGER) {
                         gated = true;
                         break;
                     }
@@ -6840,14 +6828,9 @@ static double ga_grantsValue( Character *target, const GAWeights &w, obj_index_d
             double dice = target != 0 ? std::max( 0.0, swing ) / std::max( 1.0, w.weaponWeight )
                                       : 0.0;
             double damroll = target != 0 ? (double)target->damroll : item_pc_dmg( lvl, caster );
-            if (target != 0) {
-                int wclass;
-                bool pierce;
-                ga_grantHitWeapon( pProto, inst, primary, wclass, pierce );
-                if (!pierce && wclass != WEAPON_DAGGER) {
-                    gated = true;
-                    break;
-                }
+            if (target != 0 && !GAHitWeapon( pProto, inst, primary ).stabs( target, "circle" )) {
+                gated = true;
+                break;
             }
             double hit = ga_circleMult( (int)pct ) * (dice + damroll) + lvl;
             double rate = (double)pulse / std::max( 1, sk->getBeats( target ) );
@@ -7828,7 +7811,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     bool gaShieldBlocked = gaWielded != 0 && !target->is_npc( )
                            && target->getRace( )->getSize( ) < SIZE_LARGE
                            && IS_WEAPON_STAT( gaWielded, WEAPON_TWO_HANDS )
-                           && !subclass_bars_hand_item( gaSubclass, gaWielded, false );
+                           && !subclass_bars_hand_item( gaSubclass, gaWielded, false, target );
     if (gaSubclassed && gaSubclass["no_shield"].asBool( ))
         gaShieldBlocked = true;
 
@@ -7846,7 +7829,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
         // stats: a doll worn there is not the char's hold-slot item to replace.
         if (!o->wear_loc->givesAffects( ))
             continue;
-        if (subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield ))
+        if (subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield, target ))
             continue;
         int slot = o->pIndexData->wear_flags;
         REMOVE_BIT( slot, ITEM_TAKE );
@@ -8051,7 +8034,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
             && !ga_clericCanCompound( target, pObj ))
             continue;
         if (gaSubclassed && pObj->item_type == ITEM_WEAPON
-            && !subclass_weapon_fits( gaSubclass, pObj ))
+            && !subclass_weapon_fits( gaSubclass, pObj, target ))
             continue;
 
         // Redundancy set for THIS candidate: perma + worn items in OTHER slots (never
@@ -8204,7 +8187,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
             && !ga_clericCanCompound( target, o ))
             continue;
         if (gaSubclassed && o->item_type == ITEM_WEAPON
-            && !subclass_weapon_fits( gaSubclass, o ))
+            && !subclass_weapon_fits( gaSubclass, o, target ))
             continue;
 
         {
@@ -8264,7 +8247,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
         };
         std::map<int,std::vector<GAOnce>> pool;
         for (::Object *o = target->carrying; o; o = o->next_content) {
-            if (!ga_wornCounts( o ) || subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield ))
+            if (!ga_wornCounts( o ) || subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield, target ))
                 continue;
             int slot = o->pIndexData->wear_flags;
             REMOVE_BIT( slot, ITEM_TAKE );
@@ -8460,7 +8443,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     // its armour slots from upgrades either.
     std::map<int,int> wornSetMask;
     for (::Object *o = target->carrying; o; o = o->next_content) {
-        if (!ga_wornCounts( o ) || subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield ))
+        if (!ga_wornCounts( o ) || subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield, target ))
             continue;
         int slot = o->pIndexData->wear_flags;
         REMOVE_BIT( slot, ITEM_TAKE );
@@ -8722,11 +8705,11 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
     // A left-hand item the subclass bars counts as gone: no worn value to beat, and
     // the dual verdict never names it as the off-hand to keep or replace.
     ::Object *gaOffhandWorn = gaOffhand;   // what the off hand really holds
-    if (subclass_bars_hand_item( gaSubclass, gaOffhand, true ))
+    if (subclass_bars_hand_item( gaSubclass, gaOffhand, true, target ))
         gaOffhand = 0;
-    if (subclass_bars_hand_item( gaSubclass, gaShield, false ))
+    if (subclass_bars_hand_item( gaSubclass, gaShield, false, target ))
         gaShield = 0;
-    bool gaPrimaryBarred = subclass_bars_hand_item( gaSubclass, gaPrimary, false );
+    bool gaPrimaryBarred = subclass_bars_hand_item( gaSubclass, gaPrimary, false, target );
     bool gaHuge = target->getRace( )->getSize( ) >= SIZE_HUGE;
     GAOffhand om = ga_offhandModel( target, w, gaPrimary );
 
@@ -8949,13 +8932,13 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
             // A weapon the subclass bars still takes its hand but is worth nothing there:
             // any legal pick replaces it.
             if (primary != 0) {
-                double psc = subclass_bars_hand_item( gaSubclass, primary, false ) ? 0.0
+                double psc = subclass_bars_hand_item( gaSubclass, primary, false, target ) ? 0.0
                            : ga_score( target, primary, w, rawStat, capStat, true );
                 wornScores.push_back( psc );
                 if (wornMinVnum == 0 || psc < wornMinScore) { wornMinScore = psc; wornMinVnum = primary->pIndexData->vnum; }
             }
             if (offhand != 0) {
-                double osc = subclass_bars_hand_item( gaSubclass, offhand, true ) ? 0.0
+                double osc = subclass_bars_hand_item( gaSubclass, offhand, true, target ) ? 0.0
                            : ga_score( target, offhand, w, rawStat, capStat, true );
                 wornScores.push_back( osc );
                 if (wornMinVnum == 0 || osc < wornMinScore) { wornMinScore = osc; wornMinVnum = offhand->pIndexData->vnum; }
@@ -8979,7 +8962,7 @@ NMI_INVOKE( CharacterWrapper, gearAdvice, "(profile, [lockedSlots], [slotFilter]
                 REMOVE_BIT( ws, ITEM_TAKE );
                 if ((ws & slotFilter) == 0)
                     continue;
-                double osc = subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield ) ? 0.0
+                double osc = subclass_bars_hand_item( gaSubclass, o, o->wear_loc == wear_second_wield, target ) ? 0.0
                            : ga_score( target, o, w, rawStat, capStat, true );
                 wornScores.push_back( osc );
                 if (wornMinVnum == 0 || osc < wornMinScore) { wornMinScore = osc; wornMinVnum = o->pIndexData->vnum; }

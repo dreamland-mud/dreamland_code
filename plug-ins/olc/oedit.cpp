@@ -37,6 +37,8 @@
 #include "merc.h"
 #include "interp.h"
 #include "weapontier.h"
+#include "weapons.h"
+#include "itemflags.h"
 #include "websocketrpc.h"
 #include "act.h"
 #include "behavior.h"
@@ -411,6 +413,9 @@ OEDIT(show)
 
     show_obj_values(ch, pObj, showWeb);
 
+    if (pObj->item_type == ITEM_WEAPON && !pObj->getProperty("weapon_type").empty())
+        ptc(ch, "Type:     [%s] {D(weapontype){x\n\r", pObj->getProperty("weapon_type").c_str());
+
     if (pObj->item_type == ITEM_KEY)
         ch->send_to(key_proto_locks(ch, pObj->vnum));
 
@@ -710,6 +715,53 @@ OEDIT(random)
     pObj->props[bhv_random_weapon->getName()]["bestTier"] = bestTier.toString();
     
     ptc(ch, "This weapon is now random, bestTier set to %d, affects removed.\r\n", bestTier.getValue());
+    return true;
+}
+
+OEDIT(weapontype)
+{
+    OBJ_INDEX_DATA *pObj;
+    DLString arg = DLString(argument).getOneArgument();
+
+    EDIT_OBJ(ch, pObj);
+
+    if (pObj->item_type != ITEM_WEAPON) {
+        stc("Only a weapon has a weapon type.\r\n", ch);
+        return false;
+    }
+
+    int wclass = pObj->value[0];
+    std::vector<DLString> ids = weapon_type_ids(wclass);
+
+    if (arg.empty()) {
+        stc("Usage:\r\nweapontype <id> - type of this weapon, an id from fight/weapon_names\r\n", ch);
+        stc("weapontype clear - no type: the weapon keeps its single hit\r\n", ch);
+        ptc(ch, "Types of class %s: %s\r\n", weapon_class.name(wclass).c_str(),
+            String::join(std::list<DLString>(ids.begin(), ids.end()), ", ").c_str());
+        return false;
+    }
+
+    if (arg_is_clear(arg)) {
+        if (!pObj->props.isObject() || !pObj->props.isMember("weapon_type")) {
+            stc("This weapon has no type.\r\n", ch);
+            return false;
+        }
+
+        pObj->props.removeMember("weapon_type");
+        if (pObj->props.empty())
+            pObj->props = Json::Value();   // or it is saved as <props>{}</props>
+        stc("Weapon type removed.\r\n", ch);
+        return true;
+    }
+
+    if (std::find(ids.begin(), ids.end(), arg) == ids.end()) {
+        ptc(ch, "Weapon class %s has no type '%s', see 'weapontype'.\r\n",
+            weapon_class.name(wclass).c_str(), arg.c_str());
+        return false;
+    }
+
+    pObj->props["weapon_type"] = arg;
+    ptc(ch, "Weapon type set to %s.\r\n", arg.c_str());
     return true;
 }
 

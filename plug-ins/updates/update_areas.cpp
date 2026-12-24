@@ -25,8 +25,6 @@
 #include "../loadsave/behavior_utils.h"
 #include "weapongenerator.h"
 #include "weapons.h"
-#include "attacks.h"
-#include "damageflags.h"
 #include "vnum.h"
 
 #include "descriptor.h"
@@ -558,13 +556,6 @@ static bool is_bow(Object *obj)
     return obj->item_type == ITEM_WEAPON && get_weapon_class(obj) == WEAPON_BOW;
 }
 
-static bool is_stabber(Object *obj)
-{
-    return obj->item_type == ITEM_WEAPON
-        && (attack_table[get_weapon_attack(obj)].damage == DAM_PIERCE
-            || get_weapon_class(obj) == WEAPON_DAGGER);
-}
-
 static void arm_class_mob(NPCharacter *mob)
 {
     if (IS_CHARMED(mob) || mob_has_occupation(mob, OCC_SHOPPER))
@@ -593,7 +584,7 @@ static void arm_class_mob(NPCharacter *mob)
                 wear_wield->equip(obj);
             return;
         }
-        if (ranger ? is_bow(obj) : is_stabber(obj))
+        if (ranger ? is_bow(obj) : weapon_stabs(obj, mob, "backstab"))
             return;
     }
 
@@ -621,7 +612,7 @@ static void arm_class_mob(NPCharacter *mob)
         gen.randomTier(3);
     gen.randomizeAll();
 
-    if (!(ranger ? is_bow(obj) : is_stabber(obj)) || !wear_wield->equip(obj)) {
+    if (!(ranger ? is_bow(obj) : weapon_stabs(obj, mob, "backstab")) || !wear_wield->equip(obj)) {
         extract_obj(obj);
         return;
     }

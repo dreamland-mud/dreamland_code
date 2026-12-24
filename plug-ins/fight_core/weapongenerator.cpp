@@ -26,6 +26,7 @@
 #include "material.h"
 #include "material-table.h"
 #include "attacks.h"
+#include "weapons.h"
 #include "loadsave.h"
 #include "dl_math.h"
 #include "math_utils.h"
@@ -75,6 +76,7 @@ Json::Value weapon_names;
 CONFIGURABLE_LOADED(fight, weapon_names)
 {
     weapon_names = value;
+    weapon_types_load(weapon_names);
 }
 
 /*--------------------------------------------------------------------------

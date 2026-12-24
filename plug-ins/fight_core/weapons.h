@@ -5,10 +5,14 @@
 #ifndef WEAPONS_H
 #define WEAPONS_H
 
+#include <vector>
+#include "dlstring.h"
+
 class Character;
 class Object;
 class Skill;
 struct obj_index_data;
+namespace Json { class Value; }
 
 Object * get_wield( Character *ch, bool secondary );
 int         get_weapon_sn( Character *ch, bool secondary );
@@ -83,6 +87,47 @@ int weapon_ave(struct obj_index_data *pWield);
  * key, a malformed row or the config not loaded.
  */
 int weapon_defense_factor( int wclass, const char *key, int def );
+
+/*
+ * Weapons with several hit types.
+ *
+ * The weapon_type property (instance first, then prototype) names one entry of
+ * fight/weapon_names.json by its id; the entry's 'attacks' are what the weapon
+ * can strike with besides its own hit. The own hit (get_weapon_attack, or value3
+ * of a prototype) comes first and is always open. The next damage classes open
+ * at the bars of fight/weapon_strokes.json on the wielder's effective skill in
+ * the weapon's class. A weapon with no type, with an unknown one or with a type of
+ * another weapon class (its class is changed by an affect) has its own hit only.
+ *
+ * Everywhere below ch is the wielder; with ch 0 only the own hit counts. skill
+ * is the name of the skill that strikes, empty for a plain blow.
+ */
+
+/** Every attack (weapon_flags value) of the weapon, open or not: its own hit, then one
+ *  per further damage class, in the order they open. */
+std::vector<int> get_weapon_attacks(Object *wield);
+std::vector<int> get_weapon_attacks(struct obj_index_data *pWield);
+
+/** The attack of one blow. A skill listed in weapon_strokes.json strikes with its own
+ *  damage class when that is open; anything else rolls evenly among the open attacks.
+ *  Draws no random number for a weapon with one open attack. */
+int weapon_stroke(Object *wield, Character *ch, const DLString &skill = DLString::emptyString);
+
+/** Can the weapon strike with damage class dam (DAM_xxx)? With a skill the answer is for
+ *  that skill's strike: one_handed in weapon_strokes.json leaves a two-handed weapon its
+ *  own hit only, and so does a skill that is not listed there. */
+bool weapon_strikes_as(Object *wield, int dam, Character *ch, const DLString &skill = DLString::emptyString);
+bool weapon_strikes_as(struct obj_index_data *pWield, int dam, Character *ch, const DLString &skill = DLString::emptyString);
+
+/** The weapon gate of backstab and circle: a dagger, or a weapon that pierces for that skill. */
+bool weapon_stabs(Object *wield, Character *ch, const DLString &skill);
+bool weapon_stabs(struct obj_index_data *pWield, Character *ch, const DLString &skill);
+
+/** Ids a weapon_type property may hold for this weapon class (WEAPON_xxx). */
+std::vector<DLString> weapon_type_ids(int wclass);
+
+/** Rebuild the type index, called when fight/weapon_names.json is loaded. */
+void weapon_types_load(const Json::Value &names);
 
 
 #endif
