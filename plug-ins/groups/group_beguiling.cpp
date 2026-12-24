@@ -93,7 +93,7 @@ bool MagicJar::area( )
     
     if (!carrier
         || carrier->is_npc( )
-        || IS_SET(carrier->in_room->room_flags, 
+        || IS_SET(carrier->in_room->pIndexData->room_flags, 
                   ROOM_SAFE|ROOM_SOLITARY|ROOM_PRIVATE)
         || !carrier->in_room->pIndexData->guilds.empty( ))
     {

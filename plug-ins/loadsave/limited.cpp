@@ -162,8 +162,9 @@ void limit_ground_decay(Object *obj)
         obj->timestamp -= Date::SECOND_IN_DAY;
     }
 
-    // Speed up decay in safe rooms or for NPCs
-    else if (ch->is_npc() || IS_SET(ch->in_room->room_flags, ROOM_SAFE)) {
+    // Speed up decay for NPCs or in rooms that are always safe. A room made safe
+    // for a while by an affect (the shelter spell) does not count.
+    else if (ch->is_npc() || IS_SET(ch->in_room->pIndexData->room_flags, ROOM_SAFE)) {
         obj->timestamp -= Date::SECOND_IN_DAY;
         ch->pecho(_("%^O1 в твоих руках неумолимо истонча%1$nется|ются."), obj);
         ch->pecho(_("Лимитные вещи созданы для войны, и в {hh86безопасной комнате{x им находиться нельзя."));
