@@ -72,7 +72,8 @@ bool ClanItem::isHeld( ) const
     if (carrier->is_npc( ))
         return false;
 
-    if (IS_SET(carrier->in_room->room_flags, ROOM_SAFE|ROOM_SOLITARY|ROOM_PRIVATE))
+    // Prototype flags: a shelter cast on the thief's room must not send the relic home.
+    if (IS_SET(carrier->in_room->pIndexData->room_flags, ROOM_SAFE|ROOM_SOLITARY|ROOM_PRIVATE))
         return false;
      
     if (!carrier->in_room->pIndexData->guilds.empty( ))
