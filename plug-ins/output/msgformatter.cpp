@@ -318,7 +318,7 @@ again:
                 s += russian_case( argStr(), *f );
                 break;
             case 'K':
-                s += argSkill()->getNameFor(to).ruscase(*f);
+                s += argSkill()->getNameFor(viewerLang(to)).ruscase(*f);
                 break;
             case 'P':
                 cs = URANGE(0, *f - '1', (int)(sizeof(pronoun)/sizeof(*pronoun) - 1));
