@@ -471,6 +471,10 @@ bool Character::can_see( const Character *victim, bool ignoreDark ) const
 
 bool oprog_invisible( Object *obj, const Character *ch )
 {
+    // Sunk or buried: hidden from everyone, gods included, until brought up.
+    if (!obj->getHiding( ).empty( ))
+        return true;
+
     FENIA_CALL( obj, "Invisible", "C", ch )
     FENIA_NDX_CALL( obj, "Invisible", "OC", obj, ch )
 

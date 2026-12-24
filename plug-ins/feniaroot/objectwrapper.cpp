@@ -723,6 +723,40 @@ NMI_INVOKE( ObjectWrapper, obj_to_room , "(room): положить предме�
     return wrap(target);
 }
 
+NMI_GET( ObjectWrapper, hiding, "где спрятан предмет: sunk (на дне), buried (закопан) или пустая строка")
+{
+    checkTarget();
+    return Register( target->getHiding( ) );
+}
+
+NMI_INVOKE( ObjectWrapper, sink , "(): утопить предмет, лежащий в комнате: на дно этой комнаты (hiding станет sunk) или в подводную комнату ниже")
+{
+    checkTarget();
+    if (!target->in_room)
+        throw Scripting::Exception("sink: object is not on the floor");
+
+    ::obj_sink( target );
+    return Register( );
+}
+
+NMI_INVOKE( ObjectWrapper, bury , "(): закопать предмет в комнате, где он лежит или куда попадет (hiding станет buried)")
+{
+    checkTarget();
+    target->hide( "buried" );
+    if (target->in_room && !IS_SET(target->extra_flags, ITEM_NOSAVEDROP))
+        save_items( target->in_room );
+    return Register( );
+}
+
+NMI_INVOKE( ObjectWrapper, unhide , "(): снова сделать видимым утонувший или закопанный предмет")
+{
+    checkTarget();
+    target->unhide( );
+    if (target->in_room && !IS_SET(target->extra_flags, ITEM_NOSAVEDROP))
+        save_items( target->in_room );
+    return Register( );
+}
+
 NMI_INVOKE( ObjectWrapper, obj_from_obj , "(): deprecated")
 {
     return Register( );

@@ -192,6 +192,16 @@ public:
     void setProperty(const DLString &key, const DLString &value);
     void setProperty(const DLString &key, const DLString &subkey, const DLString &value);
 
+    /** Where this item lies out of everyone's sight: "sunk" on the bottom of
+     *  deep water (the dive command), "buried" in the ground (a shovel), or
+     *  empty for an ordinary item. Saved with the item, and gone as soon as
+     *  the item leaves the floor (obj_from_room). */
+    DLString getHiding( ) const;
+    void hide( const DLString &where );
+    void unhide( );
+    /** When a sunk item went down, 0 if unknown. */
+    time_t getSunkTime( ) const;
+
     virtual NounPointer toNoun( const DLObject *forWhom = NULL, int flags = 0 ) const;
 
     /** Return instance or index data value[0], depending on item type. */

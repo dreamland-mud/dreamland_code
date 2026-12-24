@@ -25,6 +25,7 @@
 #include "object.h"
 #include "affect.h"
 #include "character.h"
+#include "dreamland.h"
 
 #include "def.h"
 
@@ -480,6 +481,46 @@ void Object::setProperty(const DLString &key, const DLString &value)
 void Object::setProperty(const DLString &key, const DLString &subkey, const DLString &value)
 {
     props[key][subkey] = value;
+}
+
+// Read straight from the instance: this runs on every visibility check, and a
+// prototype can't be hidden.
+DLString Object::getHiding( ) const
+{
+    if (!props.isObject( ) || !props.isMember( "hidden" ) || !props["hidden"].isString( ))
+        return DLString::emptyString;
+
+    return props["hidden"].asString( );
+}
+
+void Object::hide( const DLString &where )
+{
+    props["hidden"] = where;
+
+    if (where == "sunk")
+        props["sunkAt"] = DLString( (long)dreamland->getCurrentTime( ) );
+    else
+        props.removeMember( "sunkAt" );
+}
+
+void Object::unhide( )
+{
+    // Back in sight: on deep water it floats afresh before it sinks again.
+    water_float = -2;
+
+    if (!props.isObject( ))
+        return;
+
+    props.removeMember( "hidden" );
+    props.removeMember( "sunkAt" );
+}
+
+time_t Object::getSunkTime( ) const
+{
+    if (!props.isObject( ) || !props.isMember( "sunkAt" ) || !props["sunkAt"].isString( ))
+        return 0;
+
+    return atol( props["sunkAt"].asCString( ) );
 }
 
 /**
