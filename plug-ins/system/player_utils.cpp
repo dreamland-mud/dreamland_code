@@ -23,6 +23,10 @@ bool Player::isNewbie(PCMemoryInterface *pcm)
 
 lang_t Player::lang(Character *ch)
 {
+    // No viewer: a string formatted for nobody (Fenia .fmt, .fmtLang with %K).
+    if (!ch)
+        return LANG_DEFAULT;
+
     if (ch->is_npc()) {
         if (ch->getNPC()->switchedFrom)
             return lang(ch->getNPC()->switchedFrom);
