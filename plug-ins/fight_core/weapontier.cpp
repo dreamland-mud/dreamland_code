@@ -77,8 +77,23 @@ static int valid_tier(const DLString &tierName)
     return tier;
 }
 
+// Recipe complexity 1..10 as an item tier: 1 common, 2 uncommon, 3 rare,
+// 4-5 epic, 6-10 legendary. Same ladder as .tmp.craft.complexityTier in
+// dreamland_fenia utils/craft, which colours the recipe lists.
+static int recipe_tier(int complexity)
+{
+    if (complexity <= 0)
+        return 0;
+    if (complexity <= 3)
+        return WORST_TIER + 1 - complexity;
+    return complexity <= 5 ? BEST_TIER + 1 : BEST_TIER;
+}
+
 int get_item_tier(Object *obj)
 {
+    if (obj->item_type == ITEM_RECIPE)
+        return recipe_tier(obj->value2());
+
     DLString tierName = obj->getProperty("tier");
     return valid_tier(tierName);
 }

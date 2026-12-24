@@ -60,7 +60,7 @@ int random_weapon_tier(int bestTier, int legendaryPerMille = 0);
  */
 int random_weapon_tier_range(int bestTier, int worstTier, int legendaryPerMille);
 
-// Return tier number stored in this item's properties.
+// Return tier number stored in this item's properties, or a recipe's rank by complexity.
 int get_item_tier(Object *obj);
 
 // Return tier number for the prototype.
