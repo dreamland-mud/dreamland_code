@@ -11,6 +11,7 @@
 class Character;
 class Object;
 class Skill;
+class XMLMultiString;
 struct obj_index_data;
 namespace Json { class Value; }
 
@@ -144,6 +145,7 @@ bool weapon_strikes_as(struct obj_index_data *pWield, int dam, Character *ch, co
  *  when no skill opens it (the weapon has no such hit, the bar is above 100, or the
  *  skill that strikes may not use it, see weapon_strikes_as). */
 int weapon_strike_bar(Object *wield, int dam, const DLString &skill = DLString::emptyString);
+int weapon_strike_bar(struct obj_index_data *pWield, int dam, const DLString &skill = DLString::emptyString);
 
 /** The weapon gate of backstab and circle: a weapon that pierces for that skill, or a
  *  dagger. A dagger whose type lists attacks but no pierce (a kukri) is no stabber. */
@@ -159,6 +161,10 @@ int stroke_damage(int attack);
 
 /** Does one of these attacks land with damage class dam? */
 bool attacks_strike_as(const std::vector<int> &attacks, int dam);
+
+/** The display name of the weapon's type, Russian with case pads; empty when the weapon has
+ *  no type or one that does not count (unknown, or of another weapon class). */
+const XMLMultiString & weapon_type_name(struct obj_index_data *pWield);
 
 /** Ids a weapon_type property may hold for this weapon class (WEAPON_xxx). */
 std::vector<DLString> weapon_type_ids(int wclass);

@@ -9,6 +9,7 @@
 #include <jsoncpp/json/json.h>
 
 #include "logstream.h"
+#include "xmlmultistring.h"
 #include "skill.h"
 #include "skillmanager.h"
 #include "skillreference.h"
@@ -359,6 +360,7 @@ int weapon_defense_factor( int wclass, const char *key, int def )
  *-------------------------------------------------------------------------*/
 struct WeaponType {
     int wclass;
+    XMLMultiString name;
     std::vector<int> attacks;
 };
 static std::map<DLString, WeaponType> weaponTypes;
@@ -398,6 +400,9 @@ void weapon_types_load(const Json::Value &names)
 
             WeaponType &type = weaponTypes[id];
             type.wclass = wclass;
+            type.name[RU] = entry["short"].asString();
+            type.name[EN] = entry["short_en"].asString();
+            type.name[UA] = entry["short_ua"].asString();
 
             if (!entry["attacks"].isArray())
                 continue;
@@ -506,21 +511,28 @@ bool attacks_strike_as(const std::vector<int> &attacks, int dam)
     return false;
 }
 
-/** The attacks the weapon's type lists; empty without a type, with an unknown one or with
- *  one of another weapon class. */
-static std::vector<int> view_type_attacks(const WeaponView &w)
+/** The weapon's type; 0 without a type, with an unknown one or with one of another weapon
+ *  class. */
+static const WeaponType * view_type(const WeaponView &w)
 {
     if (w.type.empty())
-        return std::vector<int>();
+        return 0;
 
     auto t = weaponTypes.find(w.type);
     if (t == weaponTypes.end()) {
         if (unknownTypes.insert(w.type).second)
             LogStream::sendWarning() << "Unknown weapon_type '" << w.type << "', the weapon keeps its own hit" << endl;
-        return std::vector<int>();
+        return 0;
     }
 
-    return t->second.wclass == w.wclass ? t->second.attacks : std::vector<int>();
+    return t->second.wclass == w.wclass ? &t->second : 0;
+}
+
+/** The attacks the weapon's type lists, empty when it has none that counts. */
+static std::vector<int> view_type_attacks(const WeaponView &w)
+{
+    const WeaponType *type = view_type(w);
+    return type ? type->attacks : std::vector<int>();
 }
 
 static std::vector<int> view_attacks(const WeaponView &w)
@@ -591,12 +603,8 @@ static bool view_strikes_as(const WeaponView &w, int dam, Character *ch, const D
     return attacks_strike_as(view_open_attacks(w, ch), dam);
 }
 
-int weapon_strike_bar(Object *wield, int dam, const DLString &skill)
+static int view_strike_bar(const WeaponView &w, int dam, const DLString &skill)
 {
-    if (!wield || wield->item_type != ITEM_WEAPON)
-        return -1;
-
-    WeaponView w = weapon_view(wield);
     std::vector<int> attacks = view_attacks(w);
 
     for (size_t i = 0; i < attacks.size(); i++) {
@@ -608,6 +616,23 @@ int weapon_strike_bar(Object *wield, int dam, const DLString &skill)
     }
 
     return -1;
+}
+
+int weapon_strike_bar(Object *wield, int dam, const DLString &skill)
+{
+    return wield && wield->item_type == ITEM_WEAPON ? view_strike_bar(weapon_view(wield), dam, skill) : -1;
+}
+
+int weapon_strike_bar(struct obj_index_data *pWield, int dam, const DLString &skill)
+{
+    return pWield && pWield->item_type == ITEM_WEAPON ? view_strike_bar(weapon_view(pWield), dam, skill) : -1;
+}
+
+const XMLMultiString & weapon_type_name(struct obj_index_data *pWield)
+{
+    static const XMLMultiString noName;
+    const WeaponType *type = pWield && pWield->item_type == ITEM_WEAPON ? view_type(weapon_view(pWield)) : 0;
+    return type ? type->name : noName;
 }
 
 std::vector<int> get_weapon_attacks(Object *wield)

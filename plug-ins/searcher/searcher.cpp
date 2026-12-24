@@ -30,6 +30,7 @@
 #include "comm.h"
 #include "weapontier.h"
 #include "weapons.h"
+#include "damageflags.h"
 #include "loadsave.h"
 #include "tohit.h"
 #include "occupations.h"
@@ -99,6 +100,31 @@ static void json_lang_flags( Json::Value &j, const char *key,
 {
     for (int i = 0; i < 3; i++)
         j[( DLString( key ) + dump_suffix[i] ).c_str( )] = table.messages( bits, false, '1', dump_langs[i] );
+}
+
+/** What a weapon strikes with, in the order weapon skill opens it: the damage class, the
+ *  weapon skill percent that opens the hit ('at', 0 = the weapon's own hit) and the word
+ *  for it, instrumental in RU and UA ("strikes with ..."). */
+static Json::Value json_weapon_hits( OBJ_INDEX_DATA *pObj )
+{
+    Json::Value hits( Json::arrayValue );
+
+    for (int attack: get_weapon_attacks( pObj )) {
+        int dam = stroke_damage( attack );
+        int bar = weapon_strike_bar( pObj, dam );
+        // No skill opens this one: its bar is set above 100.
+        if (bar < 0)
+            continue;
+
+        Json::Value h;
+        h["dam"] = damage_table.name( dam );
+        h["at"] = bar;
+        for (int i = 0; i < 3; i++)
+            h[( DLString( "name" ) + dump_suffix[i] ).c_str( )] = damage_table.message( dam, '5', dump_langs[i] );
+        hits.append( h );
+    }
+
+    return hits;
 }
 
 /** Armor class against each damage kind as the wearer gets it: the armor's
@@ -606,6 +632,8 @@ public:
             // For 'noident' items only show a subset of fields.
             if (!IS_SET(pObj->extra_flags, ITEM_NOIDENT)) {
                 json_lang_flags(w, "special", weapon_type2, pObj->value[4]);
+                json_lang_string(w, "wtype", weapon_type_name(pObj));
+                w["hits"] = json_weapon_hits(pObj);
                 w["d1"] = d1;
                 w["d2"] = d2;
                 w["ave"] = ave;
@@ -623,6 +651,7 @@ public:
                 w["align"] = align;
             } else {
                 w["special"] = w["specialEn"] = w["specialUa"] = 
+                w["wtype"] = w["wtypeEn"] = w["wtypeUa"] = w["hits"] = 
                 w["d1"] = w["d2"] = w["ave"] = 
                 w["hr"] = w["dr"] = w["hp"] = 
                 w["mana"] = w["saves"] = 
