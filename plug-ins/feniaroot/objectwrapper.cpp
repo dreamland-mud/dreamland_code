@@ -15,6 +15,8 @@
 #include "attacks.h"
 #include "wearloc_utils.h"
 #include "weapons.h"
+#include "skill.h"
+#include "skillmanager.h"
 #include "tohit.h"
 #include "occupations.h"
 #include "behavior.h"
@@ -644,6 +646,26 @@ NMI_INVOKE( ObjectWrapper, strikeBar, "(damtype[, skill]): сколько про
     int bar = weapon_strike_bar(target, dam, skill);
 
     return bar < 0 ? Register() : Register( bar );
+}
+
+NMI_INVOKE( ObjectWrapper, canStab, "(ch, skill): пройдет ли оружие в руках ch проверку умения skill, которое бьет в спину (backstab, circle): бьет уколом для этого умения (см. strikesAs) или это кинжал, кроме кинжалов, чей тип знает удары, но не укол (кукри)")
+{
+    checkTarget();
+    Character *ch = argnum2character(args, 1);
+    DLString skill = argnum2string(args, 2);
+
+    return Register( weapon_stabs(target, ch, skill) );
+}
+
+NMI_INVOKE( ObjectWrapper, weaponSkill, "(ch): имя умения, которым ch владеет этим оружием: умение вида оружия, а копьем для конного тарана (fight/joust) Рыцарь владеет лучшим из умений spear и lance; пустая строка для не-оружия")
+{
+    checkTarget();
+    Character *ch = argnum2character(args, 1);
+
+    if (target->item_type != ITEM_WEAPON)
+        return Register( DLString::emptyString );
+
+    return Register( skillManager->find( get_weapon_sn( target, ch ) )->getName( ) );
 }
 
 #define SETGETVALUE(x) \

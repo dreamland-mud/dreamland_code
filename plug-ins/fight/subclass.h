@@ -27,6 +27,15 @@ struct obj_index_data;
 bool subclass_weapon_fits( const Json::Value &rules, Object *obj, Character *ch );
 bool subclass_weapon_fits( const Json::Value &rules, obj_index_data *pObj, Character *ch );
 
+/** Percent of its damage a plain blow of damage class dam (DAM_xxx) keeps under the record:
+ *  its blow_pct, 100 for a type not listed there or a null record. */
+int subclass_blow_pct( const Json::Value &rules, int dam );
+
+/** The same for a weapon: the average over the attacks open to ch, which plain blows roll
+ *  among evenly (weapons.h get_weapon_open_attacks). */
+double subclass_blow_avg( const Json::Value &rules, Object *obj, Character *ch );
+double subclass_blow_avg( const Json::Value &rules, obj_index_data *pObj, Character *ch );
+
 /** Does the record keep the off hand free of a weapon: single (one weapon)
  *  or shield (a shield on that arm)? */
 bool subclass_one_hand( const Json::Value &rules );

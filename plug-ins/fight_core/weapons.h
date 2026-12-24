@@ -21,6 +21,23 @@ int          get_weapon_sn( struct obj_index_data *pWield );
 Skill *  get_weapon_skill( Object *wield );
 
 /*
+ * The skill ch fights with when this weapon is in hand: the skill of its class, except
+ * that a Knight holds a jousting spear by the better of spear and the clan's lance.
+ * Read the skill percent of a weapon through these; the forms above name the class only.
+ * With ch 0 it is the skill of the class.
+ */
+int get_weapon_sn( Object *wield, Character *ch );
+int get_weapon_sn( struct obj_index_data *pWield, Character *ch );
+
+/** A spear for the Knights' joust: one-handed, its weight inside fight/joust.json.
+ *  Nothing jousts while that file is missing or broken. */
+bool weapon_jousts( Object *wield );
+bool weapon_jousts( struct obj_index_data *pWield );
+
+/** ch has the clan skill lance and the clan owns it in its catalog. */
+bool lance_usable( Character *ch );
+
+/*
  * A weapon's fighting stats: the values it was built with, plus whatever the
  * affects sitting on it say. An affect overrides the class or the attack type
  * outright (APPLY_WEAPON_CLASS, APPLY_WEAPON_ATTACK) and shifts the dice
@@ -48,6 +65,9 @@ Skill *  get_weapon_skill( Object *wield );
  *     dimensions and utils/weight -- shape, weight and smithing
  * Changing any of those to the affected value is a design decision, not a
  * tidy-up. Say why here if you do.
+ *
+ * WEAPON_LANCE is a retired class, its number stays reserved. A weapon still built
+ * with it counts as a spear everywhere below.
  */
 int get_weapon_class(Object *wield);
 
@@ -125,9 +145,20 @@ bool weapon_strikes_as(struct obj_index_data *pWield, int dam, Character *ch, co
  *  skill that strikes may not use it, see weapon_strikes_as). */
 int weapon_strike_bar(Object *wield, int dam, const DLString &skill = DLString::emptyString);
 
-/** The weapon gate of backstab and circle: a dagger, or a weapon that pierces for that skill. */
+/** The weapon gate of backstab and circle: a weapon that pierces for that skill, or a
+ *  dagger. A dagger whose type lists attacks but no pierce (a kukri) is no stabber. */
 bool weapon_stabs(Object *wield, Character *ch, const DLString &skill);
 bool weapon_stabs(struct obj_index_data *pWield, Character *ch, const DLString &skill);
+
+/** The attacks open to ch, its own hit first: what a plain blow rolls among, evenly. */
+std::vector<int> get_weapon_open_attacks(Object *wield, Character *ch);
+std::vector<int> get_weapon_open_attacks(struct obj_index_data *pWield, Character *ch);
+
+/** The damage class (DAM_xxx) a blow with this attack lands with: 'none' lands as bash. */
+int stroke_damage(int attack);
+
+/** Does one of these attacks land with damage class dam? */
+bool attacks_strike_as(const std::vector<int> &attacks, int dam);
 
 /** Ids a weapon_type property may hold for this weapon class (WEAPON_xxx). */
 std::vector<DLString> weapon_type_ids(int wclass);

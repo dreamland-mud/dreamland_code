@@ -90,7 +90,6 @@ GSN(hazukure);
 GSN(hand_block);
 GSN(iaido);
 GSN(katana);
-GSN(lance);
 GSN(liturgy);
 GSN(mastering_pound);
 GSN(mastering_sword);
@@ -1104,7 +1103,7 @@ void round_blow_landed( Character *ch )
         achievement( ch, "eleven_strikes" );
 }
 
-// Mounted fighting from the clan catalog: cavalry, a lance, and the lance charge.
+// Mounted fighting from the clan catalog: cavalry, a jousting spear, and the charge with it.
 void UndefinedOneHit::damApplyMounted( )
 {
     if (!MOUNTED( ch ) || !ch->mount->is_npc( ))
@@ -1116,8 +1115,7 @@ void UndefinedOneHit::damApplyMounted( )
         dam += dam * cavalry * 15 / 10000;
     }
 
-    if (wield && get_weapon_class( wield ) == WEAPON_LANCE
-        && gsn_lance->usable( ch, false ) && clan_char_owns( ch, "lance" ))
+    if (weapon_jousts( wield ) && lance_usable( ch ))
     {
         dam += dam / 5;
 
@@ -1325,13 +1323,9 @@ void UndefinedOneHit::damApplyMasterHand()
  */
 void UndefinedOneHit::damApplySubclass( )
 {
-    const Json::Value &blows = subclass_rules( ch )["blow_pct"];
-    if (!blows.isObject( ))
-        return;
-
-    const Json::Value &pct = blows[damage_table.name( dam_type )];
-    if (pct.isInt( ))
-        dam = dam * pct.asInt( ) / 100;
+    int pct = subclass_blow_pct( subclass_rules( ch ), dam_type );
+    if (pct != 100)
+        dam = dam * pct / 100;
 }
 
 void UndefinedOneHit::damApplyReligion()

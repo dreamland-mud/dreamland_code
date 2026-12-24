@@ -96,6 +96,7 @@ WeaponGenerator::WeaponGenerator()
     isCaster = false;
     craftMin = craftMax = -1;
     noMagic = false;
+    mustStrike = -1;
     aveMult = damrollMult = 1;
     twoHands = twoHandsDecided = false;
     retainChance = 50;
@@ -422,7 +423,7 @@ WeaponGenerator & WeaponGenerator::randomNames()
     bool noMetal = rejectsMetal();
     vector<Json::ArrayIndex> allowed;
     for (Json::ArrayIndex i = 0; i < configs.size(); i++)
-        if ((!noMetal || !name_is_metal_only(configs[i])) && nameFitsHands(configs[i]))
+        if ((!noMetal || !name_is_metal_only(configs[i])) && nameFitsHands(configs[i]) && nameStrikes(configs[i]))
             allowed.push_back(i);
 
     // A two-hander takes a two-handed name when the class has one, else any
@@ -437,7 +438,7 @@ WeaponGenerator & WeaponGenerator::randomNames()
     }
 
     if (allowed.empty()) {
-        warn("Weapon generator: all names for type %s are metal-only.", wclass.c_str());
+        warn("Weapon generator: no name of type %s fits, taking any.", wclass.c_str());
         for (Json::ArrayIndex i = 0; i < configs.size(); i++)
             allowed.push_back(i);
     }
@@ -478,6 +479,16 @@ void WeaponGenerator::decideTwoHands()
         twoHands = true;
     else
         twoHands = chance(wclassConfig["two_hand_chance"].asInt());
+}
+
+/** Can a weapon of this name strike with the damage class strikesAs() asked for? */
+bool WeaponGenerator::nameStrikes(const Json::Value &config) const
+{
+    if (mustStrike < 0)
+        return true;
+
+    vector<int> typeAttacks = weapon_type_attacks(config["id"].asString());
+    return typeAttacks.empty() || attacks_strike_as(typeAttacks, mustStrike);
 }
 
 /** A name that requires two hands only for a two-hander, one that forbids them

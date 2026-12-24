@@ -13,6 +13,7 @@
 #include "skillmanager.h"
 #include "skillreference.h"
 #include "skill_utils.h"
+#include "clanownshook.h"
 #include "core/object.h"
 #include "objectfactory.h"
 #include "character.h"
@@ -59,6 +60,12 @@ static int attack_table_size()
     return size;
 }
 
+/** A lance made before its class was retired fights as a spear. */
+static int live_weapon_class(int wclass)
+{
+    return wclass == WEAPON_LANCE ? WEAPON_SPEAR : wclass;
+}
+
 int get_weapon_class(Object *wield)
 {
     if (wield->item_type != ITEM_WEAPON)
@@ -67,9 +74,9 @@ int get_weapon_class(Object *wield)
     int wclass = wield->affectedValue(APPLY_WEAPON_CLASS, wield->value0(), true);
 
     if (wclass < 0 || wclass >= WEAPON_MAX)
-        return wield->value0();
+        return live_weapon_class(wield->value0());
 
-    return wclass;
+    return live_weapon_class(wclass);
 }
 
 int get_weapon_attack(Object *wield)
@@ -121,7 +128,6 @@ Skill * get_weapon_skill( Object *wield )
         case(WEAPON_POLEARM):   return &*gsn_polearm;
         case(WEAPON_BOW):       return &*gsn_bow;
         case(WEAPON_ARROW):     return &*gsn_arrow;
-        case(WEAPON_LANCE):     return &*gsn_lance;
         case(WEAPON_STONE):     return &*gsn_throwing_weapon;
         case(WEAPON_STAFF):     return &*gsn_staff;
    }
@@ -184,7 +190,7 @@ int get_weapon_sn( Object *wield )
     
 int get_weapon_sn( Character *ch, bool secondary )
 {
-    return get_weapon_sn( get_wield( ch, secondary ) );
+    return get_weapon_sn( get_wield( ch, secondary ), ch );
 }
 
 int weapon_ave(Object *wield)
@@ -238,7 +244,7 @@ int get_weapon_sn( struct obj_index_data *pWield )
     if (pWield == 0 || pWield->item_type != ITEM_WEAPON)
         return gsn_hand_to_hand;
 
-    switch (pWield->value[0])
+    switch (live_weapon_class(pWield->value[0]))
     {
         case WEAPON_EXOTIC:   return gsn_exotic;
         case WEAPON_SWORD:    return gsn_sword;
@@ -251,11 +257,76 @@ int get_weapon_sn( struct obj_index_data *pWield )
         case WEAPON_POLEARM:  return gsn_polearm;
         case WEAPON_BOW:      return gsn_bow;
         case WEAPON_ARROW:    return gsn_arrow;
-        case WEAPON_LANCE:    return gsn_lance;
         case WEAPON_STONE:    return gsn_throwing_weapon;
         case WEAPON_STAFF:    return gsn_staff;
         default:              return gsn_none;
     }
+}
+
+// Weight of a jousting spear in 1/10 lb, both ends included (fight/joust.json).
+static int joustWeightMin = 0;
+static int joustWeightMax = 0;
+
+CONFIGURABLE_LOADED(fight, joust)
+{
+    const Json::Value &config = value;   // const: a lookup never adds members
+
+    joustWeightMin = joustWeightMax = 0;
+
+    if (config.isObject() && config["weight_min"].isInt() && config["weight_max"].isInt()
+        && config["weight_min"].asInt() > 0)
+    {
+        joustWeightMin = config["weight_min"].asInt();
+        joustWeightMax = config["weight_max"].asInt();
+    }
+    else
+        LogStream::sendError() << "joust: weight_min and weight_max must be whole numbers above 0" << endl;
+}
+
+static bool joust_shape(int wclass, bool twoHands, int weight)
+{
+    return wclass == WEAPON_SPEAR && !twoHands
+        && joustWeightMin > 0 && weight >= joustWeightMin && weight <= joustWeightMax;
+}
+
+bool weapon_jousts( Object *wield )
+{
+    return wield && wield->item_type == ITEM_WEAPON
+        && joust_shape(get_weapon_class(wield), IS_WEAPON_STAT(wield, WEAPON_TWO_HANDS), wield->weight);
+}
+
+bool weapon_jousts( struct obj_index_data *pWield )
+{
+    return pWield && pWield->item_type == ITEM_WEAPON
+        && joust_shape(live_weapon_class(pWield->value[0]), IS_SET(pWield->value[4], WEAPON_TWO_HANDS), pWield->weight);
+}
+
+bool lance_usable( Character *ch )
+{
+    return gsn_lance->usable( ch, false ) && clan_char_owns( ch, "lance" );
+}
+
+/** sn, or lance when the weapon is a jousting spear ch handles better that way. */
+static int wielder_sn(int sn, bool jousts, Character *ch)
+{
+    if (!ch || !jousts || !lance_usable(ch))
+        return sn;
+
+    // The lasting percent: daze and drink hit both skills and must not swap them.
+    if (skill_lasting_percent(&*gsn_lance, ch) > skill_lasting_percent(skillManager->find(sn), ch))
+        return gsn_lance;
+
+    return sn;
+}
+
+int get_weapon_sn( Object *wield, Character *ch )
+{
+    return wielder_sn(get_weapon_sn(wield), weapon_jousts(wield), ch);
+}
+
+int get_weapon_sn( struct obj_index_data *pWield, Character *ch )
+{
+    return wielder_sn(get_weapon_sn(pWield), weapon_jousts(pWield), ch);
 }
 
 // Defence factors per weapon class (fight/weapon_defense.json), the table Fenia
@@ -391,6 +462,7 @@ struct WeaponView {
     int wclass;
     int sn;
     bool twoHands;
+    bool jousts;
     DLString type;
 };
 
@@ -401,6 +473,7 @@ static WeaponView weapon_view(Object *wield)
     w.wclass = get_weapon_class(wield);
     w.sn = get_weapon_sn(wield);
     w.twoHands = IS_WEAPON_STAT(wield, WEAPON_TWO_HANDS);
+    w.jousts = weapon_jousts(wield);
     if (wield->item_type == ITEM_WEAPON)
         w.type = wield->getProperty("weapon_type");
     return w;
@@ -410,44 +483,52 @@ static WeaponView weapon_view(struct obj_index_data *pWield)
 {
     WeaponView w;
     w.attack = pWield->value[3];
-    w.wclass = pWield->value[0];
+    w.wclass = live_weapon_class(pWield->value[0]);
     w.sn = get_weapon_sn(pWield);
     w.twoHands = IS_SET(pWield->value[4], WEAPON_TWO_HANDS);
+    w.jousts = weapon_jousts(pWield);
     if (pWield->item_type == ITEM_WEAPON)
         w.type = pWield->getProperty("weapon_type");
     return w;
 }
 
-/** The damage class a blow with this attack lands with: 'none' lands as bash. */
-static int stroke_damage(int attack)
+int stroke_damage(int attack)
 {
     int dam = attack_damage(attack);
     return dam == -1 ? DAM_BASH : dam;
+}
+
+bool attacks_strike_as(const std::vector<int> &attacks, int dam)
+{
+    for (int attack: attacks)
+        if (stroke_damage(attack) == dam)
+            return true;
+    return false;
+}
+
+/** The attacks the weapon's type lists; empty without a type, with an unknown one or with
+ *  one of another weapon class. */
+static std::vector<int> view_type_attacks(const WeaponView &w)
+{
+    if (w.type.empty())
+        return std::vector<int>();
+
+    auto t = weaponTypes.find(w.type);
+    if (t == weaponTypes.end()) {
+        if (unknownTypes.insert(w.type).second)
+            LogStream::sendWarning() << "Unknown weapon_type '" << w.type << "', the weapon keeps its own hit" << endl;
+        return std::vector<int>();
+    }
+
+    return t->second.wclass == w.wclass ? t->second.attacks : std::vector<int>();
 }
 
 static std::vector<int> view_attacks(const WeaponView &w)
 {
     std::vector<int> attacks(1, w.attack);
 
-    if (w.type.empty())
-        return attacks;
-
-    auto t = weaponTypes.find(w.type);
-    if (t == weaponTypes.end()) {
-        if (unknownTypes.insert(w.type).second)
-            LogStream::sendWarning() << "Unknown weapon_type '" << w.type << "', the weapon keeps its own hit" << endl;
-        return attacks;
-    }
-
-    if (t->second.wclass != w.wclass)
-        return attacks;
-
-    for (int attack: t->second.attacks) {
-        bool known = false;
-        for (int a: attacks)
-            if (stroke_damage(a) == stroke_damage(attack))
-                known = true;
-        if (!known)
+    for (int attack: view_type_attacks(w)) {
+        if (!attacks_strike_as(attacks, stroke_damage(attack)))
             attacks.push_back(attack);
     }
 
@@ -470,7 +551,7 @@ static std::vector<int> view_open_attacks(const WeaponView &w, Character *ch)
     size_t open = 1;
     if (ch) {
         // Not getEffective: a dazed or drunk fighter keeps the hits he has opened.
-        int skill = skill_lasting_percent(skillManager->find(w.sn), ch);
+        int skill = skill_lasting_percent(skillManager->find(wielder_sn(w.sn, w.jousts, ch)), ch);
         while (open < attacks.size() && skill >= stroke_bar(open))
             open++;
     }
@@ -507,11 +588,7 @@ static bool view_strikes_as(const WeaponView &w, int dam, Character *ch, const D
     if (!skill.empty() && !view_skill_allows(w, dam, skill))
         return false;
 
-    for (int attack: view_open_attacks(w, ch))
-        if (stroke_damage(attack) == dam)
-            return true;
-
-    return false;
+    return attacks_strike_as(view_open_attacks(w, ch), dam);
 }
 
 int weapon_strike_bar(Object *wield, int dam, const DLString &skill)
@@ -574,16 +651,37 @@ bool weapon_strikes_as(struct obj_index_data *pWield, int dam, Character *ch, co
         && view_strikes_as(weapon_view(pWield), dam, ch, skill);
 }
 
+std::vector<int> get_weapon_open_attacks(Object *wield, Character *ch)
+{
+    return view_open_attacks(weapon_view(wield), ch);
+}
+
+std::vector<int> get_weapon_open_attacks(struct obj_index_data *pWield, Character *ch)
+{
+    return view_open_attacks(weapon_view(pWield), ch);
+}
+
+static bool view_stabs(const WeaponView &w, Character *ch, const DLString &skill)
+{
+    if (view_strikes_as(w, DAM_PIERCE, ch, skill))
+        return true;
+
+    if (w.wclass != WEAPON_DAGGER)
+        return false;
+
+    // A dagger stabs at any skill, unless its type says the blade has no point for it.
+    std::vector<int> attacks = view_type_attacks(w);
+    return attacks.empty() || attacks_strike_as(attacks, DAM_PIERCE);
+}
+
 bool weapon_stabs(Object *wield, Character *ch, const DLString &skill)
 {
-    return weapon_strikes_as(wield, DAM_PIERCE, ch, skill)
-        || (wield && wield->item_type == ITEM_WEAPON && get_weapon_class(wield) == WEAPON_DAGGER);
+    return wield && wield->item_type == ITEM_WEAPON && view_stabs(weapon_view(wield), ch, skill);
 }
 
 bool weapon_stabs(struct obj_index_data *pWield, Character *ch, const DLString &skill)
 {
-    return weapon_strikes_as(pWield, DAM_PIERCE, ch, skill)
-        || (pWield && pWield->item_type == ITEM_WEAPON && pWield->value[0] == WEAPON_DAGGER);
+    return pWield && pWield->item_type == ITEM_WEAPON && view_stabs(weapon_view(pWield), ch, skill);
 }
 
 std::vector<int> weapon_type_attacks(const DLString &id)

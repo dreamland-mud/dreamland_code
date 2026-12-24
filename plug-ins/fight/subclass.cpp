@@ -74,6 +74,39 @@ bool subclass_weapon_fits( const Json::Value &rules, obj_index_data *pObj, Chara
     return subclass_weapon_rule( rules, pObj, pObj->value[0], pObj->value[4], ch );
 }
 
+int subclass_blow_pct( const Json::Value &rules, int dam )
+{
+    const Json::Value &blows = rules["blow_pct"];
+    if (!blows.isObject( ))
+        return 100;
+
+    const Json::Value &pct = blows[damage_table.name( dam )];
+    return pct.isInt( ) ? pct.asInt( ) : 100;
+}
+
+template <typename Weapon>
+static double blow_avg( const Json::Value &rules, Weapon *weapon, Character *ch )
+{
+    if (!weapon || weapon->item_type != ITEM_WEAPON || !rules["blow_pct"].isObject( ))
+        return 100;
+
+    double total = 0;
+    std::vector<int> attacks = get_weapon_open_attacks( weapon, ch );
+    for (int attack: attacks)
+        total += subclass_blow_pct( rules, stroke_damage( attack ) );
+    return total / attacks.size( );
+}
+
+double subclass_blow_avg( const Json::Value &rules, Object *obj, Character *ch )
+{
+    return blow_avg( rules, obj, ch );
+}
+
+double subclass_blow_avg( const Json::Value &rules, obj_index_data *pObj, Character *ch )
+{
+    return blow_avg( rules, pObj, ch );
+}
+
 bool subclass_one_hand( const Json::Value &rules )
 {
     return rules["single"].asBool( ) || rules["shield"].asBool( );

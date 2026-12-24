@@ -25,6 +25,7 @@
 #include "../loadsave/behavior_utils.h"
 #include "weapongenerator.h"
 #include "weapons.h"
+#include "damageflags.h"
 #include "vnum.h"
 
 #include "descriptor.h"
@@ -546,7 +547,8 @@ static bool reset_one_mob(NPCharacter *mob)
  * Rangers shoot only with a bow in hand and thieves backstab only with a
  * piercing blade in hand. A reset ranger or thief that can use the skill and
  * carries no weapon at all gets a random one of that class: rare for
- * champions and up, at most rare below them. It is a reset item of the mob
+ * champions and up, at most rare below them. A thief's dagger is never one that
+ * cannot stab (a kukri). It is a reset item of the mob
  * (marked classArm so the mob's own resets never take it for theirs) and
  * drops like any other rand_all weapon.
  */
@@ -606,6 +608,8 @@ static void arm_class_mob(NPCharacter *mob)
     gen.item(obj)
        .weaponClass(ranger ? "bow" : "dagger")
        .alignment(mob->alignment);
+    if (thief)
+        gen.strikesAs(DAM_PIERCE);
     if (champion)
         gen.tier(3);
     else

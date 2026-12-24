@@ -42,6 +42,9 @@ struct WeaponGenerator {
     WeaponGenerator & craftWindow(int minCm, int maxCm) { this->craftMin = minCm; this->craftMax = maxCm; return *this; }
     /** Leave out the affixes marked "magic" (spellbane-refused): a battlerager crafted it. */
     WeaponGenerator & withoutMagic(bool no) { this->noMagic = no; return *this; }
+    /** randomizeAll: only names whose type can strike with damage class dam (DAM_xxx). A
+     *  type without an attack list in weapon_names.json stays in. */
+    WeaponGenerator & strikesAs(int dam) { this->mustStrike = dam; return *this; }
 
     // Main method to handle rand_stat logic, after all parameters have been set up by the calls above.
     WeaponGenerator& randomizeStats();
@@ -92,6 +95,7 @@ private:
     void rememberAffect(Affect &af);
     void decideTwoHands();
     bool nameFitsHands(const Json::Value &config) const;
+    bool nameStrikes(const Json::Value &config) const;
     int maxDamroll() const;
     int maxHitroll() const;
     int minDamroll() const;
@@ -127,6 +131,8 @@ private:
     // Crafted affix window in centi-M, -1 = the tier's own.
     int craftMin, craftMax;
     bool noMagic;
+    // Damage class the rolled name must strike with, -1 = any.
+    int mustStrike;
 
     // Two-hander share on the M budget: base ave and damroll are scaled by it.
     bool twoHands;

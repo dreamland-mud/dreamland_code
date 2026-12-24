@@ -9,7 +9,7 @@
 
 /**
  * Set by kill/murder around the opening multi_hit and consumed by that attacker's
- * first landed hit: a mounted lance charge.
+ * first landed hit: a mounted spear charge.
  */
 extern Character *charge_attacker;
 

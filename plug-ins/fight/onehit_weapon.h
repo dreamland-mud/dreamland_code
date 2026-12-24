@@ -37,8 +37,8 @@ protected:
     Object *wield;
     bool secondary;
     string command;       // what swings: the command of a round, or the skill of a skill hit
-    int weapon_sn;
-    Skill *weaponSkill;
+    int weapon_sn;        // skill of the weapon's class: what the weapon is
+    Skill *weaponSkill;   // skill ch holds it by (get_weapon_sn): the percent and the improvement
     int attack;
     int attackOverride;
 
