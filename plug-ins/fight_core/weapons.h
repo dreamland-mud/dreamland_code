@@ -96,8 +96,9 @@ int weapon_defense_factor( int wclass, const char *key, int def );
  * can strike with besides its own hit. The own hit (get_weapon_attack, or value3
  * of a prototype) comes first and is always open. The next damage classes open
  * at the bars of fight/weapon_strokes.json on the wielder's skill in the weapon's
- * class, lasting bonuses included, daze and drink not (skill_lasting_percent). A weapon with no type, with an unknown one or with a type of
- * another weapon class (its class is changed by an affect) has its own hit only.
+ * class, lasting bonuses included, daze and drink not (skill_lasting_percent). A
+ * weapon with no type, with an unknown one or with a type of another weapon class
+ * (its class is changed by an affect) has its own hit only.
  *
  * Everywhere below ch is the wielder; with ch 0 only the own hit counts. skill
  * is the name of the skill that strikes, empty for a plain blow.
