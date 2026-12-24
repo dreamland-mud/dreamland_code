@@ -71,7 +71,7 @@ bool subclass_weapon_fits( const Json::Value &rules, obj_index_data *pObj, Chara
 {
     if (!pObj || pObj->item_type != ITEM_WEAPON)
         return false;
-    return subclass_weapon_rule( rules, pObj, pObj->value[0], pObj->value[4], ch );
+    return subclass_weapon_rule( rules, pObj, live_weapon_class( pObj->value[0] ), pObj->value[4], ch );
 }
 
 int subclass_blow_pct( const Json::Value &rules, int dam )

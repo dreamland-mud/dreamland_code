@@ -730,7 +730,7 @@ OEDIT(weapontype)
         return false;
     }
 
-    int wclass = pObj->value[0];
+    int wclass = live_weapon_class(pObj->value[0]);
     std::vector<DLString> ids = weapon_type_ids(wclass);
 
     if (arg.empty()) {

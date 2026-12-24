@@ -341,6 +341,7 @@ const SheathConfig & SheathWearloc::getConfig(Object *obj) const
             case WEAPON_SPEAR:
             case WEAPON_POLEARM:
             case WEAPON_STAFF:
+            case WEAPON_LANCE:   // retired class, a saved item may still carry it
             case WEAPON_BOW:
                 key = "back";
                 break;

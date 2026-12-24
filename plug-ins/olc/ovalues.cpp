@@ -489,8 +489,12 @@ bool set_obj_values(Character * ch, OBJ_INDEX_DATA * pObj, int value_num, const 
 //            do_help(ch, "ITEM_WEAPON");
             return false;
         case 0:
+            if ((value = weapon_class.value( argument )) == NO_FLAG) {
+                show_help(ch, "weapon_class");
+                return false;
+            }
             stc("Вид оружия установлен.\n\r", ch);
-            pObj->value[0] = weapon_class.value( argument );
+            pObj->value[0] = value;
             break;
         case 1:
             stc("Число бросков кубика установлено.\n\r", ch);
@@ -501,8 +505,12 @@ bool set_obj_values(Character * ch, OBJ_INDEX_DATA * pObj, int value_num, const 
             pObj->value[2] = atoi(argument);
             break;
         case 3:
+            if ((value = weapon_flags.value( argument )) == NO_FLAG) {
+                show_help(ch, "weapon_flags");
+                return false;
+            }
             stc("Тип удара установлен.\n\r", ch);
-            pObj->value[3] = weapon_flags.value( argument );
+            pObj->value[3] = value;
             break;
         case 4:
             if ((value = weapon_type2.bitstring( argument )) != NO_FLAG)

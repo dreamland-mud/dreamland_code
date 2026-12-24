@@ -61,8 +61,7 @@ static int attack_table_size()
     return size;
 }
 
-/** A lance made before its class was retired fights as a spear. */
-static int live_weapon_class(int wclass)
+int live_weapon_class(int wclass)
 {
     return wclass == WEAPON_LANCE ? WEAPON_SPEAR : wclass;
 }
@@ -400,9 +399,14 @@ void weapon_types_load(const Json::Value &names)
 
             WeaponType &type = weaponTypes[id];
             type.wclass = wclass;
-            type.name[RU] = entry["short"].asString();
-            type.name[EN] = entry["short_en"].asString();
-            type.name[UA] = entry["short_ua"].asString();
+            // Only a string: asString throws on a list or an object, and the types after it
+            // would be lost.
+            auto text = [&entry](const char *key) {
+                return entry[key].isString() ? entry[key].asString() : std::string();
+            };
+            type.name[RU] = text("short");
+            type.name[EN] = text("short_en");
+            type.name[UA] = text("short_ua");
 
             if (!entry["attacks"].isArray())
                 continue;

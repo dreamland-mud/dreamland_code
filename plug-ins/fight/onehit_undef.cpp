@@ -1318,11 +1318,14 @@ void UndefinedOneHit::damApplyMasterHand()
 /*
  * A subclass whose plain blows of some damage type are weak: blow_pct on its
  * fight/subclasses.json record, damage type -> percent of the damage kept. The
- * fencer slashes at half strength whatever the blade, riposte and lunge are skill
+ * fencer slashes at half strength whatever the blade (bare hands keep it all), riposte and lunge are skill
  * hits and never come here. The last multiplier, so it takes in the damroll too.
  */
 void UndefinedOneHit::damApplySubclass( )
 {
+    if (!wield)
+        return;
+
     int pct = subclass_blow_pct( subclass_rules( ch ), dam_type );
     if (pct != 100)
         dam = dam * pct / 100;

@@ -71,6 +71,8 @@ bool lance_usable( Character *ch );
  * with it counts as a spear everywhere below.
  */
 int get_weapon_class(Object *wield);
+/* The same fold for a raw class number, a prototype's value[0]. */
+int live_weapon_class(int wclass);
 
 /* A staff wielded with the shield, hold and second weapon slots all empty:
  * held in both hands (staff guard, off-end strike, the 'equipment' label). */
