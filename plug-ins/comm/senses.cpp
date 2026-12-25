@@ -113,7 +113,8 @@ CMDRUNP( listen )
  * Trackers (rangers, mawgs by race) sniff out who left the room recently.
  * Footprints of immortals hidden from the sniffer are skipped.
  * fManual: the player typed smell. The sniff on every step (config autotrack,
- * look.cpp) prints no refusal and never trains the skill.
+ * look.cpp) prints no refusal, never trains the skill, and shows the room
+ * only when it finds something.
  */
 bool smell_tracks( Character *ch, bool fManual )
 {
@@ -149,8 +150,11 @@ bool smell_tracks( Character *ch, bool fManual )
 
     ch->pecho( _("Ты чуешь здесь свежие следы: %s."), buf.c_str( ) );
 
+    // Typed smell has already shown the room that the tracker sniffs.
     if (fManual)
         gsn_track->improve( ch, true );
+    else
+        oldact(_("$c1 принюхивается."), ch, 0, 0, TO_ROOM);
 
     return true;
 }
