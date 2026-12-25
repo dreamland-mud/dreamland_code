@@ -21,6 +21,7 @@
 #include "configweb.h"
 #include "chatweb.h"
 #include "run.h"
+#include "autotrack.h"
 #include "writing.h"
 #include "pcname.h"
 #include "sandboxservlet.h"
@@ -41,6 +42,7 @@ extern "C"
                 Plugin::registerPlugin<AccountConfigWebNotifier>( ppl );
 
                 Plugin::registerPlugin<SpeedWalkUpdateTask>( ppl );
+                Plugin::registerPlugin<AutotrackPlugin>( ppl );
                 Plugin::registerPlugin<SandboxReaper>( ppl );
                 Plugin::registerPlugin<SandboxReloadListener>( ppl );
                 Plugin::registerPlugin<XMLAttributeRegistrator<XMLAttributeSpeedWalk> >( ppl );
