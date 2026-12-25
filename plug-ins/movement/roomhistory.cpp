@@ -2,16 +2,26 @@
  *
  * ruffina, 2004
  */
+#include <algorithm>
+
 #include "directions.h"
+#include "move_utils.h"
 
 #include "room.h"
 #include "hidetrackshook.h"
 #include "pcharacter.h"
+#include "pcharactermanager.h"
 #include "core/object.h"
+#include "skill.h"
+#include "skillreference.h"
+#include "skill_utils.h"
 
 #include "merc.h"
 
 #include "def.h"
+#include "l10n.h"
+
+GSN(track);
 
 /*
  * RoomHistory 
@@ -136,3 +146,43 @@ bool RoomHistory::traverse( Room *start, Character *ch ) const
     return room && ch->in_room == room;
 }
 
+bool smell_tracks( Character *ch, bool fManual )
+{
+    if (!gsn_track->usable( ch, fManual ))
+        return false;
+
+    if (number_percent( ) >= gsn_track->getEffective( ch ) + skill_level_bonus( *gsn_track, ch ))
+        return false;
+
+    list<DLString> names;
+
+    for (auto &h: ch->in_room->history) {
+        if (!ch->is_npc( ) && h.name == ch->getPC( )->getName( ))
+            continue;
+
+        // Footprints of immortals hidden from the sniffer are skipped.
+        PCharacter *pc = PCharacterManager::findPlayer( h.name );
+        if (pc && (pc->invis_level > ch->get_trust( ) || pc->incog_level > ch->get_trust( )))
+            continue;
+
+        if (std::find( names.begin( ), names.end( ), h.name ) == names.end( ))
+            names.push_back( h.name );
+    }
+
+    if (names.empty( ))
+        return false;
+
+    DLString buf;
+    for (auto &n: names) {
+        if (!buf.empty( ))
+            buf << ", ";
+        buf << n;
+    }
+
+    ch->pecho( _("Ты чуешь здесь свежие следы: %s."), buf.c_str( ) );
+
+    if (fManual)
+        gsn_track->improve( ch, true );
+
+    return true;
+}
