@@ -26,6 +26,7 @@
 #include "material.h"
 #include "material-table.h"
 #include "attacks.h"
+#include "weapons.h"
 #include "loadsave.h"
 #include "dl_math.h"
 #include "math_utils.h"
@@ -75,6 +76,7 @@ Json::Value weapon_names;
 CONFIGURABLE_LOADED(fight, weapon_names)
 {
     weapon_names = value;
+    weapon_types_load(weapon_names);
 }
 
 /*--------------------------------------------------------------------------
@@ -94,6 +96,7 @@ WeaponGenerator::WeaponGenerator()
     isCaster = false;
     craftMin = craftMax = -1;
     noMagic = false;
+    mustStrike = -1;
     aveMult = damrollMult = 1;
     twoHands = twoHandsDecided = false;
     retainChance = 50;
@@ -420,7 +423,7 @@ WeaponGenerator & WeaponGenerator::randomNames()
     bool noMetal = rejectsMetal();
     vector<Json::ArrayIndex> allowed;
     for (Json::ArrayIndex i = 0; i < configs.size(); i++)
-        if ((!noMetal || !name_is_metal_only(configs[i])) && nameFitsHands(configs[i]))
+        if ((!noMetal || !name_is_metal_only(configs[i])) && nameFitsHands(configs[i]) && nameStrikes(configs[i]))
             allowed.push_back(i);
 
     // A two-hander takes a two-handed name when the class has one, else any
@@ -435,7 +438,7 @@ WeaponGenerator & WeaponGenerator::randomNames()
     }
 
     if (allowed.empty()) {
-        warn("Weapon generator: all names for type %s are metal-only.", wclass.c_str());
+        warn("Weapon generator: no name of type %s fits, taking any.", wclass.c_str());
         for (Json::ArrayIndex i = 0; i < configs.size(); i++)
             allowed.push_back(i);
     }
@@ -476,6 +479,16 @@ void WeaponGenerator::decideTwoHands()
         twoHands = true;
     else
         twoHands = chance(wclassConfig["two_hand_chance"].asInt());
+}
+
+/** Can a weapon of this name strike with the damage class strikesAs() asked for? */
+bool WeaponGenerator::nameStrikes(const Json::Value &config) const
+{
+    if (mustStrike < 0)
+        return true;
+
+    vector<int> typeAttacks = weapon_type_attacks(config["id"].asString());
+    return typeAttacks.empty() || attacks_strike_as(typeAttacks, mustStrike);
 }
 
 /** A name that requires two hands only for a two-hander, one that forbids them
@@ -1352,6 +1365,10 @@ const WeaponGenerator & WeaponGenerator::assignWeight() const
     return *this;
 }
 
+/** The attack a rolled weapon strikes with. The class pool of weapon_classes.json
+ *  decides between an element and a physical hit; a name whose entry lists attacks
+ *  (a rapier) then makes any physical one its own first attack, and the weapon gets
+ *  that entry as its type. Needs the name: call after randomNames(). */
 const WeaponGenerator & WeaponGenerator::assignDamageType() const
 {
     StringSet attacks = StringSet(wclassConfig["attacks"].asString()); // frbite, divine, etc
@@ -1374,9 +1391,20 @@ const WeaponGenerator & WeaponGenerator::assignDamageType() const
         return *this;
     }
 
-    obj->value3(
-        result.at(number_range(0, result.size() - 1)));
+    int attack = result.at(number_range(0, result.size() - 1));
+    DLString type = nameConfig["id"].asString();
+    vector<int> typeAttacks = weapon_type_attacks(type);
 
+    if (!typeAttacks.empty()) {
+        int dam = attack_damage(attack);
+        if (dam == -1 || dam == DAM_BASH || dam == DAM_PIERCE || dam == DAM_SLASH)
+            attack = typeAttacks.front();
+        obj->setProperty("weapon_type", type);
+    }
+    else if (obj->props.isMember("weapon_type"))
+        obj->removeProperty("weapon_type"); // rolled over a typed weapon
+
+    obj->value3(attack);
     return *this;
 }
 

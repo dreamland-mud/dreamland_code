@@ -15,6 +15,8 @@
 #include "attacks.h"
 #include "wearloc_utils.h"
 #include "weapons.h"
+#include "skill.h"
+#include "skillmanager.h"
 #include "tohit.h"
 #include "occupations.h"
 #include "behavior.h"
@@ -618,6 +620,52 @@ NMI_GET( ObjectWrapper, attack_damage, "название типа поврежд
         return "";
 
     return damage_table.name(attack_table[get_weapon_attack(target)].damage);
+}
+
+NMI_GET( ObjectWrapper, attack_names, "список (List) имен всех ударов оружия (таблица .tables.weapon_flags): первый свой, дальше дополнительные удары его типа (fight/weapon_names) в том порядке, в каком их открывает владение оружием; пустой для не-оружия")
+{
+    checkTarget();
+    return wrap_attacks( target->item_type == ITEM_WEAPON ? get_weapon_attacks(target) : std::vector<int>() );
+}
+
+NMI_INVOKE( ObjectWrapper, strikesAs, "(damtype[, ch[, skill]]): может ли оружие бить типом damtype (имя или номер из .tables.damage_table): своим ударом или ударом, который открыло владение оружием ch (без ch -- того, кто несет оружие); skill -- имя умения из fight/weapon_strokes: ответ для удара этим умением, с его правилом о двуручном оружии (умение не из списка бьет только своим ударом)")
+{
+    checkTarget();
+    int dam = argnum2flag(args, 1, damage_table);
+    Character *ch = args.size() > 1 ? argnum2character(args, 2) : target->getCarrier();
+    DLString skill = args.size() > 2 ? argnum2string(args, 3) : DLString::emptyString;
+
+    return Register( weapon_strikes_as(target, dam, ch, skill) );
+}
+
+NMI_INVOKE( ObjectWrapper, strikeBar, "(damtype[, skill]): сколько процентов владения оружием открывает удар типом damtype (имя или номер из .tables.damage_table): 0 для своего удара, null если оружие так не бьет ни при каком владении; skill -- имя умения из fight/weapon_strokes: ответ для удара этим умением, как в strikesAs")
+{
+    checkTarget();
+    int dam = argnum2flag(args, 1, damage_table);
+    DLString skill = args.size() > 1 ? argnum2string(args, 2) : DLString::emptyString;
+    int bar = weapon_strike_bar(target, dam, skill);
+
+    return bar < 0 ? Register() : Register( bar );
+}
+
+NMI_INVOKE( ObjectWrapper, canStab, "(ch, skill): пройдет ли оружие в руках ch проверку умения skill, которое бьет в спину (backstab, circle): бьет уколом для этого умения (см. strikesAs) или это кинжал, кроме кинжалов, чей тип знает удары, но не укол (кукри)")
+{
+    checkTarget();
+    Character *ch = argnum2character(args, 1);
+    DLString skill = argnum2string(args, 2);
+
+    return Register( weapon_stabs(target, ch, skill) );
+}
+
+NMI_INVOKE( ObjectWrapper, weaponSkill, "(ch): имя умения, которым ch владеет этим оружием: умение вида оружия, а копьем для конного тарана (fight/joust) Рыцарь владеет лучшим из умений spear и lance; пустая строка для не-оружия")
+{
+    checkTarget();
+    Character *ch = argnum2character(args, 1);
+
+    if (target->item_type != ITEM_WEAPON)
+        return Register( DLString::emptyString );
+
+    return Register( skillManager->find( get_weapon_sn( target, ch ) )->getName( ) );
 }
 
 #define SETGETVALUE(x) \

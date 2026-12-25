@@ -5,6 +5,7 @@
 #ifndef WRAP_UTILS_H
 #define WRAP_UTILS_H
 
+#include <vector>
 #include "wrapperbase.h"
 #include "xmlregister.h"
 #include "register-decl.h"
@@ -40,6 +41,8 @@ Register wrap( Character * );
 Register wrap( struct mob_index_data * );
 Register wrap( Room * );
 Register wrap( ::Pointer<RegList> & );
+// List of attack names (weapon_flags) for a list of their values.
+Register wrap_attacks( const std::vector<int> &attacks );
 
 const Register & get_unique_arg( const RegisterList & );
 

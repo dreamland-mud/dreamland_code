@@ -90,7 +90,6 @@ GSN(hazukure);
 GSN(hand_block);
 GSN(iaido);
 GSN(katana);
-GSN(lance);
 GSN(liturgy);
 GSN(mastering_pound);
 GSN(mastering_sword);
@@ -338,6 +337,7 @@ void UndefinedOneHit::calcDamage( )
     damApplyMounted( );
     damApplyCounter( );
     damApplyReligion();
+    damApplySubclass( );
 
     damNormalize( );
 
@@ -899,12 +899,12 @@ static bool berserker_weapons_ok( Character *ch )
     if (!rules.isObject( ))
         return false;
 
-    if (!subclass_weapon_fits( rules, get_eq_char( ch, wear_wield ) ))
+    if (!subclass_weapon_fits( rules, get_eq_char( ch, wear_wield ), ch ))
         return false;
 
     Object *second = get_eq_char( ch, wear_second_wield );
     if (second)
-        return subclass_weapon_fits( rules, second );
+        return subclass_weapon_fits( rules, second, ch );
 
     return !rules["dual"].asBool( );
 }
@@ -1103,7 +1103,7 @@ void round_blow_landed( Character *ch )
         achievement( ch, "eleven_strikes" );
 }
 
-// Mounted fighting from the clan catalog: cavalry, a lance, and the lance charge.
+// Mounted fighting from the clan catalog: cavalry, a jousting spear, and the charge with it.
 void UndefinedOneHit::damApplyMounted( )
 {
     if (!MOUNTED( ch ) || !ch->mount->is_npc( ))
@@ -1115,8 +1115,7 @@ void UndefinedOneHit::damApplyMounted( )
         dam += dam * cavalry * 15 / 10000;
     }
 
-    if (wield && get_weapon_class( wield ) == WEAPON_LANCE
-        && gsn_lance->usable( ch, false ) && clan_char_owns( ch, "lance" ))
+    if (weapon_jousts( wield ) && lance_usable( ch ))
     {
         dam += dam / 5;
 
@@ -1314,6 +1313,22 @@ void UndefinedOneHit::damApplyMasterHand()
 
     int old_bonus_dice = dice( 3 + ch->getModifyLevel() / 10, 10 ) * skill / 100;
     d.log(old_bonus_dice, "{yold damage bonus{x");
+}
+
+/*
+ * A subclass whose plain blows of some damage type are weak: blow_pct on its
+ * fight/subclasses.json record, damage type -> percent of the damage kept. The
+ * fencer slashes at half strength whatever the blade (bare hands keep it all), riposte and lunge are skill
+ * hits and never come here. The last multiplier, so it takes in the damroll too.
+ */
+void UndefinedOneHit::damApplySubclass( )
+{
+    if (!wield)
+        return;
+
+    int pct = subclass_blow_pct( subclass_rules( ch ), dam_type );
+    if (pct != 100)
+        dam = dam * pct / 100;
 }
 
 void UndefinedOneHit::damApplyReligion()

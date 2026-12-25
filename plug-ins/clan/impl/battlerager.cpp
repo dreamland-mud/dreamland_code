@@ -130,7 +130,7 @@ SKILL_APPLY( mortalstrike )
         return false;
     }
 
-    int dam_type = attack_table[get_weapon_attack(wield)].damage;
+    int dam_type = attack_damage(weapon_stroke(wield, ch, "mortal strike"));
     int dam_flag = DAMF_WEAPON;
     if (immune_check(victim, dam_type, dam_flag) == RESIST_IMMUNE)
         return false;

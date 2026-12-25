@@ -170,10 +170,6 @@ void BasicSkill::hintPractice( PCharacter *pch, int learned ) const
 static const int YOUNG_LIFE_HOURS = 100;
 // Young improve chance, permille of the normal one.
 static const int YOUNG_IMPROVE_PERMILLE = 1100;
-// An account this old (all lives of all its chars) is a seasoned veteran.
-static const int VETERAN_ACCOUNT_HOURS = 5000;
-// The veteran's edge on every skill they actually have, before the 100 clamp.
-static const int VETERAN_SKILL_BONUS = 2;
 
 void 
 BasicSkill::improve( Character *ch, bool success, Character *victim, int dam_type, int dam_flags ) const 
@@ -343,12 +339,9 @@ int BasicSkill::getEffective( Character *ch ) const
     if (result < 1)
         return result;
 
-    // Influence by worn items and affects.
+    // Influence by worn items and affects, and the veteran's edge.
     if (!ch->is_npc())
-        result += skill_learned_from_affects(this, ch->getPC());
-
-    if (!ch->is_npc() && pc_account_hours(ch->getPC()) >= VETERAN_ACCOUNT_HOURS)
-        result += VETERAN_SKILL_BONUS;
+        result += skill_lasting_bonus(this, ch->getPC());
 
     // Daze state makes everything worse.
     if (ch->daze > 0) {

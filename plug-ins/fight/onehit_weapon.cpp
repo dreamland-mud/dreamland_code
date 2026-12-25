@@ -72,16 +72,15 @@ void WeaponOneHit::init( )
         wield = NULL;
 
     weapon_sn = get_weapon_sn( wield );
-    weaponSkill = skillManager->find( weapon_sn );
+    weaponSkill = skillManager->find( get_weapon_sn( wield, ch ) );
     skill = 20 + weaponSkill->getEffective( ch );
     
-    if (wield) 
-        attack = get_weapon_attack(wield);
-    else 
-        attack = ch->dam_type;
-
     if (attackOverride >= 0)
         attack = attackOverride;
+    else if (wield)
+        attack = weapon_stroke(wield, ch, command);
+    else
+        attack = ch->dam_type;
 
     dam_type = attack_table[attack].damage;
     
@@ -296,14 +295,14 @@ void WeaponOneHit::damEffectFunkyWeapon( )
     // Everything poison/vampiric/flaming/frost/shocking weapons do now lives in
     // Fenia, so that what a burning blade does to the victim's gear runs through
     // the thermodynamics engine instead of the flat extract_obj() roll in
-    // effects.cpp. weaponSkill tells the script which weapon skill to attribute
+    // effects.cpp. The skill of the weapon's class tells the script what to attribute
     // the extra damage to -- it knows about the secondary wield, Fenia does not.
     //
     // The handler calls ch.damage(), i.e. damage_nocatch, so a killing blow
     // arrives back here as a VictimDeathException and has to keep travelling.
     // Plain gprog() would file it as a script error and let the round go on.
     if (weaponSkill && IS_SET(wield->value4(), FUNKY_WEAPON_FLAGS)) {
-        DLString sname = weaponSkill->getName();
+        DLString sname = skillManager->find( weapon_sn )->getName();
 
         try {
             gprog_nocatch("onWeaponEffect", "CCOis",
@@ -379,7 +378,7 @@ void WeaponOneHit::msgOutput( Character *wch, const char *msg )
 bool WeaponOneHit::mprog_immune()
 {
     DLString damType = damage_table.name(dam_type);
-    DLString sname = weaponSkill->getName();
+    DLString sname = skillManager->find( weapon_sn )->getName();
     FENIA_NUM_CALL(victim, "Immune", dam, "CisOis", ch, dam, damType.c_str(), wield, dam_flag, sname.c_str());
     FENIA_NDX_NUM_CALL(victim->getNPC(), "Immune", dam, "CCisOis", victim, ch, dam, damType.c_str(), wield, dam_flag, sname.c_str());
 
@@ -392,7 +391,7 @@ bool WeaponOneHit::mprog_immune()
 
 SkillWeaponOneHit::SkillWeaponOneHit(Character *ch, Character *victim, int sn)
             : Damage(ch, victim, 0, 0, DAMF_WEAPON),
-              WeaponOneHit( ch, victim, false ),
+              WeaponOneHit( ch, victim, false, skillManager->find(sn)->getName( ) ),
               SkillDamage( ch, victim, sn, 0, 0, DAMF_WEAPON )
               
 {

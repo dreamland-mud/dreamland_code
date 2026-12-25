@@ -54,6 +54,14 @@ DLString skill_what_plural(const Skill *skill);
  */
 int skill_learned_from_affects(const Skill *skill, PCharacter *ch);
 
+/** Percents a player's skill has on top of 'learned' for as long as nothing changes:
+ *  skill_learned_from_affects and the edge of a veteran account. */
+int skill_lasting_bonus(const Skill *skill, PCharacter *ch);
+
+/** The skill percent (0..100) without the passing states: Skill::getEffective before
+ *  daze and drink. 0 for a skill ch can't use, the mob's own percent for a mob. */
+int skill_lasting_percent(const Skill *skill, Character *ch);
+
 /**
  * Display effective skill percent if differs from learned.
  */

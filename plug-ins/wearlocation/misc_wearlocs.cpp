@@ -341,7 +341,7 @@ const SheathConfig & SheathWearloc::getConfig(Object *obj) const
             case WEAPON_SPEAR:
             case WEAPON_POLEARM:
             case WEAPON_STAFF:
-            case WEAPON_LANCE:
+            case WEAPON_LANCE:   // retired class, a saved item may still carry it
             case WEAPON_BOW:
                 key = "back";
                 break;
@@ -454,7 +454,7 @@ void WieldWearloc::reportWeaponSkill( Character *ch, Object *obj )
     int skill, sn;
     MultiMessage msg;
 
-    sn = get_weapon_sn( obj );
+    sn = get_weapon_sn( obj, ch );
 
     if (sn == gsn_hand_to_hand)
         return;

@@ -69,6 +69,16 @@ Register wrap( RegList::Pointer &list )
     return Register(listObj);
 }
 
+Register wrap_attacks( const std::vector<int> &attacks )
+{
+    RegList::Pointer rc(NEW);
+
+    for (int attack: attacks)
+        rc->push_back( Register( weapon_flags.name( attack ) ) );
+
+    return wrap( rc );
+}
+
 const Register & get_unique_arg( const RegisterList &args )
 {
     if (args.empty( ))

@@ -11,6 +11,7 @@
 #include "itemeconomy.h"
 #include "itemmodel.h"
 #include "itemvalue.h"
+#include "weapons.h"
 #include "material-table.h"
 #include "damageflags.h"
 #include "configurable.h"
@@ -205,7 +206,7 @@ static const Json::Value & econ_entry( const EconShape &s, double &def )
 
     if (s.itemType == ITEM_WEAPON) {
         def = json_num( IW( ), "weapon_default", 1.5 );
-        DLString wclass = weapon_class.name( s.value[0] );
+        DLString wclass = weapon_class.name( live_weapon_class( s.value[0] ) );
         const Json::Value &weapons = IW( )["weapons"];
         if (!wclass.empty( ) && weapons.isObject( ) && weapons.isMember( wclass.c_str( ) ))
             return weapons[wclass.c_str( )];
