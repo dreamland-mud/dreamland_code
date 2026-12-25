@@ -24,11 +24,6 @@ int  move_char_flee( Character *ch, struct extra_exit_data *peexit );
 Object * trail_portal( Room *room, long long id );
 struct extra_exit_data * trail_eexit( Room *room, struct extra_exit_data *eexit );
 
-/** Trackers (rangers, mawgs by race) sniff out who left the room recently.
- *  True if a line was printed. fManual: the player typed smell, so the
- *  skill may grow; the sniff on every step (config autotrack) never trains it. */
-bool smell_tracks( Character *ch, bool fManual );
-
 void transfer_char( Character *ch, Character *actor, Room *to_room,
                     const char *msgRoomLeave = NULL, const char *msgSelfLeave = NULL,
                     const char *msgRoomEnter = NULL, const char *msgSelfEnter = NULL );

@@ -183,12 +183,8 @@ void Movement::place( Character *wch )
             wch->pecho(_("Ты попадаешь в зону '{c{hh%s{x'.\r\n"), zoneName.c_str());
     }
  
-    if (doLook) {
+    if (doLook)
         interpret_raw( wch, "look", "move" );
-
-        if (!wch->is_npc( ) && IS_AWAKE( wch ) && IS_SET(wch->getPC( )->config, CONFIG_AUTOTRACK))
-            smell_tracks( wch, false );
-    }
 
     msgOnMove( wch, false );
 }
