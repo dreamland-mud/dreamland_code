@@ -109,6 +109,7 @@ PROF(druid);
 bool oprog_can_fetch_corpse_pc( Character *ch, Object *container, Object *obj, bool verbose );
 void show_exits_to_char( Character *ch, Room *targetRoom );
 void do_look_into( Character *ch, char *arg2 );
+bool smell_tracks( Character *ch, bool fManual );
 
 /*
  * Local functions.
@@ -1852,6 +1853,19 @@ static bool sails_quietly( Character *ch )
         && get_string_attribute( leader->getPC( ), "sailto" ) == here;
 }
 
+/** Config autotrack: a tracker sniffs for tracks on every step, sighted or not.
+ *  Never for a ghost (typed smell refuses one too) or a ship's passenger. */
+static void autotrack_move( Character *ch )
+{
+    if (ch->is_npc( ) || !ch->in_room || !IS_SET(ch->getPC( )->config, CONFIG_AUTOTRACK))
+        return;
+
+    if (IS_GHOST( ch ) || !IS_AWAKE( ch ) || sails_quietly( ch ))
+        return;
+
+    smell_tracks( ch, false );
+}
+
 static void do_look_move( Character *ch, bool fBrief )
 {
     XMLAttributeSpeedWalk::Pointer walk;
@@ -2183,6 +2197,9 @@ CMDRUNP( look )
         else
             eyes_blinded_msg( ch );
 
+        if (fMove)
+            autotrack_move( ch );
+
         return;
     }
 
@@ -2197,7 +2214,13 @@ CMDRUNP( look )
     }
 
     if (fMove) {
+        Room *here = ch->in_room;
         do_look_move( ch, fBrief );
+
+        // The look runs scripts: one may have taken the walker elsewhere.
+        if (ch->in_room == here)
+            autotrack_move( ch );
+
         return;
     }
 
