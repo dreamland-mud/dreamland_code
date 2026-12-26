@@ -2056,7 +2056,10 @@ NMI_GET( CharacterWrapper, isInInterpret, "true если игрок в сост�
 {
     checkTarget();
     CHK_NPC
-    return Register(target->desc && target->desc->handle_input.front( )->getType() == "InterpretHandler");
+    // The sandbox descriptor (TestBot) has no input handlers at all.
+    Descriptor *d = target->desc;
+    return Register(d && !d->handle_input.empty( ) && d->handle_input.front( )
+                    && d->handle_input.front( )->getType( ) == "InterpretHandler");
 }
 
 /*
