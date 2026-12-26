@@ -6,6 +6,7 @@
 #include "jumpmovement.h"
 #include "movetypes.h"
 #include "move_utils.h"
+#include "autotrackhook.h"
 
 #include "feniamanager.h"
 #include "fenia_utils.h"
@@ -157,6 +158,8 @@ static int get_area_help_id(AreaIndexData *area)
     return -1;
 }
 
+AutotrackHook autotrack_hook = 0;
+
 void Movement::place( Character *wch )
 {
     Room *old_room = wch->in_room;
@@ -187,6 +190,10 @@ void Movement::place( Character *wch )
         interpret_raw( wch, "look", "move" );
 
     msgOnMove( wch, false );
+
+    // The look runs scripts: one may have taken the walker elsewhere.
+    if (doLook && autotrack_hook && wch->in_room == to_room)
+        autotrack_hook( wch );
 }
 
 static void rafprog_leave( Room *room, Character *ch )

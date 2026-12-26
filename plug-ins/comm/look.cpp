@@ -74,6 +74,8 @@
 #include "l10n.h"
 #include "fenia_utils.h"
 #include "run.h"
+#include "autotrack.h"
+#include "autotrackhook.h"
 #include "commonattributes.h"
 #include "follow_utils.h"
 
@@ -1857,13 +1859,23 @@ static bool sails_quietly( Character *ch )
  *  Never for a ghost (typed smell refuses one too) or a ship's passenger. */
 static void autotrack_move( Character *ch )
 {
-    if (ch->is_npc( ) || !ch->in_room || !IS_SET(ch->getPC( )->config, CONFIG_AUTOTRACK))
+    if (ch->is_npc( ) || !ch->desc || !ch->in_room || !IS_SET(ch->getPC( )->config, CONFIG_AUTOTRACK))
         return;
 
     if (IS_GHOST( ch ) || !IS_AWAKE( ch ) || sails_quietly( ch ))
         return;
 
     smell_tracks( ch, false );
+}
+
+void AutotrackPlugin::initialization( )
+{
+    autotrack_hook = &autotrack_move;
+}
+
+void AutotrackPlugin::destruction( )
+{
+    autotrack_hook = 0;
 }
 
 static void do_look_move( Character *ch, bool fBrief )
@@ -2197,9 +2209,6 @@ CMDRUNP( look )
         else
             eyes_blinded_msg( ch );
 
-        if (fMove)
-            autotrack_move( ch );
-
         return;
     }
 
@@ -2214,13 +2223,7 @@ CMDRUNP( look )
     }
 
     if (fMove) {
-        Room *here = ch->in_room;
         do_look_move( ch, fBrief );
-
-        // The look runs scripts: one may have taken the walker elsewhere.
-        if (ch->in_room == here)
-            autotrack_move( ch );
-
         return;
     }
 
