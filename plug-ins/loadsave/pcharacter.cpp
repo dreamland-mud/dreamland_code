@@ -42,6 +42,7 @@ GSN(dispel_magic);
 GSN(bat_sworm);
 GSN(bat_swarm);
 GSN(manacles);
+GSN(jail);
 GSN(ground_strike);
 GSN(critical_strike);
 GSN(dominate);
@@ -250,7 +251,7 @@ void passive_refresh( Character *ch, bool verbose );
 // it must run out offline like any other timer.
 static bool affect_is_frozen_debuff( Affect *paf )
 {
-    if (paf->type == gsn_manacles)
+    if (paf->type == gsn_manacles || paf->type == gsn_jail)
         return true;
 
     if ((int)paf->type < 0 || !paf->type->isNegative( ))
@@ -262,8 +263,8 @@ static bool affect_is_frozen_debuff( Affect *paf )
 
 // Affect durations count ticks (one tick is a minute). An expired affect is left
 // at 0: the first tick after login removes it through the usual onRemove path.
-// Debuffs on a character stay frozen, so quitting does not wait out a curse or
-// the ruler manacles (onUpdate damage is not replayed either).
+// Debuffs on a character stay frozen, so quitting does not wait out a curse,
+// the ruler manacles or a jail term (onUpdate damage is not replayed either).
 static void affects_charge_offline_time( AffectList &affects, long minutes, bool keepDebuffs )
 {
     for (auto &paf: affects) {
