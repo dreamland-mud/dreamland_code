@@ -14,7 +14,6 @@
 #include "affect.h"
 #include "pcharacter.h"
 #include "room.h"
-#include "roomutils.h"
 #include "npcharacter.h"
 #include "desire.h"
 #include "object.h"
@@ -236,7 +235,8 @@ void VampiricBiteOneHit::postDamageEffects( )
 */
 
 /*
- * 'grave' skill command
+ * 'grave' skill command. Refusals (wrong place, violent) live in
+ * dreamland_fenia/skillcommand/grave/preRun, before the lag is charged.
  */
 
 SKILL_RUNP( grave )
@@ -246,38 +246,6 @@ SKILL_RUNP( grave )
     Room *room = ch->in_room;
 
     chance = gsn_grave->getEffective( ch );
-
-   
-    if (RoomUtils::isWater( room )) {
-        ch->pecho(_("Ты же не хочешь промокнуть?"));
-        return;
-    }
-
-    if (room->getSectorType() == SECT_AIR) {
-        ch->pecho(_("Копать в воздухе? И как ты себе это представляешь?"));
-        return;
-    }
-
-    if (room->getSectorType() == SECT_CITY) {
-        ch->pecho(_("Здесь слишком твердая почва."));
-        return;
-    }
-    
-    if (room->getSectorType() == SECT_INSIDE || IS_SET(room->room_flags, ROOM_PRIVATE|ROOM_SOLITARY|ROOM_LAW|ROOM_SAFE))
-    {
-        ch->pecho(_("Здесь неподходящее место для копания могилы."));
-        return;
-    }
-    
-    if (get_obj_room_vnum( room, OBJ_VNUM_GRAVE )) {
-        ch->pecho(_("Упс, похоже, этот участок уже занял твой коллега."));
-        return;
-    }
-
-    if (IS_VIOLENT( ch )) {
-        oldact_p(_("Ты слишком возбужде$gно|н|на, чтобы копать."), ch, 0, 0, TO_CHAR, POS_STANDING);
-        return;
-    }
 
     if (number_percent( ) > chance) {
         oldact(_("$c1 предпринимает попытку закопать себя."), ch, 0, 0, TO_ROOM);
