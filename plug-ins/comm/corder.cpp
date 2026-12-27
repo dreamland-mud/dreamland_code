@@ -210,6 +210,7 @@ COMMAND(COrder, "order")
 
     if (mprog_cantorder(victim, ch, iargs.cmdName.c_str(), iargs.cmdArgs.c_str())) {
         // All failure messages to the master should be displayed inside the trigger.
+        take_late_reveal( victim );
         return;
     }
 

@@ -193,11 +193,12 @@ InterpretHandler::handle(Descriptor *d, char *arg)
 
     iargs.cmdName = iargs.pCommand->getName( );
 
-    if (rprog_command( iargs.ch->in_room, iargs.ch, iargs.cmdName, iargs.cmdArgs ))
+    if (rprog_command( iargs.ch->in_room, iargs.ch, iargs.cmdName, iargs.cmdArgs )
+        || omprog_command( iargs.ch, iargs.cmdName, iargs.cmdArgs ))
+    {
+        take_late_reveal( iargs.ch );
         return 0;
-
-    if (omprog_command( iargs.ch, iargs.cmdName, iargs.cmdArgs ))
-        return 0;
+    }
 
     InterpretActorGuard guard( iargs.ch );
     iargs.pCommand->entryPoint( iargs.ch, iargs.cmdArgs );

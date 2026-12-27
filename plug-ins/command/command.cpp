@@ -281,6 +281,12 @@ int Command::dispatch( const InterpretArguments &iargs )
 Character *fade_broken_by = 0;
 long fade_broken_serial = 0;
 
+void reveal_actor( Character *ch )
+{
+    strip_hide_and_fade(ch);
+    strip_improved_invisibility(ch);
+}
+
 void Command::visualize( Character *ch )
 {
     // Recorded for keep_hide commands too: assassinate, cleave and strangle keep
@@ -292,10 +298,14 @@ void Command::visualize( Character *ch )
         fade_broken_serial = interpret_serial( ) + 1;
     }
 
-    if (!getExtra( ).isSet( CMD_KEEP_HIDE ))
+    bool lateReveal = getExtra( ).isSet( CMD_LATE_REVEAL );
+    if (lateReveal)
+        mark_late_reveal(ch);
+
+    if (!lateReveal && !getExtra( ).isSet( CMD_KEEP_HIDE ))
         strip_hide_and_fade(ch);
    
-    if (getPosition( ).getValue( ) == POS_FIGHTING)
+    if (!lateReveal && getPosition( ).getValue( ) == POS_FIGHTING)
         strip_improved_invisibility(ch);
 
     if (getPosition( ).getValue( ) > POS_RESTING || getExtra( ).isSet( CMD_UNDIG ))

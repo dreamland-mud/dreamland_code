@@ -3,6 +3,7 @@
  * ruffina, 2004
  */
 #include <stdarg.h>
+#include <set>
 
 #include "logstream.h"
 
@@ -16,6 +17,7 @@
 
 static Character *current_actor = 0;
 static long current_serial = 0;
+static std::set<Character *> late_reveals;
 
 Character * interpret_actor( )
 {
@@ -25,6 +27,16 @@ Character * interpret_actor( )
 long interpret_serial( )
 {
     return current_serial;
+}
+
+void mark_late_reveal( Character *ch )
+{
+    late_reveals.insert( ch );
+}
+
+bool take_late_reveal( Character *ch )
+{
+    return late_reveals.erase( ch ) > 0;
 }
 
 InterpretActorGuard::InterpretActorGuard( Character *ch )

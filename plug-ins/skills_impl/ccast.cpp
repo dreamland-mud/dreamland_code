@@ -5,6 +5,7 @@
  */
 #include "profflags.h"
 #include "commandtemplate.h"
+#include "fadeopener.h"
 #include "skillreference.h"
 #include "spellmanager.h"
 #include "skill.h"
@@ -136,6 +137,7 @@ CMDRUN( cast )
     Spell::Pointer spell;
     SpellTarget::Pointer target;
     DLString fullArguments, spellName, spellArgs; 
+    bool lateReveal = take_late_reveal( ch );
 
     if (ch->is_npc( ) && !( ch->desc != 0 || ch->master != 0 ))
         return;
@@ -261,6 +263,10 @@ CMDRUN( cast )
 
     if (!spell->preRun( ch, target, ch->getModifyLevel( ) ))
         return;
+
+    // Nothing can refuse the cast any more: only now does it break hiding.
+    if (lateReveal)
+        reveal_actor( ch );
 
     ch->setWait(spell->getBeats(ch) );
 

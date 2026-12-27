@@ -12,4 +12,10 @@ class Character;
 extern Character *fade_broken_by;
 extern long fade_broken_serial;
 
+/**
+ * Out of hide and fade, and out of improved invisibility. A late_reveal command
+ * calls it from its own body, see take_late_reveal in interp.h.
+ */
+void reveal_actor( Character *ch );
+
 #endif

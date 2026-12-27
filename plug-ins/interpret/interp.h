@@ -25,6 +25,16 @@ Character * interpret_actor( );
  */
 long interpret_serial( );
 
+/**
+ * Command::visualize marks ch when it dispatches a late_reveal command (cast).
+ * The body takes the mark first thing and, if there was one, breaks hiding
+ * (reveal_actor) once nothing can refuse the command. interpret_raw skips
+ * dispatch, so 'buff' never breaks hiding. Whoever drops a dispatched command
+ * instead of running it must take the mark too, or it leaks into ch's next raw cast.
+ */
+void mark_late_reveal( Character *ch );
+bool take_late_reveal( Character *ch );
+
 class InterpretActorGuard {
 public:
     InterpretActorGuard( Character *ch );
