@@ -16,6 +16,7 @@
 
 #include "merc.h"
 #include "loadsave.h"
+#include "fadeopener.h"
 #include "act.h"
 #include "def.h"
 #include "l10n.h"
@@ -329,6 +330,5 @@ bool SocialBase::checkPosition( Character *ch )
 
 void SocialBase::visualize( Character *ch )                                        
 {
-    strip_hide_and_fade(ch);
-    strip_improved_invisibility(ch);
+    reveal_actor(ch);
 }

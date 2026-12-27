@@ -280,16 +280,6 @@ int Command::dispatch( const InterpretArguments &iargs )
 
 Character *fade_broken_by = 0;
 long fade_broken_serial = 0;
-static Character *late_reveal_pending = 0;
-
-bool take_late_reveal( Character *ch )
-{
-    if (late_reveal_pending != ch)
-        return false;
-
-    late_reveal_pending = 0;
-    return true;
-}
 
 void reveal_actor( Character *ch )
 {
@@ -309,12 +299,8 @@ void Command::visualize( Character *ch )
     }
 
     bool lateReveal = getExtra( ).isSet( CMD_LATE_REVEAL );
-    // A trigger can swallow the command between dispatch and run: ch's next
-    // dispatched command clears what that one left. Other actors leave it alone.
     if (lateReveal)
-        late_reveal_pending = ch;
-    else if (late_reveal_pending == ch)
-        late_reveal_pending = 0;
+        mark_late_reveal(ch);
 
     if (!lateReveal && !getExtra( ).isSet( CMD_KEEP_HIDE ))
         strip_hide_and_fade(ch);

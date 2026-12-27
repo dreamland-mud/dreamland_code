@@ -13,14 +13,9 @@ extern Character *fade_broken_by;
 extern long fade_broken_serial;
 
 /**
- * True once, for the body of a late_reveal command that has just been dispatched
- * for ch: the body must call reveal_actor when its own refusals are over. False
- * for interpret_raw, which skips dispatch and so never breaks hiding ('buff').
- * Take it first thing in run( ), so a refused command leaves nothing behind.
+ * Out of hide and fade, and out of improved invisibility. A late_reveal command
+ * calls it from its own body, see take_late_reveal in interp.h.
  */
-bool take_late_reveal( Character *ch );
-
-/** Out of hide and fade, and out of improved invisibility. */
 void reveal_actor( Character *ch );
 
 #endif
