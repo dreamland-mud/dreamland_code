@@ -675,8 +675,11 @@ SKILL_RUNP( wanted )
                         else
                         {
                                 REMOVE_BIT(victim->act, PLR_WANTED);
-                                if ( !victim->is_npc() )
+                                if ( !victim->is_npc() ) {
                                         victim->getPC( )->getAttributes( ).eraseAttribute( "achtrack_wantedby" );
+                                        // A city guard's mark (Fenia utils/arrest): it must not vouch for a later one.
+                                        victim->getPC( )->getAttributes( ).eraseAttribute( "arrest_wanted" );
+                                }
                                 oldact(_("$c1 больше не разыскивается."),victim, 0, ch, TO_NOTVICT);
                                 victim->pecho(_("Тебя больше не разыскивают."));
                                 ch->pecho("Ok.");
