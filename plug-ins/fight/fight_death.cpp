@@ -83,6 +83,10 @@ CONFIGURABLE_DECL(fight, combat_ai)
 // combat_ai.json so hot combat_ai reads stay small. Read only by Fenia.
 CONFIGURABLE_DECL(fight, boss_mods)
 
+// World bosses, the heralds of the Paths (fight/world_boss.json): numbers,
+// rooms and news texts. Read only by Fenia, see dreamland_fenia "utils/worldboss".
+CONFIGURABLE_DECL(fight, world_boss)
+
 // Drugs and alcohol (fight/drugs.json): stages, dependence, remedies.
 // Read only by Fenia, through .config("fight/drugs"): see dreamland_fenia
 // "utils/drugs".
