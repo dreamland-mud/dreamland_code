@@ -45,6 +45,10 @@ struct MagicSpellPick {
  *  the sanctuary family by alignment, Kit's exclusions. False when none. */
 bool magic_item_pool(const DLString &kind, int tier, int level, int align, std::vector<MagicSpellPick> &out);
 
+/** Shuffles the picks by weight: each place goes to one of the spells left, the
+ *  heavier the likelier. With equal weights every order is equally likely. */
+void magic_shuffle_picks(std::vector<MagicSpellPick> &picks);
+
 /**
  * Random pills, potions, scrolls and charged trinkets (magic_items_revamp.md D1).
  * Spells come from the kind's pool, priced by their charge in spell_value.json,

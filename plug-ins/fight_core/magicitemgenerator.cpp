@@ -267,9 +267,7 @@ static bool is_top(const DLString &spell)
     return false;
 }
 
-// Weighted shuffle: each place goes to one of the spells left, by weight. With
-// equal weights every order is equally likely.
-static void shuffle_picks(std::vector<MagicSpellPick> &v)
+void magic_shuffle_picks(std::vector<MagicSpellPick> &v)
 {
     int total = 0;
     for (auto const &p: v)
@@ -304,7 +302,7 @@ bool MagicItemGenerator::pickConsumable(const std::vector<Pick> &cands, std::vec
 
     for (int attempt = 0; attempt < 50; attempt++) {
         std::vector<Pick> pool = cands, fill;
-        shuffle_picks( pool );
+        magic_shuffle_picks( pool );
 
         // A random target inside the window, so tiers roll both one strong
         // spell and several weak ones.
@@ -354,7 +352,7 @@ bool MagicItemGenerator::pickCharged(const std::vector<Pick> &cands, Pick &pick,
     double bestMiss = -1;
 
     std::vector<Pick> pool = cands;
-    shuffle_picks( pool );
+    magic_shuffle_picks( pool );
 
     for (auto &p: pool) {
         int fit_lo = std::max( cmin, (int)ceil( lo / p.price ) );
