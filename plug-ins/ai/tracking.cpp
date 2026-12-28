@@ -35,6 +35,18 @@ GSN(fly);
 GSN(gills);
 
 /*
+ * Champion and above: Fenia (.tmp.brain.track) counts how long such a mob
+ * can't get at its last foe and then heals it and sends it home. So it is
+ * asked even when the mob can't chase or strike: calmed, screaming, or with a
+ * foe it can't see right beside it.
+ */
+static bool runs_reset_clock( NPCharacter *ch )
+{
+    int tier = ch->getTier( );
+    return tier > 0 && tier <= 3;
+}
+
+/*
  * Tracking. Called once per 6 seconds from track_update.
  */
 bool BasicMobileBehavior::track( )
@@ -86,7 +98,7 @@ bool BasicMobileBehavior::canTrack( )
     if (IS_CHARMED(ch))
         return false;
 
-    if (IS_AFFECTED(ch, AFF_CALM|AFF_SCREAM))
+    if (IS_AFFECTED(ch, AFF_CALM|AFF_SCREAM) && !runs_reset_clock( ch ))
         return false;
     
     if (RIDDEN(ch))
@@ -104,7 +116,8 @@ bool BasicMobileBehavior::canTrackLastFought( Character *wch )
         return false;
 
     if (ch->in_room == wch->in_room)
-        return false;
+        return runs_reset_clock( ch )
+            && (IS_AFFECTED(ch, AFF_CALM|AFF_SCREAM) || !ch->can_see( wch ));
 
     return true;
 }

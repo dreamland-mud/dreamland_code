@@ -814,9 +814,9 @@ DefaultSpell::locateTargets( Character *ch, const DLString &arg, std::ostringstr
                     // Notrack mobs can't answer a snipe; bosses and legends
                     // (tier 1-2) are fought face to face only. Bow and
                     // throwing weapon hold the same rule in Fenia.
-                    int tier = victim->is_npc() ? victim->getNPC()->getTier() : 0;
+                    int victTier = victim->is_npc() ? victim->getNPC()->getTier() : 0;
                     if (victim->is_npc() && victim->in_room != ch->in_room
-                        && (IS_SET(victim->act, ACT_NOTRACK) || (tier > 0 && tier <= 2)))
+                        && (IS_SET(victim->act, ACT_NOTRACK) || (victTier > 0 && victTier <= 2)))
                     {
                         buf << fmt( ch, _("Это заклинание не подействует на %1$s на таком расстоянии."),
                                     ch->sees( victim, '4' ).c_str() );
