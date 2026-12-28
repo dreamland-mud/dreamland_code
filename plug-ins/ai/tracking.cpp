@@ -77,7 +77,10 @@ bool BasicMobileBehavior::canTrack( )
     if (ch->fighting)
         return false;
 
-    if (IS_SET(ch->act, ACT_NOTRACK))
+    // A notrack boss or legend never chases, but Fenia still counts how long
+    // its foe stays away (.tmp.brain.track): hit and rest must not pay.
+    int tier = ch->getTier( );
+    if (IS_SET(ch->act, ACT_NOTRACK) && (tier <= 0 || tier > 2))
         return false;
 
     if (IS_CHARMED(ch))
