@@ -75,6 +75,12 @@ int BackdoorHandler::handle(Descriptor *d, char *arg)
         return -1;
     }
 
+    if (login_denied( pcm )) {
+        d->send( "The gods have forbidden this character to appear in the world.\r\n" );
+        d->close( );
+        return -1;
+    }
+
     /* The account wall: past the deadline a mortal without an account enters
      * only through the main port, where the nanny links one first. Refused
      * before anything below touches a body, an in-world one included. */

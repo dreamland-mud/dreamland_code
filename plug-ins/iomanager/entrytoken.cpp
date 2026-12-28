@@ -205,6 +205,11 @@ static bool entry_detach_login(Descriptor *d)
     return true;
 }
 
+bool login_denied(PCMemoryInterface *pcm)
+{
+    return pcm != 0 && pcm->getAttributes().isAvailable("deny");
+}
+
 bool entry_token_redeem(Descriptor *d, const DLString &token, DLString &reason)
 {
     entry_purge();
@@ -280,9 +285,12 @@ bool entry_token_redeem(Descriptor *d, const DLString &token, DLString &reason)
     // works within the TTL.
     PCMemoryInterface *pci = PCharacterManager::find(name);
 
-    // A banned character: NannyHandler::checkBan asks this at the front door,
-    // and this path never meets the nanny.
-    if (pci != 0 && pci->getAttributes().isAvailable("deny")) {
+    // This path never meets the nanny, who asks this at the front door.
+    if (login_denied(pci)) {
+        Json::Value fields;
+        fields["char"] = name;
+        fields["channel"] = "entry";
+        AccountAudit::record("login_block_deny", fields);
         LogStream::sendNotice() << "Entry token: " << d->host << " for " << name
             << " refused -- the character is denied" << endl;
         reason = "denied";

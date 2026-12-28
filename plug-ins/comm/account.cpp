@@ -470,9 +470,8 @@ static void account_switch(PCharacter *ch, DLString &args)
         return;
     }
 
-    // A banned character stays out: a switch never meets the nanny, who asks
-    // this at the front door (NannyHandler::checkBan).
-    if (pcm->getAttributes().isAvailable("deny")) {
+    // A switch never meets the nanny, who asks this at the front door.
+    if (login_denied(pcm)) {
         ch->pecho(_("Боги запретили этому персонажу появляться в мире."));
         return;
     }

@@ -363,7 +363,9 @@ bool BasicMobileBehavior::SpellChanceTable::canCastSpell( int sn )
         return !victim->isAffected( sn );
 
     if (sn == gsn_corruption)
-        return !IS_AFFECTED( victim, AFF_CORRUPTION );
+        // Bosses and legends never rot (Fenia .Spell("corruption").canCorrupt).
+        return !IS_AFFECTED( victim, AFF_CORRUPTION )
+               && !(victim->is_npc( ) && victim->getNPC( )->getTier( ) <= 2);
 
     
     /*

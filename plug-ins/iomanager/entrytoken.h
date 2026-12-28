@@ -7,6 +7,7 @@
 
 class Descriptor;
 class PCharacter;
+class PCMemoryInterface;
 
 /**
  * Load an OWNED character fresh onto descriptor `d` and drop it into the world:
@@ -24,6 +25,13 @@ class PCharacter;
  * instead of the world (account_resume_remort).
  */
 PCharacter * account_enter_char(Descriptor *d, const DLString &charName);
+
+/**
+ * Is the character banned from the world (the 'deny' penalty)? Every door that
+ * lets a player in asks this: the nanny, the web entry token, `account switch`
+ * and the backdoor.
+ */
+bool login_denied(PCMemoryInterface *pcm);
 
 /**
  * A pfile saved mid-remort (cremort.cpp writes the new body with the "remorting"
