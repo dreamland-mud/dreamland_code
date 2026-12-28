@@ -470,6 +470,12 @@ static void account_switch(PCharacter *ch, DLString &args)
         return;
     }
 
+    // A switch never meets the nanny, who asks this at the front door.
+    if (login_denied(pcm)) {
+        ch->pecho(_("Боги запретили этому персонажу появляться в мире."));
+        return;
+    }
+
     // Already in the world? A LINKDEAD husk (Player present, its own descriptor gone)
     // is reconnected below -- the same take-over the entry token and web resume do --
     // so switching to a lostlink character lands you back in its body instead of
