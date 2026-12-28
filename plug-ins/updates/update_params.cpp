@@ -48,6 +48,8 @@ DESIRE(thirst);
 DESIRE(hunger);
 DESIRE(bloodlust);
 
+void do_visible( Character * );
+
 void CharacterParamsUpdateTask::before( )
 {
 }
@@ -67,6 +69,11 @@ void CharacterParamsUpdateTask::run( Character *ch )
 
     if (ch->is_npc() && IS_SET(ch->getNPC()->act, ACT_NOUPDATE))
         return;
+
+    // The pink aura reveals its bearer whatever its source. Worn gear sets only
+    // the bit, with no affect on the character, so an affect handler misses it.
+    if (IS_AFFECTED( ch, AFF_FAERIE_FIRE ))
+        do_visible( ch );
 
     try {
         gainHitPoint( ch );
