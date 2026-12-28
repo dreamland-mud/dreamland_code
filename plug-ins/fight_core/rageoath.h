@@ -26,7 +26,7 @@ bool rage_member( Character *ch );
 int rage_rank( Character *ch );
 /** A member of a divine class (cleric, paladin). */
 bool rage_divine( Character *ch );
-/** Worships one of the four Rage gods. */
+/** Worships a god of the Path of Fury, by the <paths> of the religion file (Fenia .tmp.religion.isRageGod). */
 bool rage_god( Character *ch );
 
 /** Zealotry in percent: the clan's rankPower for the member's rank. */
