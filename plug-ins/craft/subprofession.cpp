@@ -316,7 +316,10 @@ void CraftProfession::gainExp( PCharacter *ch, int xp ) const
         ch->pecho(_("{CТы достигаешь {Y%1$dго{C уровня мастерства в профессии {Y%2$N2{C!{x"),
                    level, profName.c_str());
 
-        infonet(ch, 0, _("{CВести: {W%1$#C1 дости%1$#Gгло|г|гла новой ступени мастерства.{x"), ch);
+        // One name per language: RU reads arg 2, EN arg 3, UA arg 4.
+        infonet(ch, 0, _("{CВести: {W%1$#C1 дости%1$#Gгло|г|гла нового уровня в профессии %2$N2.{x"),
+                ch, getRusName().c_str(), getName().c_str(),
+                (uaName.empty() ? getRusName() : getUaName()).c_str());
         wiznet(WIZ_LEVELS, 0, 0, 
                   "%1$#C1 дости%1$#Gгло|г|гла %2$d уровня в профессии %3$N2!", 
                   ch, level, getRusName().c_str());
