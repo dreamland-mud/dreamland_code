@@ -66,10 +66,10 @@ DLString entry_token_issue(const DLString &accountId, const DLString &charName);
  * be; a descriptor whose character is in the world (CON_PLAYING) is refused,
  * that being `account switch`'s job. Burns the token on any final outcome.
  * Returns false and leaves `d` at the login prompt for an unknown/expired/spent
- * token, a playing descriptor, a target mid-login on another connection, or a
- * character that no longer exists.
+ * token, a playing descriptor, a target mid-login on another connection, a
+ * banned character (`reason` is then "denied") or one that no longer exists.
  */
-bool entry_token_redeem(Descriptor *d, const DLString &token);
+bool entry_token_redeem(Descriptor *d, const DLString &token, DLString &reason);
 
 namespace Json { class Value; }
 

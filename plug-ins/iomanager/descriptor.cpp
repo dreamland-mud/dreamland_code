@@ -584,8 +584,12 @@ Descriptor::wsHandlePayload(const Json::Value &cmd)
          * the client presents it here INSTEAD of a name and password. The token
          * never goes through console_in, so a password-equivalent stays out of the
          * command log. See entrytoken.cpp. */
-        bool ok = !args.empty() && entry_token_redeem(this, args.front());
-        writeWSCommand(ok ? "account_enter_ok" : "account_enter_failed", std::vector<DLString>());
+        DLString reason;
+        bool ok = !args.empty() && entry_token_redeem(this, args.front(), reason);
+        std::vector<DLString> why;
+        if (!ok && !reason.empty())
+            why.push_back(reason);
+        writeWSCommand(ok ? "account_enter_ok" : "account_enter_failed", why);
     } else if(name == "chat_subscribe") {
         /* Character-less like `ping`, and necessarily so: the chat panel is a
          * property of this browser tab, not of whoever is playing in it. A

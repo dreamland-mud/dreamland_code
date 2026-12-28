@@ -205,7 +205,7 @@ static bool entry_detach_login(Descriptor *d)
     return true;
 }
 
-bool entry_token_redeem(Descriptor *d, const DLString &token)
+bool entry_token_redeem(Descriptor *d, const DLString &token, DLString &reason)
 {
     entry_purge();
 
@@ -279,6 +279,16 @@ bool entry_token_redeem(Descriptor *d, const DLString &token)
     // Token kept: the player quits the other character and the same click still
     // works within the TTL.
     PCMemoryInterface *pci = PCharacterManager::find(name);
+
+    // A banned character: NannyHandler::checkBan asks this at the front door,
+    // and this path never meets the nanny.
+    if (pci != 0 && pci->getAttributes().isAvailable("deny")) {
+        LogStream::sendNotice() << "Entry token: " << d->host << " for " << name
+            << " refused -- the character is denied" << endl;
+        reason = "denied";
+        return false;
+    }
+
     if (pci != 0 && pci->get_trust() < LEVEL_IMMORTAL) {
         DLString conflict = AccountManager::conflictingOnlineChar(name);
         if (!conflict.empty()) {
