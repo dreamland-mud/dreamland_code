@@ -112,7 +112,7 @@ bool BasicMobileBehavior::canTrack( )
 
 bool BasicMobileBehavior::canTrackLastFought( Character *wch )
 {
-    if (!wch)
+    if (!wch || !ch->in_room)
         return false;
 
     if (ch->in_room == wch->in_room)
