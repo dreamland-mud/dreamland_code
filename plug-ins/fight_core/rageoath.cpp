@@ -9,6 +9,12 @@
 #include "damageflags.h"
 #include "fight_safe.h"
 
+#include "fenia/exceptions.h"
+#include "fenia/register-impl.h"
+#include "wrapperbase.h"
+#include "feniamanager.h"
+#include "reglist.h"
+
 #include "skillreference.h"
 #include "skillgroup.h"
 #include "spell.h"
@@ -30,10 +36,6 @@
 CLAN(battlerager);
 PROF(cleric);
 PROF(paladin);
-RELIG(turlok);
-RELIG(ares);
-RELIG(alala);
-RELIG(goktengri);
 GSN(spellbane);
 GROUP(arcane);
 GROUP(transportation);
@@ -125,8 +127,37 @@ bool rage_divine( Character *ch )
 
 bool rage_god( Character *ch )
 {
-    return ch->getReligion( ) == god_turlok || ch->getReligion( ) == god_ares
-           || ch->getReligion( ) == god_alala || ch->getReligion( ) == god_goktengri;
+    using namespace Scripting;
+
+    if (!ch || !FeniaManager::wrapperManager)
+        return false;
+
+    static IdRef ID_TMP( "tmp" ), ID_RELIGION( "religion" ), ID_FUNC( "isRageGod" );
+
+    try {
+        // A member of a missing namespace throws: check every level, or each
+        // prayer would croak.
+        Register tmp = *Context::root[ID_TMP];
+        if (tmp.type != Register::OBJECT)
+            return false;
+
+        Register religion = *tmp[ID_RELIGION];
+        if (religion.type != Register::OBJECT)
+            return false;
+
+        Register fn = *religion[ID_FUNC];
+        if (fn.type != Register::FUNCTION)
+            return false;
+
+        RegisterList args;
+        args.push_back( Register( ch->getReligion( )->getName( ) ) );
+        return fn.toFunction( )->invoke( religion, args ).toBoolean( );
+
+    } catch (const ::Exception &e) {
+        FeniaManager::getThis( )->croak( 0, Register( DLString( "religion.isRageGod" ) ), e );
+    }
+
+    return false;
 }
 
 int rage_zeal( Character *ch )

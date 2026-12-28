@@ -89,6 +89,8 @@ public:
     virtual const DLString &getDescription( lang_t lang = LANG_DEFAULT ) const;
     virtual bool available(Character *) const;
     DLString reasonWhy(Character *) const;
+    /** True for a word that may stand in <paths>. */
+    static bool isPathKey(const DLString &key);
     /** A hidden religion exists only for its followers and for those who learned
      *  its name: PC attribute knows_<name>, a string so it survives remort. */
     bool knownBy(Character *) const;

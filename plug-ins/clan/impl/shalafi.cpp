@@ -46,10 +46,6 @@
 #include "def.h"
 #include "l10n.h"
 
-RELIG(alala);
-RELIG(ares);
-RELIG(turlok);
-RELIG(goktengri);
 GSN(acid_arrow);
 GSN(acid_blast);
 GSN(blindness);
