@@ -31,17 +31,23 @@ double magic_spell_grant(const DLString &spell);
  *  ("scroll", "wand", "staff") that rolls one of its kinds. */
 bool magic_item_kind_exists(const DLString &kind);
 
-/** A spell a magic item may carry, and one charge of it in M. */
+/** A spell a magic item may carry, one charge of it in M, and how many times
+ *  likelier than an ordinary spell it is drawn (pool entry "weight", default 1). */
 struct MagicSpellPick {
     DLString spell;
     int sn;
     double price;
+    int weight;
 };
 
 /** The spells of a kind ("wand_def", "staff_off"...) an item of this tier and
  *  level may carry: level reach, AoE rule, top spells from the kind's min_tier,
  *  the sanctuary family by alignment, Kit's exclusions. False when none. */
 bool magic_item_pool(const DLString &kind, int tier, int level, int align, std::vector<MagicSpellPick> &out);
+
+/** Shuffles the picks by weight: each place goes to one of the spells left, the
+ *  heavier the likelier. With equal weights every order is equally likely. */
+void magic_shuffle_picks(std::vector<MagicSpellPick> &picks);
 
 /**
  * Random pills, potions, scrolls and charged trinkets (magic_items_revamp.md D1).

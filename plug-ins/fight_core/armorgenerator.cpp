@@ -810,8 +810,7 @@ bool ItemAffixRoller::chargedPick(const Json::Value &section, const Json::Value 
     if (!magic_item_pool(rule["pool_prefix"].asString() + affix["pool"].asString(), tier, obj->level, a, cands))
         return false;
 
-    for (int i = (int)cands.size() - 1; i > 0; i--)
-        std::swap(cands[i], cands[number_range(0, i)]);
+    magic_shuffle_picks(cands);
 
     for (auto const &p: cands) {
         int fitLo, fitHi;

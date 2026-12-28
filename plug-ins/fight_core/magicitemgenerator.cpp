@@ -252,7 +252,8 @@ bool magic_item_pool(const DLString &kind, int tier, int level, int a, std::vect
         if (!skill || !skill->getSpell( ))
             continue;
 
-        cands.push_back( MagicSpellPick{ name, skill->getIndex( ), price } );
+        int weight = p.isMember( "weight" ) ? std::max( 1, p["weight"].asInt( ) ) : 1;
+        cands.push_back( MagicSpellPick{ name, skill->getIndex( ), price, weight } );
     }
 
     return !cands.empty( );
@@ -266,11 +267,21 @@ static bool is_top(const DLString &spell)
     return false;
 }
 
-template <typename Elem>
-static void shuffle_picks(std::vector<Elem> &v)
+void magic_shuffle_picks(std::vector<MagicSpellPick> &v)
 {
-    for (int i = (int)v.size( ) - 1; i > 0; i--)
-        std::swap( v[i], v[number_range( 0, i )] );
+    int total = 0;
+    for (auto const &p: v)
+        total += p.weight;
+
+    for (size_t i = 0; i + 1 < v.size( ); i++) {
+        int dice = number_range( 1, total );
+        size_t j = i;
+        while (j + 1 < v.size( ) && dice > v[j].weight)
+            dice -= v[j++].weight;
+
+        total -= v[j].weight;
+        std::swap( v[i], v[j] );
+    }
 }
 
 // Distance of a sum from the [lo, hi] window, 0 inside it.
@@ -291,7 +302,7 @@ bool MagicItemGenerator::pickConsumable(const std::vector<Pick> &cands, std::vec
 
     for (int attempt = 0; attempt < 50; attempt++) {
         std::vector<Pick> pool = cands, fill;
-        shuffle_picks( pool );
+        magic_shuffle_picks( pool );
 
         // A random target inside the window, so tiers roll both one strong
         // spell and several weak ones.
@@ -341,7 +352,7 @@ bool MagicItemGenerator::pickCharged(const std::vector<Pick> &cands, Pick &pick,
     double bestMiss = -1;
 
     std::vector<Pick> pool = cands;
-    shuffle_picks( pool );
+    magic_shuffle_picks( pool );
 
     for (auto &p: pool) {
         int fit_lo = std::max( cmin, (int)ceil( lo / p.price ) );
