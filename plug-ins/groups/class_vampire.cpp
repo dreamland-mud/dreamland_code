@@ -199,7 +199,9 @@ void VampiricBiteOneHit::postDamageEffects( )
     // corrupt victim
     Affect af;
     int level = skill_level(*gsn_vampiric_bite, ch);
-    if ( (level > number_percent()) && (!IS_AFFECTED(victim,AFF_CORRUPTION)) ) {
+    // Bosses and legends never rot (Fenia .Spell("corruption").canCorrupt).
+    bool fRots = !(victim->is_npc( ) && victim->getNPC( )->getTier( ) <= 2);
+    if ( fRots && (level > number_percent()) && (!IS_AFFECTED(victim,AFF_CORRUPTION)) ) {
         af.bitvector.setTable(&affect_flags);
         af.sources.add(ch);
         af.type      = gsn_corruption;

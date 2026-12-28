@@ -29,6 +29,7 @@
 #include "accountaudit.h"
 #include "linkingcode.h"
 #include "accountwall.h"
+#include "entrytoken.h"
 #include "emailcode.h"
 #include "room.h"
 #include "object.h"
@@ -556,7 +557,7 @@ NMI_INVOKE( NannyHandler, checkBan, "" )
         return "banall";
 
     if (( pci = PCharacterManager::find( ch->getPC()->getName( ) ) )) {
-        if (pci->getAttributes( ).isAvailable( "deny" ))
+        if (login_denied( pci ))
             return "deny";
 
         if (pci->get_trust( ) < LEVEL_IMMORTAL && banManager->check( d, BAN_PLAYER ))

@@ -205,7 +205,12 @@ static bool entry_detach_login(Descriptor *d)
     return true;
 }
 
-bool entry_token_redeem(Descriptor *d, const DLString &token)
+bool login_denied(PCMemoryInterface *pcm)
+{
+    return pcm != 0 && pcm->getAttributes().isAvailable("deny");
+}
+
+bool entry_token_redeem(Descriptor *d, const DLString &token, DLString &reason)
 {
     entry_purge();
 
@@ -279,6 +284,19 @@ bool entry_token_redeem(Descriptor *d, const DLString &token)
     // Token kept: the player quits the other character and the same click still
     // works within the TTL.
     PCMemoryInterface *pci = PCharacterManager::find(name);
+
+    // This path never meets the nanny, who asks this at the front door.
+    if (login_denied(pci)) {
+        Json::Value fields;
+        fields["char"] = name;
+        fields["channel"] = "entry";
+        AccountAudit::record("login_block_deny", fields);
+        LogStream::sendNotice() << "Entry token: " << d->host << " for " << name
+            << " refused -- the character is denied" << endl;
+        reason = "denied";
+        return false;
+    }
+
     if (pci != 0 && pci->get_trust() < LEVEL_IMMORTAL) {
         DLString conflict = AccountManager::conflictingOnlineChar(name);
         if (!conflict.empty()) {
