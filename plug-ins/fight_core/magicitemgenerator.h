@@ -31,11 +31,13 @@ double magic_spell_grant(const DLString &spell);
  *  ("scroll", "wand", "staff") that rolls one of its kinds. */
 bool magic_item_kind_exists(const DLString &kind);
 
-/** A spell a magic item may carry, and one charge of it in M. */
+/** A spell a magic item may carry, one charge of it in M, and how many times
+ *  likelier than an ordinary spell it is drawn (pool entry "weight", default 1). */
 struct MagicSpellPick {
     DLString spell;
     int sn;
     double price;
+    int weight;
 };
 
 /** The spells of a kind ("wand_def", "staff_off"...) an item of this tier and
