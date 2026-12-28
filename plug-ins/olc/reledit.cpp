@@ -1,4 +1,6 @@
 
+#include <algorithm>
+
 #include <character.h>
 #include <pcharacter.h>
 #include <commandmanager.h>
@@ -294,7 +296,39 @@ RELEDIT(pclans, "пкланы", "покровительство кланам")
 
 RELEDIT(paths, "пути", "пути божества через пробел: light dark reason rage order chaos nature society freedom")
 {
-    return editor(argument, getOriginal()->paths, ED_NO_NEWLINE);
+    // A god off the Path of Nature or Society costs every follower without
+    // another claim to it the beastmaster or jeweler craft at the next login,
+    // for good (.tmp.craft.enforcePath): no typos, and a warning on removal.
+    DefaultReligion *r = getOriginal();
+    auto before = r->paths.getValue().split(" ");
+    DLString edited = r->paths.getValue();
+
+    if (!editor(argument, edited, ED_NO_NEWLINE))
+        return false;
+
+    StringList after;
+    for (auto &key: edited.toLower().split(" ")) {
+        if (key.empty())
+            continue;
+
+        if (!DefaultReligion::isPathKey(key)) {
+            ptc(ch, "Нет такого Пути: '%s'. Пути божества не изменены.\r\n", key.c_str());
+            return false;
+        }
+
+        after.push_back(key);
+    }
+
+    for (auto &key: before)
+        if ((key == "nature" || key == "society")
+            && std::find(after.begin(), after.end(), key) == after.end())
+        {
+            ptc(ch, "{RВнимание:{x последователи, которых на Пути %s держит только это божество, при следующем входе навсегда потеряют ремесло %s.\r\n",
+                key.c_str(), key == "nature" ? "beastmaster" : "jeweler");
+        }
+
+    r->paths.setValue(after.join(" "));
+    return true;
 }
 
 RELEDIT(commands, "команды", "показать список встроенных команд edit")

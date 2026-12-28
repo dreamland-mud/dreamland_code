@@ -135,10 +135,17 @@ bool rage_god( Character *ch )
     static IdRef ID_TMP( "tmp" ), ID_RELIGION( "religion" ), ID_FUNC( "isRageGod" );
 
     try {
+        // A member of a missing namespace throws: check every level, or each
+        // prayer would croak.
         Register tmp = *Context::root[ID_TMP];
-        Register religion = *tmp[ID_RELIGION];
-        Register fn = *religion[ID_FUNC];
+        if (tmp.type != Register::OBJECT)
+            return false;
 
+        Register religion = *tmp[ID_RELIGION];
+        if (religion.type != Register::OBJECT)
+            return false;
+
+        Register fn = *religion[ID_FUNC];
         if (fn.type != Register::FUNCTION)
             return false;
 

@@ -151,6 +151,15 @@ static const struct {
     { "freedom", 1497, "Свобода" },
 };
 
+bool DefaultReligion::isPathKey(const DLString &key)
+{
+    for (auto &p: religion_paths)
+        if (key == p.key)
+            return true;
+
+    return false;
+}
+
 static DLString religion_paths_line(const DefaultReligion *religion, Character *ch)
 {
     StringList result;
