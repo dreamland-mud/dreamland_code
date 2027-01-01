@@ -26,6 +26,7 @@
 
 #include "def.h"
 #include "l10n.h"
+#include "fenia_utils.h"
 
 GSN(charm_person);
 
@@ -80,6 +81,14 @@ static bool mprog_stopfol( Character *ch, Character *master )
     behavior_notify( ch, "Stopfol", "CC", ch, master );
     if (watch.gone( ))
         return true;
+
+    // Any NPC leaving any master, for Fenia rules that span prototypes
+    // (a tamed world beast going back to the wild).
+    if (ch->is_npc( )) {
+        gprog( "onStopfol", "CC", ch, master );
+        if (watch.gone( ))
+            return true;
+    }
 
     FENIA_CALL( ch, "Stopfol", "C", master );
     FENIA_NDX_CALL( ch->getNPC( ), "Stopfol", "CC", ch, master );
